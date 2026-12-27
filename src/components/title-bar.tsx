@@ -4,6 +4,7 @@ import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { version } from "../../package.json";
 
 /** Remplace la barre de Windows : on y déplace la fenêtre, un double-clic l'agrandit. */
 export function TitleBar() {
@@ -29,7 +30,10 @@ export function TitleBar() {
   return (
     // Au-dessus des boîtes de dialogue, pour que la fenêtre reste toujours manipulable.
     <header data-tauri-drag-region className="pointer-events-auto relative z-60 flex h-10 shrink-0 items-center justify-between">
-      <p className="pointer-events-none pl-5 text-[13px] text-foreground/65">Desktop Launcher{!isTauri() && ", aperçu avec des données fictives"}</p>
+      <p className="pointer-events-none pl-5 text-[13px] text-foreground/65">
+        Desktop Launcher {version}
+        {!isTauri() && ", aperçu avec des données fictives"}
+      </p>
       <div className="flex h-full">
         {buttons.map(([label, Icon, onClick], i) => (
           <button

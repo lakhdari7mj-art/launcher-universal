@@ -62,7 +62,7 @@ export function GamesTab({
                 placeholder="Chercher un jeu"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-12 rounded-[14px] pl-10.5"
+                className="glass h-12 rounded-[14px] pl-10.5"
               />
             </div>
             <PlayStats games={games} />

@@ -9,27 +9,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { byImportance, type MailState } from "@/lib/mails";
-import { useLook } from "@/lib/look";
 import { cn } from "@/lib/utils";
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
 
-function Brief({
-  mail,
-  onOpenMail,
-  className,
-  background,
-}: {
-  mail: MailState;
-  onOpenMail: (id: string) => void;
-  className?: string;
-  background?: string;
-}) {
+function Brief({ mail, onOpenMail, className }: { mail: MailState; onOpenMail: (id: string) => void; className?: string }) {
   const { inbox, summaries, ai } = mail;
   const todo = (inbox?.mails ?? []).filter((m) => summaries[m.id]?.action);
   const unread = (inbox?.mails ?? []).filter((m) => m.unread).length;
   return (
-    <Card className={cn("gap-4 py-6", className)} style={background ? { background } : undefined}>
+    <Card className={cn("gap-4 py-6", className)}>
       <CardTitle className="text-[28px]">Ton point du jour</CardTitle>
       {inbox && !inbox.gmail ? (
         <>
@@ -91,7 +80,6 @@ export function HomeTab({
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
   const { inbox, summaries } = mail;
-  const look = useLook(games[0]?.id);
   return (
     <>
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
@@ -101,13 +89,7 @@ export function HomeTab({
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
         {games[0] ? (
           <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[max(400px,56vh)] shrink-0">
-            <Brief
-              mail={mail}
-              onOpenMail={onOpenMail}
-              // Le verre dépoli : l’image du jeu, déjà floutée. Un vrai flou serait recalculé à chaque image.
-              background={`linear-gradient(155deg, rgb(24 36 43 / 0.62), rgb(12 20 25 / 0.72))${look ? `, ${look.background}` : ""}`}
-              className="w-full self-stretch lg:w-95"
-            />
+            <Brief mail={mail} onOpenMail={onOpenMail} className="w-full self-stretch lg:w-95" />
           </GameHero>
         ) : (
           <div className="flex flex-wrap gap-6">

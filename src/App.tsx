@@ -102,7 +102,7 @@ export default function App() {
                   {TABS.map(([value, label, Icon]) => (
                     <TabsTrigger key={value} value={value}>
                       {tab === value && (
-                        <Glider group="tab" radius={14} className="absolute! bg-white/14 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]" />
+                        <Glider group="tab" radius={14} className="absolute! glass" />
                       )}
                       <Icon strokeWidth={1.8} />
                       <span>{label}</span>

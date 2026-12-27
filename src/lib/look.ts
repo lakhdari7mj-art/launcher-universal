@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { sceneFor } from "@/components/game-art";
 import { gameImage } from "./library";
 
-/** `image` : l'image du jeu, floue et toute petite. `background` : la même, pour un style. */
+/** `image` : l'image du jeu, floue et toute petite. `background` : la même, pour le verre dépoli des panneaux. */
 export type Look = { image: HTMLCanvasElement; background: string; lights: string[] };
 
 const WIDTH = 160;
@@ -15,7 +15,7 @@ function paint(draw: (context: CanvasRenderingContext2D) => void) {
   image.height = HEIGHT;
   const context = image.getContext("2d")!;
   draw(context);
-  return { image, context, background: `url(${image.toDataURL("image/jpeg", 0.9)}) center / cover` };
+  return { image, context, background: `url(${image.toDataURL("image/jpeg", 0.9)})` };
 }
 
 /** Floute l'image une seule fois, en tout petit : à l'écran, ce n'est plus qu'une image fixe. */

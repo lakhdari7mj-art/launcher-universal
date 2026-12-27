@@ -6,7 +6,6 @@ import { StoreBadge, StoreIcon } from "@/components/store-icon";
 import { TimeBadge } from "@/components/game-times";
 import { GameArt } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
-import { Particles } from "@/components/effects/particles";
 import { Tilt } from "@/components/effects/tilt";
 import { Button } from "@/components/ui/button";
 import { formatLastPlayed, formatPlaytime, formatSize } from "@/lib/format";
@@ -45,8 +44,6 @@ export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   );
 }
 
-const HERO_LIGHTS = ["#ffd9b8", "#ffffff", "#ffb39f"];
-
 /** L'image du jeu en grand. `children` se pose dessus, à droite. */
 export function GameHero({
   game,
@@ -78,9 +75,6 @@ export function GameHero({
         aria-hidden
         className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.62)_80%,transparent)] lg:bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.55)_42%,transparent_78%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] rounded-[inherit]"
       />
-      <div aria-hidden className="absolute inset-0 -z-10">
-        <Particles colors={HERO_LIGHTS} />
-      </div>
       <div key={game.id} className="rise flex min-w-0 flex-1 flex-col items-start gap-5 pt-32 lg:pt-0">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
