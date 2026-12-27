@@ -1,0 +1,165 @@
+//! Jeux Steam, lus dans les fichiers locaux de Steam : aucune clé ni connexion.
+
+use crate::games::{drive_of, Game, Store};
+use crate::vdf::{self, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Composants partagés que Steam installe comme des jeux.
+const NOT_GAMES: &[u64] = &[228980];
+const FULLY_INSTALLED: u64 = 4;
+
+#[cfg(windows)]
+pub fn root() -> Option<PathBuf> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").ok()?;
+    let path: String = key.get_value("SteamPath").ok()?;
+    Some(PathBuf::from(path)).filter(|p| p.is_dir())
+}
+
+#[cfg(not(windows))]
+pub fn root() -> Option<PathBuf> {
+    None
+}
+
+fn read(path: &Path) -> Option<Value> {
+    let bytes = fs::read(path).ok()?;
+    Some(vdf::parse(&String::from_utf8_lossy(&bytes)))
+}
+
+fn library_folders(root: &Path) -> Vec<PathBuf> {
+    let mut folders = vec![root.to_path_buf()];
+    if let Some(file) = read(&root.join("steamapps/libraryfolders.vdf")) {
+        if let Some(list) = file.get("libraryfolders") {
+            for (_, entry) in list.entries() {
+                if let Some(path) = entry.text("path") {
+                    folders.push(PathBuf::from(path));
+                }
+            }
+        }
+    }
+    folders
+}
+
+/// Temps de jeu (minutes) et dernière partie, pour le compte utilisé en dernier.
+fn play_history(root: &Path) -> HashMap<u64, (Option<u64>, Option<u64>)> {
+    let newest = fs::read_dir(root.join("userdata"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|user| user.path().join("config/localconfig.vdf"))
+        .filter_map(|file| Some((fs::metadata(&file).ok()?.modified().ok()?, file)))
+        .max();
+    let Some(config) = newest.and_then(|(_, file)| read(&file)) else {
+        return HashMap::new();
+    };
+    config
+        .path(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"])
+        .map(|apps| {
+            apps.entries()
+                .iter()
+                .filter_map(|(id, app)| Some((id.parse().ok()?, (app.number("Playtime"), app.number("LastPlayed")))))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Steam range les images dans un dossier par jeu, parfois avec un niveau de plus.
+fn artwork(root: &Path, app_id: u64, names: &[&str]) -> Option<PathBuf> {
+    let cache = root.join("appcache/librarycache");
+    let folder = cache.join(app_id.to_string());
+    let mut folders = vec![folder.clone()];
+    folders.extend(fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+    for name in names {
+        for dir in &folders {
+            let file = dir.join(name);
+            if file.is_file() {
+                return Some(file);
+            }
+        }
+        let old = cache.join(format!("{app_id}_{name}"));
+        if old.is_file() {
+            return Some(old);
+        }
+    }
+    None
+}
+
+pub fn games(root: &Path) -> Vec<Game> {
+    let history = play_history(root);
+    let mut seen = HashSet::new();
+    let mut games = Vec::new();
+    for library in library_folders(root) {
+        let apps = library.join("steamapps");
+        for entry in fs::read_dir(&apps).into_iter().flatten().flatten() {
+            let file = entry.file_name().to_string_lossy().to_lowercase();
+            if !(file.starts_with("appmanifest_") && file.ends_with(".acf")) {
+                continue;
+            }
+            let Some(manifest) = read(&entry.path()) else { continue };
+            let Some(state) = manifest.get("AppState") else { continue };
+            let (Some(id), Some(name)) = (state.number("appid"), state.text("name")) else { continue };
+            let installed = state.number("StateFlags").unwrap_or(0) & FULLY_INSTALLED != 0;
+            if !installed || NOT_GAMES.contains(&id) || !seen.insert(id) {
+                continue;
+            }
+            let (playtime, last) = history.get(&id).copied().unwrap_or_default();
+            games.push(Game {
+                id: format!("steam:{id}"),
+                name: name.to_string(),
+                store: Store::Steam,
+                size_bytes: state.number("SizeOnDisk"),
+                last_played: last.max(state.number("LastPlayed")).filter(|t| *t > 0),
+                playtime_minutes: playtime,
+                drive: drive_of(&library),
+                folder: apps.join("common").join(state.text("installdir").unwrap_or_default()),
+                launch: format!("steam://rungameid/{id}"),
+                header: artwork(root, id, &["library_header.jpg", "header.jpg"]),
+                hero: artwork(root, id, &["library_hero.jpg"]),
+            });
+        }
+    }
+    games
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(path: PathBuf, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn manifest(id: u64, name: &str, flags: u64) -> String {
+        format!("\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"{name}\" \"StateFlags\" \"{flags}\" \"installdir\" \"{name}\" \"SizeOnDisk\" \"5000\" \"LastPlayed\" \"100\" }}")
+    }
+
+    #[test]
+    fn finds_installed_games_in_every_library() {
+        let (main, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = main.path();
+        write(
+            root.join("steamapps/libraryfolders.vdf"),
+            &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}", root.display(), second.path().display()),
+        );
+        write(root.join("steamapps/appmanifest_10.acf"), &manifest(10, "Alpha", 4));
+        write(root.join("steamapps/appmanifest_228980.acf"), &manifest(228980, "Steamworks", 4));
+        write(root.join("steamapps/appmanifest_30.acf"), &manifest(30, "En téléchargement", 1026));
+        write(second.path().join("steamapps/appmanifest_20.acf"), &manifest(20, "Beta", 6));
+        write(
+            root.join("userdata/1/config/localconfig.vdf"),
+            "\"UserLocalConfigStore\" { \"Software\" { \"Valve\" { \"steam\" { \"Apps\" { \"10\" { \"LastPlayed\" \"900\" \"Playtime\" \"125\" } } } } } }",
+        );
+        write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
+        write(root.join("appcache/librarycache/20_header.jpg"), "x");
+
+        let mut found = games(root);
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Beta"]);
+        assert_eq!((found[0].last_played, found[0].playtime_minutes, found[0].size_bytes), (Some(900), Some(125), Some(5000)));
+        assert_eq!((found[1].last_played, found[1].playtime_minutes), (Some(100), None));
+        assert!(found[0].hero.is_some() && found[0].header.is_none() && found[1].header.is_some());
+    }
+}
