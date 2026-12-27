@@ -132,6 +132,11 @@ mod tests {
         fs::write(path, text).unwrap();
     }
 
+    /// Steam double les barres obliques inverses des chemins Windows.
+    fn escaped(path: &Path) -> String {
+        path.display().to_string().replace('\\', "\\\\")
+    }
+
     fn manifest(id: u64, name: &str, flags: u64) -> String {
         format!("\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"{name}\" \"StateFlags\" \"{flags}\" \"installdir\" \"{name}\" \"SizeOnDisk\" \"5000\" \"LastPlayed\" \"100\" }}")
     }
@@ -142,7 +147,7 @@ mod tests {
         let root = main.path();
         write(
             root.join("steamapps/libraryfolders.vdf"),
-            &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}", root.display(), second.path().display()),
+            &format!("\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}", escaped(root), escaped(second.path())),
         );
         write(root.join("steamapps/appmanifest_10.acf"), &manifest(10, "Alpha", 4));
         write(root.join("steamapps/appmanifest_228980.acf"), &manifest(228980, "Steamworks", 4));

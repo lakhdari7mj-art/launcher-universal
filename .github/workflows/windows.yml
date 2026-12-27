@@ -1,0 +1,33 @@
+# Fabrique le .exe sans installation, puis l'ouvre seul dans un dossier vide avec de faux jeux.
+name: Windows
+on:
+  push:
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run tauri build -- --no-bundle
+      - name: Ouvrir le .exe seul
+        shell: pwsh
+        run: ./.github/essai-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-launcher
+          path: essai/*
+      - run: cargo test --release
+        working-directory: src-tauri
