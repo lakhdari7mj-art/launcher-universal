@@ -123,7 +123,7 @@ fn get_deals(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<deals::De
 
 #[tauri::command(async)]
 fn get_details(id: String, app: tauri::AppHandle, found: State<Found>) -> Result<Option<details::Details>, String> {
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("details.json");
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("fiches.json");
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     details::fetch(&found.game(&id)?, &cache, now)
 }

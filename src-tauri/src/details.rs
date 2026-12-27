@@ -3,7 +3,7 @@
 
 use crate::games::Game;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
@@ -44,8 +44,10 @@ fn read(id: u64, data: &Value, reviews: &Value) -> Details {
     let categories: Vec<u64> = data["categories"].as_array().into_iter().flatten().filter_map(|c| c["id"].as_u64()).collect();
     let has = |id: u64| categories.contains(&id);
     let https = |v: &Value| v.as_str().filter(|s| s.starts_with("https://")).map(str::to_string);
-    let summary = &reviews["query_summary"];
-    let total = summary["total_reviews"].as_u64().unwrap_or(0);
+    // Steam écrit certains nombres entre guillemets.
+    let number = |v: &Value| v.as_u64().or_else(|| v.as_str()?.parse().ok());
+    let summary = [&reviews["response"]["query_summary"], &reviews["query_summary"]].into_iter().find(|s| s.is_object()).unwrap_or(&Value::Null);
+    let total = number(&summary["total_reviews"]).unwrap_or(0);
     Details {
         description: data["short_description"].as_str().unwrap_or_default().to_string(),
         developers: texts(&data["developers"], None),
@@ -55,7 +57,7 @@ fn read(id: u64, data: &Value, reviews: &Value) -> Details {
         controller: if has(28) { Some("complète".into()) } else if has(18) { Some("partielle".into()) } else { None },
         metacritic: data["metacritic"]["score"].as_u64(),
         metacritic_url: https(&data["metacritic"]["url"]),
-        reviews: summary["total_positive"].as_u64().filter(|_| total > 0).map(|p| ((p * 100 + total / 2) / total, total)),
+        reviews: number(&summary["total_positive"]).filter(|_| total > 0).map(|p| ((p * 100 + total / 2) / total, total)),
         achievements: data["achievements"]["total"].as_u64().filter(|n| *n > 0),
         screenshots: data["screenshots"]
             .as_array()
@@ -80,7 +82,8 @@ fn same_game(name: &str, results: &Value) -> Option<u64> {
     results["items"].as_array()?.iter().find(|i| i["name"].as_str().is_some_and(|n| plain(n) == wanted))?["id"].as_u64()
 }
 
-fn download(game: &Game) -> Result<Option<Details>, String> {
+/// Le booléen dit si tout a été reçu.
+fn download(game: &Game) -> Result<(Option<Details>, bool), String> {
     let agent = crate::http::agent(Duration::from_secs(15))?;
     let get = |request: ureq::Request| -> Result<Value, String> { request.call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string()) };
     let id = match game.id.strip_prefix("steam:").and_then(|id| id.parse().ok()) {
@@ -89,18 +92,21 @@ fn download(game: &Game) -> Result<Option<Details>, String> {
             let search = agent.get("https://store.steampowered.com/api/storesearch/").query("term", &game.name).query("l", "french").query("cc", "FR");
             match same_game(&game.name, &get(search)?) {
                 Some(id) => id,
-                None => return Ok(None),
+                None => return Ok((None, true)),
             }
         }
     };
     let json = get(agent.get(&format!("https://store.steampowered.com/api/appdetails?appids={id}&cc=fr&l=french")))?;
     let app = &json[id.to_string()];
     if app["success"].as_bool() != Some(true) {
-        return Ok(None);
+        return Ok((None, true));
     }
-    // Sans les avis, la fiche reste utile.
-    let reviews = get(agent.get(&format!("https://store.steampowered.com/appreviews/{id}?json=1&num_per_page=0&language=all&purchase_type=all"))).unwrap_or_default();
-    Ok(Some(read(id, &app["data"], &reviews)))
+    // Sans les avis, la fiche reste utile : ils seront redemandés la prochaine fois.
+    let query = json!({ "appid": id, "languages": ["all"], "purchase_type": 1, "num_per_page": 1 }).to_string();
+    let reviews = get(agent.get("https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/").query("input_json", &query));
+    #[cfg(test)]
+    println!("avis : {:.600}", format!("{reviews:?}"));
+    Ok((Some(read(id, &app["data"], reviews.as_ref().unwrap_or(&Value::Null))), reviews.is_ok()))
 }
 
 pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, String> {
@@ -112,7 +118,8 @@ pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, Str
         }
     }
     match (download(game), known) {
-        (Ok(details), _) => {
+        (Ok((details, false)), _) => Ok(details),
+        (Ok((details, true)), _) => {
             let mut all = load();
             all.insert(game.id.clone(), (now, details.clone()));
             if let (Some(dir), Ok(bytes)) = (cache.parent(), serde_json::to_vec(&all)) {
@@ -130,7 +137,6 @@ pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, Str
 mod tests {
     use super::*;
     use crate::games::Store;
-    use serde_json::json;
 
     fn game(id: &str, name: &str) -> Game {
         Game { id: id.into(), name: name.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None }
@@ -141,7 +147,7 @@ mod tests {
         let data = json!({ "short_description": "Une quête.", "developers": ["Studio"], "release_date": { "date": "18 mai 2015" }, "genres": [{ "id": "3", "description": "RPG" }],
             "categories": [{ "id": 2 }, { "id": 28 }], "metacritic": { "score": 93, "url": "https://www.metacritic.com/game/x" }, "achievements": { "total": 78 },
             "screenshots": [{ "path_thumbnail": "https://a/s.jpg", "path_full": "https://a/f.jpg" }, { "path_thumbnail": "http://a/s.jpg", "path_full": "x" }] });
-        let details = read(7, &data, &json!({ "query_summary": { "total_positive": 955, "total_reviews": 1000 } }));
+        let details = read(7, &data, &json!({ "response": { "query_summary": { "total_positive": 955, "total_reviews": "1000" } } }));
         assert_eq!((details.metacritic, details.reviews, details.achievements), (Some(93), Some((96, 1000)), Some(78)));
         assert_eq!((details.modes, details.controller.as_deref(), details.screenshots.len()), (vec!["Solo".to_string()], Some("complète"), 1));
         let empty = read(7, &json!({}), &json!({}));
@@ -167,10 +173,10 @@ mod tests {
     #[test]
     #[ignore]
     fn asks_the_real_store() {
-        let steam = download(&game("steam:292030", "The Witcher 3")).unwrap().unwrap();
+        let steam = download(&game("steam:292030", "The Witcher 3")).unwrap().0.unwrap();
         println!("{steam:#?}");
         assert!(steam.metacritic.is_some() && steam.reviews.is_some() && !steam.screenshots.is_empty() && !steam.description.is_empty());
-        let xbox = download(&game("xbox:x", "Hades")).unwrap().unwrap();
+        let xbox = download(&game("xbox:x", "Hades")).unwrap().0.unwrap();
         println!("{xbox:#?}");
         assert!(xbox.url.ends_with("/1145360"));
     }
