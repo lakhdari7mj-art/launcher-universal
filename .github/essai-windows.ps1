@@ -34,10 +34,10 @@ $homeText = Find-Text "Jeu Steam"
 $homeText
 
 # Un jeu Xbox jamais lancé n'est pas sur Home : il faut ouvrir Games.
-$tab = New-Object Windows.Automation.AndCondition(
-  (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)),
-  (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Games")))
-$root.FindFirst([Windows.Automation.TreeScope]::Descendants, $tab).SetFocus()
+$name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Voir toutes les promos")
+$button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $name)
+$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep 1
 $gamesText = Find-Text "Finit|Encore|n’ont pas pu"
 "--- Games ---"
 $gamesText
