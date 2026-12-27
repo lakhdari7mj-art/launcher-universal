@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { sceneFor } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
+import { Particles } from "@/components/effects/particles";
 import { gameImage, type Game } from "@/lib/library";
 
 type Look = { background: string; lights: string[] };
@@ -64,6 +65,7 @@ export function Ambiance({ game }: { game?: Game }) {
           ))}
         </Crossfade>
       )}
+      {look && <Particles colors={look.lights} />}
     </div>
   );
 }

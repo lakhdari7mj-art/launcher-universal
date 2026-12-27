@@ -71,7 +71,7 @@ fn read(id: u64, data: &Value, reviews: &Value) -> Details {
 }
 
 /// Compare des noms sans la casse, la ponctuation ni les mentions propres à Windows.
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     let name = name.to_lowercase();
     let name = ["for windows 10", "for windows", "windows edition", "windows 10", "(pc)", "game preview"].iter().fold(name, |n, extra| n.replace(extra, ""));
     name.chars().filter(|c| c.is_alphanumeric()).collect()
@@ -116,6 +116,11 @@ fn load(cache: &Path) -> Cache {
 /// La fiche déjà sur le disque, sans rien télécharger.
 pub fn saved(game: &Game, cache: &Path) -> Option<Details> {
     load(cache).remove(&game.id)?.1
+}
+
+/// Numéro Steam d'un jeu dont la fiche est sur le disque.
+pub fn steam_page(game: &Game, cache: &Path) -> Option<u64> {
+    saved(game, cache)?.url.rsplit('/').next()?.parse().ok()
 }
 
 pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, String> {

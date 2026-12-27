@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Crossfade } from "@/components/effects/crossfade";
 import { GameArt } from "@/components/game-art";
 import { PlayButton, type Launch } from "@/components/games";
+import { GameTimes } from "@/components/game-times";
 import { StoreIcon } from "@/components/store-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -120,13 +121,8 @@ function Sheet({ game, launch }: { game: Game; launch: Launch }) {
             value={game.sizeBytes === null ? "Inconnue" : formatSize(game.sizeBytes)}
             note={game.drive && `sur le disque ${game.drive}`}
           />
-          <Stat
-            label="Durée de vie"
-            value="Voir"
-            note="sur HowLongToBeat"
-            onClick={() => openLink(`https://howlongtobeat.com/?q=${encodeURIComponent(game.name.replace(/[™®©]/g, ""))}`)}
-          />
         </div>
+        <GameTimes game={game} />
         {page.status === "loading" && (
           <>
             <Skeleton className="h-20 bg-white/7" />

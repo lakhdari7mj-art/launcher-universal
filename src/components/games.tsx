@@ -3,8 +3,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { StoreBadge, StoreIcon } from "@/components/store-icon";
+import { TimeBadge } from "@/components/game-times";
 import { GameArt } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
+import { Particles } from "@/components/effects/particles";
 import { Tilt } from "@/components/effects/tilt";
 import { Button } from "@/components/ui/button";
 import { formatLastPlayed, formatPlaytime, formatSize } from "@/lib/format";
@@ -43,6 +45,8 @@ export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   );
 }
 
+const HERO_LIGHTS = ["#ffd9b8", "#ffffff", "#ffb39f"];
+
 /** L'image du jeu en grand. `children` se pose dessus, à droite. */
 export function GameHero({
   game,
@@ -74,6 +78,9 @@ export function GameHero({
         aria-hidden
         className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.62)_80%,transparent)] lg:bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.55)_42%,transparent_78%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] rounded-[inherit]"
       />
+      <div aria-hidden className="absolute inset-0 -z-10">
+        <Particles colors={HERO_LIGHTS} />
+      </div>
       <div key={game.id} className="rise flex min-w-0 flex-1 flex-col items-start gap-5 pt-32 lg:pt-0">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
@@ -82,6 +89,9 @@ export function GameHero({
             <StoreIcon store={game.store} />
             {game.store}
             {played && `, ${played}`}
+          </p>
+          <p className="mt-1 text-foreground/85 empty:hidden">
+            <TimeBadge game={game} full />
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-3">
@@ -143,8 +153,11 @@ export function GameGrid({
                   <StoreBadge store={game.store} className="absolute top-3 right-3" />
                   <span className="absolute inset-x-0 bottom-0 px-4 pb-3.5">
                     <strong className="line-clamp-2 font-heading text-xl leading-tight font-semibold">{game.name}</strong>
-                    <span className="mt-0.5 block text-sm text-foreground/80">
-                      {info === "last" ? formatLastPlayed(game.lastPlayed) : game.sizeBytes === null ? "" : formatSize(game.sizeBytes)}
+                    <span className="mt-0.5 flex justify-between gap-2 text-sm text-foreground/80">
+                      <span className="truncate">
+                        {info === "last" ? formatLastPlayed(game.lastPlayed) : game.sizeBytes === null ? "" : formatSize(game.sizeBytes)}
+                      </span>
+                      <TimeBadge game={game} />
                     </span>
                   </span>
                 </button>

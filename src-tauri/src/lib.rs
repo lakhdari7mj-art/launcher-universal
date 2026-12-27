@@ -9,6 +9,7 @@ mod questions;
 mod secrets;
 mod stats;
 mod steam;
+mod times;
 mod tonight;
 mod upcoming;
 mod vdf;
@@ -107,6 +108,13 @@ fn launch_game(id: String, found: State<Found>) -> Result<(), String> {
         .map_err(|e| format!("Impossible de lancer {} : {e}", game.name))
 }
 
+/// Demandé au retour sur la fenêtre : les animations restent arrêtées pendant une partie.
+#[tauri::command(async)]
+fn game_running(found: State<Found>) -> Result<bool, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    Ok(ai::playing(&games))
+}
+
 /// Seuls ces sites peuvent être ouverts, dans le navigateur habituel.
 const SITES: &[&str] = &[
     "https://store.steampowered.com/",
@@ -116,6 +124,9 @@ const SITES: &[&str] = &[
     "https://www.metacritic.com/",
     "https://howlongtobeat.com/",
     "https://steamcommunity.com/my/edit/settings",
+    "https://www.igdb.com/",
+    "https://dev.twitch.tv/console",
+    "https://www.twitch.tv/settings/security",
 ];
 
 #[tauri::command(async)]
@@ -185,13 +196,42 @@ fn get_stats(offset: i64, app: tauri::AppHandle, found: State<Found>) -> Result<
     Ok(Some(stats))
 }
 
+#[derive(Default, Serialize)]
+struct GameTimes {
+    connected: bool,
+    /// Jeu cherché mais sans durée : `None`. Jeu pas encore cherché : absent.
+    times: HashMap<String, Option<times::Times>>,
+    error: Option<String>,
+}
+
+#[tauri::command(async)]
+fn get_times(app: tauri::AppHandle, found: State<Found>) -> Result<GameTimes, String> {
+    let Some(key) = secrets::read("igdb").and_then(|s| serde_json::from_str::<times::Key>(&s).ok()) else { return Ok(GameTimes::default()) };
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let pages = cache_file(&app, "fiches.json")?;
+    let (times, error) = times::fetch(&games, &key, &cache_file(&app, "durees.json")?, now(), |g| details::steam_page(g, &pages));
+    Ok(GameTimes { connected: true, times, error })
+}
+
+/// La clé n'est gardée que si Twitch l'accepte.
+#[tauri::command(async)]
+fn connect_igdb(id: String, secret: String) -> Result<(), String> {
+    let key = times::Key { id: id.trim().into(), secret: secret.trim().into() };
+    times::check(&key)?;
+    secrets::write("igdb", &serde_json::to_string(&key).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+fn disconnect_igdb() -> Result<(), String> {
+    secrets::delete("igdb")
+}
+
 /// Prochaines sorties proches des jeux les plus joués. Un jeu Xbox compte si sa fiche Steam est déjà connue.
 #[tauri::command(async)]
 fn get_upcoming(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<upcoming::Release>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     let cache = cache_file(&app, "fiches.json")?;
-    let page = |game: &Game| details::saved(game, &cache)?.url.rsplit('/').next()?.parse().ok();
-    upcoming::fetch(&upcoming::favourites(&games, page), steam::root().as_deref().and_then(steam::steam_id), now())
+    upcoming::fetch(&upcoming::favourites(&games, |g| details::steam_page(g, &cache)), steam::root().as_deref().and_then(steam::steam_id), now())
 }
 
 const WISHES: &str = "souhaits.json";
@@ -377,6 +417,7 @@ pub fn run() {
             get_image,
             get_size,
             launch_game,
+            game_running,
             open_link,
             open_mail_link,
             get_deals,
@@ -389,6 +430,9 @@ pub fn run() {
             tonight,
             get_stats,
             get_upcoming,
+            get_times,
+            connect_igdb,
+            disconnect_igdb,
             get_wishlist,
             set_target,
             set_alerts,

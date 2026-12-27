@@ -163,3 +163,11 @@ export const sampleReleases: Release[] = [
   release(5, "La Dernière Lanterne", 60, "month", "Brume Haute"),
   release(6, "Abysse", null, "unknown", null, true),
 ];
+
+export const sampleTimes = {
+  connected: true,
+  error: null,
+  times: Object.fromEntries(
+    sampleLibrary.games.map((g, i) => [g.id, i === 5 ? null : { story: [1080, 640, 85, null, 1500, 0, 420, 900][i] ?? null, extras: 1700 + i * 700, complete: i === 2 ? null : 4200 + i * 900, players: 40 + i * 37, url: null }]),
+  ),
+};
