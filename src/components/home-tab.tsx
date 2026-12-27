@@ -2,6 +2,7 @@ import { AiStatus } from "@/components/ai-status";
 import { ConnectGmail } from "@/components/connect-gmail";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
+import { Tonight } from "@/components/tonight";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -96,6 +97,7 @@ export function HomeTab({
             <Brief mail={mail} onOpenMail={onOpenMail} className="flex-[1_1_360px]" />
           </div>
         )}
+        {games.length > 1 && <Tonight games={games} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
           <section className="flex flex-col gap-4.5">
             <h2 className="text-[26px]">Derniers jeux joués</h2>

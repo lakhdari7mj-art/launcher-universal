@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.5.1
+## État de la version 0.6.0
 
 | Partie | Source |
 | --- | --- |
@@ -12,6 +12,7 @@ Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers je
 | Fiches des jeux : Metacritic, avis, images | Magasin Steam, gardées 7 jours sur le PC. La fiche d'un jeu Xbox vient du même jeu sur Steam, s'il y est |
 | Durée de vie | Un bouton ouvre HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
+| « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
 Outlook n'est pas connecté.

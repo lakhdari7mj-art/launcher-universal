@@ -109,9 +109,17 @@ fn download(game: &Game) -> Result<(Option<Details>, bool), String> {
     Ok((Some(read(id, &app["data"], reviews.as_ref().unwrap_or(&Value::Null))), reviews.is_ok()))
 }
 
+fn load(cache: &Path) -> Cache {
+    std::fs::read(cache).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// La fiche déjà sur le disque, sans rien télécharger.
+pub fn saved(game: &Game, cache: &Path) -> Option<Details> {
+    load(cache).remove(&game.id)?.1
+}
+
 pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, String> {
-    let load = || -> Cache { std::fs::read(cache).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() };
-    let known = load().remove(&game.id);
+    let known = load(cache).remove(&game.id);
     if let Some((at, details)) = &known {
         if now - at < VALID {
             return Ok(details.clone());
@@ -120,7 +128,7 @@ pub fn fetch(game: &Game, cache: &Path, now: i64) -> Result<Option<Details>, Str
     match (download(game), known) {
         (Ok((details, false)), _) => Ok(details),
         (Ok((details, true)), _) => {
-            let mut all = load();
+            let mut all = load(cache);
             all.insert(game.id.clone(), (now, details.clone()));
             if let (Some(dir), Ok(bytes)) = (cache.parent(), serde_json::to_vec(&all)) {
                 let _ = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(cache, bytes));

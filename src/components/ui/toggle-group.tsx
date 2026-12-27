@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 function ToggleGroup({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Root>) {
-  return <ToggleGroupPrimitive.Root data-slot="toggle-group" className={cn("glass flex w-fit gap-1 rounded-[14px] p-1", className)} {...props} />;
+  return <ToggleGroupPrimitive.Root data-slot="toggle-group" className={cn("glass flex w-fit flex-wrap gap-1 rounded-[14px] p-1", className)} {...props} />;
 }
 
 function ToggleGroupItem({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {

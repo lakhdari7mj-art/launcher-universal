@@ -6,6 +6,7 @@ mod http;
 mod mail;
 mod secrets;
 mod steam;
+mod tonight;
 mod vdf;
 mod xbox;
 
@@ -14,9 +15,17 @@ use mail::{Gmail, Mail};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{ipc::Response, Manager, State};
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
+fn cache_file(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join(name))
+}
 
 #[derive(Serialize)]
 struct Drive {
@@ -116,16 +125,22 @@ fn browse(url: &str) -> Result<(), String> {
 #[tauri::command(async)]
 fn get_deals(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<deals::Deal>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("genres.json");
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    deals::fetch(&games, &cache, now)
+    deals::fetch(&games, &cache_file(&app, "genres.json")?, now())
 }
 
 #[tauri::command(async)]
 fn get_details(id: String, app: tauri::AppHandle, found: State<Found>) -> Result<Option<details::Details>, String> {
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("fiches.json");
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    details::fetch(&found.game(&id)?, &cache, now)
+    details::fetch(&found.game(&id)?, &cache_file(&app, "fiches.json")?, now())
+}
+
+/// Les fiches manquantes sont cherchées pendant quelques secondes au plus : l'IA connaît déjà la plupart des jeux.
+#[tauri::command(async)]
+fn tonight(minutes: u32, mood: String, wish: String, app: tauri::AppHandle, found: State<Found>) -> Result<ai::Outcome, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let cache = cache_file(&app, "fiches.json")?;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let describe = |game: &Game| if Instant::now() < deadline { details::fetch(game, &cache, now()).ok().flatten() } else { details::saved(game, &cache) };
+    Ok(tonight::choose(&games, minutes, &mood, &wish, now(), describe))
 }
 
 /// Derniers mails lus : l'IA ne résume que ceux-là.
@@ -205,6 +220,7 @@ pub fn run() {
             connect_gmail,
             disconnect_gmail,
             summarize,
+            tonight,
             release_ai
         ])
         .run(tauri::generate_context!())
