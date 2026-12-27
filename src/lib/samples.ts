@@ -1,6 +1,8 @@
+import type { Deal } from "./deals";
 import type { Library } from "./library";
+import type { Mail, Summaries } from "./mails";
 
-/** Jeux fictifs, utilisés seulement quand l'interface tourne hors de l'app (npm run dev). */
+// Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
 const now = Math.floor(Date.now() / 1000);
 const GO = 1024 ** 3;
 const game = (name: string, store: "Steam" | "Xbox", go: number, hours: number, daysAgo: number) => ({
@@ -28,24 +30,35 @@ export const sampleLibrary: Library = {
   steamFound: true,
 };
 
-export type MailBox = "Gmail" | "Outlook";
-export type Mail = { id: number; from: string; box: MailBox; time: string; subject: string; summary: string; body: string };
+const mail = (id: string, from: string, hoursAgo: number, unread: boolean, subject: string, body: string): Mail => ({
+  id, from, subject, body, unread, date: now - hoursAgo * 3600, link: "https://mail.google.com/mail/",
+});
 
-/** Exemples affichés tant que Gmail et Outlook ne sont pas connectés (étape 4). */
 export const sampleMails: Mail[] = [
-  { id: 1, from: "Karim", box: "Gmail", time: "10:12", subject: "Dîner samedi ?", summary: "Karim propose un dîner samedi à 20 h et attend ta réponse.", body: "Salut,\n\nOn se fait un dîner samedi vers 20 h ? On serait quatre. Dis-moi si tu viens pour que je réserve la table.\n\nKarim" },
-  { id: 2, from: "Ton fournisseur internet", box: "Outlook", time: "9:05", subject: "Ta facture de décembre", summary: "29,99 € à payer avant le 31 décembre.", body: "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client" },
-  { id: 3, from: "Suivi de colis", box: "Gmail", time: "8:40", subject: "Livraison prévue demain", summary: "Ta manette arrive demain entre 9 h et 13 h.", body: "Bonjour,\n\nTon colis contenant une manette sera livré demain, entre 9 h et 13 h. Une signature sera demandée." },
-  { id: 4, from: "Cabinet dentaire", box: "Outlook", time: "hier", subject: "Rappel de rendez-vous", summary: "Ton rendez-vous est le 5 janvier à 14 h 30.", body: "Bonjour,\n\nNous te rappelons ton rendez-vous du 5 janvier à 14 h 30. Pour l’annuler, préviens-nous 48 heures avant." },
-  { id: 5, from: "Lina", box: "Gmail", time: "hier", subject: "Photos du week-end", summary: "Lina a partagé 24 photos. Aucune action à faire.", body: "Coucou,\n\nVoilà les 24 photos du week-end. Celle devant le lac est ma préférée.\n\nLina" },
+  mail("1", "Karim", 1, true, "Dîner samedi ?", "Salut,\n\nOn se fait un dîner samedi vers 20 h ? On serait quatre. Dis-moi si tu viens pour que je réserve la table.\n\nKarim"),
+  mail("2", "Ton fournisseur internet", 2, true, "Ta facture de décembre", "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client"),
+  mail("3", "Suivi de colis", 3, false, "Livraison prévue demain", "Bonjour,\n\nTon colis contenant une manette sera livré demain, entre 9 h et 13 h. Une signature sera demandée."),
+  mail("4", "Cabinet dentaire", 26, false, "Rappel de rendez-vous", "Bonjour,\n\nNous te rappelons ton rendez-vous du 5 janvier à 14 h 30. Pour l’annuler, préviens-nous 48 heures avant."),
+  mail("5", "Lina", 30, false, "Photos du week-end", "Coucou,\n\nVoilà les 24 photos du week-end. Celle devant le lac est ma préférée.\n\nLina"),
 ];
 
-export type Deal = { name: string; cut: string; note: string; now: string; was: string };
+export const sampleSummaries: Summaries = {
+  1: { summary: "Karim propose un dîner samedi à 20 h et attend ta réponse.", action: "Répondre à Karim pour samedi" },
+  2: { summary: "29,99 € à payer avant le 31 décembre.", action: "Payer la facture internet" },
+  3: { summary: "Ta manette arrive demain entre 9 h et 13 h.", action: null },
+  4: { summary: "Ton rendez-vous est le 5 janvier à 14 h 30.", action: null },
+};
 
-/** Exemples affichés tant que les promos ne sont pas branchées (étape 3). */
+const deal = (name: string, percent: number, price: number, oldPrice: number, days: number, near: string | null): Deal => ({
+  id: name, name, percent, price, oldPrice, near, store: percent === 100 ? "Epic" : "Steam", currency: "EUR", ends: now + days * 86400, url: "https://store.steampowered.com/",
+});
+
 export const sampleDeals: Deal[] = [
-  { name: "Cendres du Nord", cut: "-50 %", note: "Finit ce soir", now: "14,99 €", was: "29,99 €" },
-  { name: "Pilote de Nuit", cut: "-75 %", note: "Encore 3 jours", now: "6,24 €", was: "24,99 €" },
-  { name: "Station Lointaine", cut: "-60 %", note: "Encore 5 jours", now: "15,99 €", was: "39,99 €" },
-  { name: "Bocal", cut: "Offert", note: "À récupérer avant jeudi", now: "0 €", was: "9,99 €" },
+  deal("Bocal", 100, 0, 9.99, 4, null),
+  deal("Cendres du Nord", 50, 14.99, 29.99, 0, "Brume Haute"),
+  deal("Pilote de Nuit", 75, 6.24, 24.99, 3, "Rallye Mistral"),
+  deal("Station Lointaine", 60, 15.99, 39.99, 5, null),
+  deal("Le Phare", 40, 11.99, 19.99, 5, null),
+  deal("Tunnel 12", 33, 13.39, 19.99, 6, null),
+  deal("Archipel", 25, 18.74, 24.99, 6, null),
 ];

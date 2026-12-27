@@ -1,4 +1,5 @@
 import { Gamepad2, House, Mail, RefreshCw } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
 import { useState } from "react";
 
 import { GamesTab } from "@/components/games-tab";
@@ -8,14 +9,31 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDeals } from "@/lib/deals";
 import { formatToday } from "@/lib/format";
 import { useLibrary, type Game } from "@/lib/library";
+import { useMails } from "@/lib/mails";
 import { cn } from "@/lib/utils";
 
 export default function App() {
   const [tab, setTab] = useState("home");
   const [selected, setSelected] = useState<string | null>(null);
+  const [openMail, setOpenMail] = useState<string | null>(null);
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
+  // Même si la lecture des jeux échoue, les promos et les mails s'affichent.
+  const ready = loaded || error !== null;
+  const deals = useDeals(ready);
+  const mail = useMails(ready);
+
+  const play = (game: Game) => {
+    mail.pause();
+    return launch(game);
+  };
+  const refreshAll = () => {
+    void refresh();
+    void deals.refresh();
+    void mail.refresh();
+  };
 
   const openTab = (next: string) => {
     setTab(next);
@@ -24,6 +42,11 @@ export default function App() {
   const openGame = (game: Game) => {
     setSelected(game.id);
     openTab("games");
+  };
+
+  const showMail = (id: string) => {
+    setOpenMail(id);
+    openTab("mails");
   };
 
   const empty =
@@ -51,18 +74,19 @@ export default function App() {
           <TabsTrigger value="games"><Gamepad2 />Games</TabsTrigger>
         </TabsList>
         <div className="flex items-center gap-2 text-muted-foreground">
+          {!isTauri() && "Aperçu avec des données fictives. "}
           {formatToday()}
-          <Button variant="ghost" size="icon" aria-label="Actualiser les jeux" title="Actualiser les jeux" disabled={loading} onClick={() => void refresh()}>
+          <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
             <RefreshCw className={cn(loading && "animate-spin motion-reduce:animate-none")} />
           </Button>
         </div>
       </header>
       <TabsContent value="home">
-        <HomeTab games={games} launch={launch} empty={empty} onOpenGame={openGame} onOpenTab={openTab} />
+        <HomeTab games={games} launch={play} empty={empty} mail={mail} deals={deals} onOpenGame={openGame} onOpenMail={showMail} onOpenTab={openTab} />
       </TabsContent>
-      <TabsContent value="mails"><MailsTab /></TabsContent>
+      <TabsContent value="mails"><MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} /></TabsContent>
       <TabsContent value="games">
-        <GamesTab games={games} drives={drives} launch={launch} empty={empty} selected={selected} onSelect={setSelected} />
+        <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
       </TabsContent>
     </Tabs>
   );

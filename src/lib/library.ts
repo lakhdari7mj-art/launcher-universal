@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { sampleLibrary } from "./samples";
+import { load, store } from "./storage";
 
 export type Store = "Steam" | "Xbox";
 
@@ -24,22 +25,6 @@ export type Library = {
 
 const REFRESH_AFTER_MS = 60_000;
 const SIZE_VALID_MS = 7 * 24 * 3600_000;
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "") as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function store(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // L'app fonctionne aussi sans mémoire locale.
-  }
-}
 
 type Launches = Record<string, number>;
 type Sizes = Record<string, { bytes: number; at: number }>;

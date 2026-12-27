@@ -1,73 +1,123 @@
-import { DealList } from "@/components/deals";
+import { AiStatus } from "@/components/ai-status";
+import { ConnectGmail } from "@/components/connect-gmail";
+import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatMailDate } from "@/lib/format";
 import type { Game } from "@/lib/library";
-import { sampleDeals, sampleMails } from "@/lib/samples";
+import { byImportance, type MailState } from "@/lib/mails";
 
-export const Example = () => <Badge variant="outline">Exemple</Badge>;
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
+
+function Brief({ mail, onOpenMail }: { mail: MailState; onOpenMail: (id: string) => void }) {
+  const { inbox, summaries, ai } = mail;
+  const todo = (inbox?.mails ?? []).filter((m) => summaries[m.id]?.action);
+  const unread = (inbox?.mails ?? []).filter((m) => m.unread).length;
+  return (
+    <Card className="flex-[1_1_360px] gap-4.5 bg-paper py-7 text-paper-foreground">
+      <CardTitle className="text-[28px]">Ton point du jour</CardTitle>
+      {inbox && !inbox.gmail ? (
+        <>
+          <p className="text-lg">Connecte Gmail pour voir ici ce que tes mails attendent de toi.</p>
+          <ConnectGmail connect={mail.connect} />
+        </>
+      ) : (
+        <>
+          <p className="text-lg">
+            {todo.length > 0
+              ? `${plural(todo.length, "Un mail demande", "mails demandent")} une action.`
+              : ai.status === "working" || !inbox
+                ? "Je regarde tes mails…"
+                : unread > 0
+                  ? `${plural(unread, "Un mail non lu", "mails non lus")}${ai.status === "idle" ? ", aucune action repérée" : ""}.`
+                  : ai.status === "idle"
+                    ? "Rien à faire dans tes mails."
+                    : "Aucun mail non lu."}
+          </p>
+          <div className="-mx-3 flex flex-col">
+            {todo.slice(0, 3).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onOpenMail(m.id)}
+                className="press cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-paper-muted"
+              >
+                <strong className="block font-heading text-lg leading-tight font-semibold">{summaries[m.id].action}</strong>
+                <span className="line-clamp-2">{summaries[m.id].summary}</span>
+              </button>
+            ))}
+          </div>
+          <AiStatus mail={mail} className="mt-auto text-paper-muted [&_button]:text-foreground" />
+        </>
+      )}
+    </Card>
+  );
+}
 
 export function HomeTab({
   games,
   launch,
   empty,
+  mail,
+  deals,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
 }: {
   games: Game[];
   launch: Launch;
   empty: React.ReactNode;
+  mail: MailState;
+  deals: DealsState;
   onOpenGame: (game: Game) => void;
+  onOpenMail: (id: string) => void;
   onOpenTab: (tab: "mails" | "games") => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 4);
+  const { inbox, summaries } = mail;
   return (
     <>
       <h1 className="text-[38px]">Bonjour Abder</h1>
       <div className="flex flex-wrap gap-6">
         {games[0] ? <GameHero game={games[0]} launch={launch} /> : empty}
-        <Card className="flex-[1_1_360px] gap-4.5 bg-paper py-7 text-paper-foreground">
-          <CardTitle className="justify-between text-[28px]">
-            Ton point du jour <Example />
-          </CardTitle>
-          <p className="text-lg">Deux mails demandent une action, et une promo se termine ce soir.</p>
-          <div>
-            <h3 className="text-lg">Répondre à Karim</h3>
-            <p>Il attend ta confirmation pour samedi.</p>
-          </div>
-          <div>
-            <h3 className="text-lg">Payer la facture internet</h3>
-            <p>29,99 € à régler avant le 31 décembre.</p>
-          </div>
-          <p className="mt-auto text-sm text-paper-muted">
-            L’IA écrira ce résumé sur ton PC avec Ollama, une fois tes mails connectés. Elle ne tournera jamais pendant que tu joues.
-          </p>
-        </Card>
+        <Brief mail={mail} onOpenMail={onOpenMail} />
       </div>
       <div className="flex flex-wrap gap-6">
         <Card className="flex-[1_1_460px]">
           <CardHeader>
-            <CardTitle>Mails importants <Example /></CardTitle>
-            <Button variant="secondary" onClick={() => onOpenTab("mails")}>Voir tous les mails</Button>
+            <CardTitle>Mails importants</CardTitle>
+            {inbox?.gmail && <Button variant="secondary" onClick={() => onOpenTab("mails")}>Voir tous les mails</Button>}
           </CardHeader>
-          {sampleMails.slice(0, 3).map((mail) => (
-            <article key={mail.id} className="border-t pt-3.5">
-              <div className="flex justify-between gap-3">
-                <h3 className="text-lg">{mail.from}</h3>
-                <span className="text-sm whitespace-nowrap text-muted-foreground">{mail.box}, {mail.time}</span>
-              </div>
-              <p className="text-[#d3e4e2]">{mail.summary}</p>
-            </article>
-          ))}
+          {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
+          {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
+          {inbox?.error && <p role="alert" className="text-destructive">{inbox.error}</p>}
+          {inbox?.gmail && !inbox.error && inbox.mails.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
+          <div className="-mx-2 flex flex-col">
+            {byImportance(inbox?.mails ?? [], summaries).slice(0, 3).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onOpenMail(m.id)}
+                className="cursor-pointer rounded-md border-t px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+              >
+                <span className="flex justify-between gap-3">
+                  <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
+                  <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+                </span>
+                <span className="line-clamp-2 text-[#d3e4e2]">{summaries[m.id]?.summary ?? m.subject}</span>
+              </button>
+            ))}
+          </div>
         </Card>
-        <Card className="flex-[1_1_460px]">
-          <CardHeader>
-            <CardTitle>Promos <Example /></CardTitle>
-            <Button variant="secondary" onClick={() => onOpenTab("games")}>Voir toutes les promos</Button>
-          </CardHeader>
-          <DealList deals={sampleDeals.slice(0, 3)} />
-        </Card>
+        <DealsCard
+          state={deals}
+          title="Promos pour toi"
+          limit={3}
+          className="flex-[1_1_460px]"
+          action={<Button variant="secondary" onClick={() => onOpenTab("games")}>Voir toutes les promos</Button>}
+        />
       </div>
       {recent.length > 0 && (
         <section className="flex flex-col gap-4.5">

@@ -2,31 +2,43 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.1.0
+## État de la version 0.2.0
 
-| Partie | État |
+| Partie | Source |
 | --- | --- |
-| Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Réel, lu dans les fichiers locaux de Steam |
-| Jeux Xbox : liste, taille, lancement | Réel, lu dans les dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Desktop Launcher |
-| Espace disque | Réel |
-| Promos | Exemples (étape 3) |
-| Mails et point du jour par Ollama | Exemples (étape 4) |
+| Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
+| Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Desktop Launcher |
+| Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
+| Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
+| Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
-L'app n'a ni tâche de fond ni minuterie. Elle relit les jeux à l'ouverture, puis au retour sur la fenêtre après une minute, et ne se connecte à aucun service.
+Outlook n'est pas connecté.
+
+### L'app et les performances
+
+- Pas de tâche de fond ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
+- L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant un résumé, ce mail se termine et les suivants attendent.
+- Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
+
+### Tes données
+
+- Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
+- Les mails ne sont pas enregistrés. Seuls les résumés des mails affichés sont gardés, dans les données locales de l'app.
+- Le texte des mails n'est envoyé qu'à Ollama, sur le même PC.
 
 ## Technique
 
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui et Radix.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), Gmail (`mail.rs`, `secrets.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 
 Il faut [Node.js](https://nodejs.org) 22.12 ou plus et les [prérequis de Tauri pour Windows](https://v2.tauri.app/start/prerequisites/) : Rust et les outils C++ de Microsoft.
 
 ```
-npm install
+npm ci
 npm run release        # le .exe sans installation, dans release/
 npm run tauri dev      # l'app, avec tes vrais jeux
 npm run dev            # l'interface seule, avec des jeux fictifs
@@ -34,7 +46,7 @@ npm test               # tests de l'interface
 npm run tauri build    # un installateur, dans src-tauri/target/release/bundle/nsis
 ```
 
-Les tests de la lecture des jeux : `cargo test` dans `src-tauri`.
+Les tests du code Rust : `cargo test` dans `src-tauri`.
 
 Pour fabriquer l'installateur depuis Linux (`mingw-w64` et `nsis` requis) :
 

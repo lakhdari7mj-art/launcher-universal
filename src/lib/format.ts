@@ -23,12 +23,35 @@ function startOfDay(date: Date) {
 export function formatLastPlayed(seconds: number | null, now = new Date()): string {
   if (!seconds) return "Pas encore de partie connue";
   const date = new Date(seconds * 1000);
-  const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY);
+  const days = daysBetween(date, now);
   if (days <= 0) return "Dernière partie aujourd’hui";
   if (days === 1) return "Dernière partie hier";
   if (days < 7) return `Dernière partie ${date.toLocaleDateString("fr-FR", { weekday: "long" })}`;
   const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
   return `Dernière partie le ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year })}`;
+}
+
+const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / DAY);
+
+export function formatMailDate(seconds: number, now = new Date()): string {
+  const date = new Date(seconds * 1000);
+  const days = daysBetween(date, now);
+  if (days <= 0) return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (days === 1) return "hier";
+  if (days < 7) return date.toLocaleDateString("fr-FR", { weekday: "long" });
+  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+}
+
+export function formatDealEnd(seconds: number | null, now = new Date()): string | null {
+  if (!seconds) return null;
+  const days = daysBetween(now, new Date(seconds * 1000));
+  if (days <= 0) return "Finit aujourd’hui";
+  if (days === 1) return "Finit demain";
+  return `Encore ${days} jours`;
+}
+
+export function formatPrice(value: number, currency: string): string {
+  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(value);
 }
 
 export function normalize(text: string): string {

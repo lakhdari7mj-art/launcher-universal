@@ -1,12 +1,19 @@
+mod ai;
+mod deals;
 mod games;
+mod http;
+mod mail;
+mod secrets;
 mod steam;
 mod vdf;
 mod xbox;
 
 use games::Game;
+use mail::{Gmail, Mail};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{ipc::Response, Manager, State};
 
@@ -77,6 +84,84 @@ fn launch_game(id: String, found: State<Found>) -> Result<(), String> {
         .map_err(|e| format!("Impossible de lancer {} : {e}", game.name))
 }
 
+/// Seuls ces sites peuvent être ouverts, dans le navigateur habituel.
+const SITES: &[&str] = &[
+    "https://store.steampowered.com/",
+    "https://store.epicgames.com/",
+    "https://mail.google.com/",
+    "https://myaccount.google.com/",
+];
+
+#[tauri::command(async)]
+fn open_link(url: String) -> Result<(), String> {
+    if !SITES.iter().any(|site| url.starts_with(site)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
+        return Err("Lien refusé".into());
+    }
+    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_deals(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<deals::Deal>, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("genres.json");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    deals::fetch(&games, &cache, now)
+}
+
+/// Derniers mails lus : l'IA ne résume que ceux-là.
+#[derive(Default)]
+struct Mailbox(Mutex<Vec<Mail>>);
+
+#[derive(Default, Serialize)]
+struct Inbox {
+    /// Adresse Gmail connectée.
+    gmail: Option<String>,
+    mails: Vec<Mail>,
+    error: Option<String>,
+}
+
+#[tauri::command(async)]
+fn get_mails(mailbox: State<Mailbox>) -> Result<Inbox, String> {
+    let mut inbox = Inbox::default();
+    if let Some(gmail) = secrets::read("gmail").and_then(|s| serde_json::from_str::<Gmail>(&s).ok()) {
+        match mail::gmail(&gmail) {
+            Ok(mails) => {
+                *mailbox.0.lock().map_err(|e| e.to_string())? = mails.clone();
+                inbox.mails = mails;
+            }
+            Err(e) => inbox.error = Some(e),
+        }
+        inbox.gmail = Some(gmail.address);
+    }
+    Ok(inbox)
+}
+
+/// L'accès n'est gardé que si Gmail l'accepte.
+#[tauri::command(async)]
+fn connect_gmail(address: String, password: String) -> Result<(), String> {
+    let gmail = Gmail { address: address.trim().into(), password: password.split_whitespace().collect() };
+    mail::gmail(&gmail)?;
+    secrets::write("gmail", &serde_json::to_string(&gmail).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+fn disconnect_gmail(mailbox: State<Mailbox>) -> Result<(), String> {
+    mailbox.0.lock().map_err(|e| e.to_string())?.clear();
+    secrets::delete("gmail")
+}
+
+#[tauri::command(async)]
+fn summarize(id: String, found: State<Found>, mailbox: State<Mailbox>) -> Result<ai::Outcome, String> {
+    let mail = mailbox.0.lock().map_err(|e| e.to_string())?.iter().find(|m| m.id == id).cloned().ok_or("Mail introuvable")?;
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    Ok(ai::summarize(&mail, &games))
+}
+
+#[tauri::command(async)]
+fn release_ai() {
+    ai::release();
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -86,7 +171,20 @@ pub fn run() {
             }
         }))
         .manage(Found::default())
-        .invoke_handler(tauri::generate_handler![get_library, get_image, get_size, launch_game])
+        .manage(Mailbox::default())
+        .invoke_handler(tauri::generate_handler![
+            get_library,
+            get_image,
+            get_size,
+            launch_game,
+            open_link,
+            get_deals,
+            get_mails,
+            connect_gmail,
+            disconnect_gmail,
+            summarize,
+            release_ai
+        ])
         .run(tauri::generate_context!())
         .expect("la fenêtre n'a pas pu s'ouvrir");
 }

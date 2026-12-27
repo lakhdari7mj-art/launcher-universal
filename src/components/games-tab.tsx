@@ -1,15 +1,12 @@
 import { useState } from "react";
 
-import { DealList } from "@/components/deals";
+import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
-import { Example } from "@/components/home-tab";
-import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatSize, normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
-import { sampleDeals } from "@/lib/samples";
 
 function DriveBar({ drive, games }: { drive: Library["drives"][number]; games: Game[] }) {
   const used = drive.total - drive.free;
@@ -32,6 +29,7 @@ function DriveBar({ drive, games }: { drive: Library["drives"][number]; games: G
 export function GamesTab({
   games,
   drives,
+  deals,
   launch,
   empty,
   selected,
@@ -39,6 +37,7 @@ export function GamesTab({
 }: {
   games: Game[];
   drives: Library["drives"];
+  deals: DealsState;
   launch: Launch;
   empty: React.ReactNode;
   selected: string | null;
@@ -53,10 +52,7 @@ export function GamesTab({
       <h1 className="text-[38px]">Games</h1>
       <div className="flex flex-wrap gap-6">
         {current ? <GameHero game={current} launch={launch} /> : empty}
-        <Card className="flex-[1_1_400px]">
-          <CardTitle className="min-h-11">Promos et bons plans <Example /></CardTitle>
-          <DealList deals={sampleDeals} />
-        </Card>
+        <DealsCard state={deals} title="Promos et bons plans" className="max-h-[540px] flex-[1_1_400px]" />
       </div>
       {current && (
         <section className="flex flex-col gap-4.5 pt-2">

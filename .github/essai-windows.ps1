@@ -6,7 +6,7 @@ Copy-Item "release/Desktop Launcher.exe" essai
 $steam = "$env:RUNNER_TEMP\steam"
 New-Item -ItemType Directory "$steam\steamapps", "C:\XboxGames\Jeu Xbox\Content" -Force | Out-Null
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-Set-Content "$steam\steamapps\appmanifest_10.acf" "`"AppState`" { `"appid`" `"10`" `"name`" `"Jeu Steam`" `"StateFlags`" `"4`" `"installdir`" `"a`" `"SizeOnDisk`" `"50000000000`" `"LastPlayed`" `"$now`" }"
+Set-Content "$steam\steamapps\appmanifest_292030.acf" "`"AppState`" { `"appid`" `"292030`" `"name`" `"Jeu Steam`" `"StateFlags`" `"4`" `"installdir`" `"a`" `"SizeOnDisk`" `"50000000000`" `"LastPlayed`" `"$now`" }"
 New-Item "HKCU:\Software\Valve\Steam" -Force | Out-Null
 Set-ItemProperty "HKCU:\Software\Valve\Steam" SteamPath ($steam -replace "\\", "/")
 [IO.File]::WriteAllBytes("C:\.GamingRoot", [byte[]](0x52, 0x47, 0x42, 0x58, 1, 0, 0, 0) + [Text.Encoding]::Unicode.GetBytes("XboxGames`0"))
@@ -38,7 +38,7 @@ $tab = New-Object Windows.Automation.AndCondition(
   (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)),
   (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Games")))
 $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $tab).SetFocus()
-$gamesText = Find-Text "Jeu Xbox"
+$gamesText = Find-Text "Finit|Encore|n’ont pas pu"
 "--- Games ---"
 $gamesText
 
@@ -51,3 +51,4 @@ Get-Process | Where-Object { $_.Id -eq $app.Id } | ForEach-Object { "Mémoire de
 Stop-Process $app
 if ($homeText -notmatch "Jeu Steam") { throw "Le jeu Steam de test ne s'affiche pas" }
 if ($gamesText -notmatch "Jeu Xbox" -or $gamesText -notmatch "2 jeux install") { throw "Le jeu Xbox de test ne s'affiche pas" }
+if ($gamesText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas" }
