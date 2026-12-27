@@ -52,6 +52,13 @@ export function formatFullDate(seconds: number): string {
   return `${day} à ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** « dimanche 27 décembre 2026 (2026-12-27) », pour que l'IA comprenne « samedi » et sache écrire une date. */
+export function formatReceived(seconds: number): string {
+  const date = new Date(seconds * 1000);
+  const day = date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return `${day} (${date.toLocaleDateString("sv-SE")})`;
+}
+
 export function formatMailDate(seconds: number, now = new Date()): string {
   const date = new Date(seconds * 1000);
   const days = daysBetween(date, now);

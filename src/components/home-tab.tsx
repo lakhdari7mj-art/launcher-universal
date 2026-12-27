@@ -7,7 +7,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
-import { byImportance, type MailState } from "@/lib/mails";
+import type { MailState } from "@/lib/mails";
 
 export function HomeTab({
   games,
@@ -29,7 +29,11 @@ export function HomeTab({
   onOpenTab: (tab: "mails" | "games") => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
-  const { inbox, summaries } = mail;
+  const { inbox, notes, todo, useful } = mail;
+  const important = [...todo, ...useful.filter((m) => m.unread && !todo.includes(m)), ...useful.filter((m) => !m.unread && !todo.includes(m))].slice(
+    0,
+    3,
+  );
   return (
     <>
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
@@ -65,25 +69,23 @@ export function HomeTab({
                 {inbox.error}
               </p>
             )}
-            {inbox?.gmail && !inbox.error && inbox.mails.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
+            {inbox?.gmail && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
             <div className="-mx-2 flex flex-col">
-              {byImportance(inbox?.mails ?? [], summaries)
-                .slice(0, 3)
-                .map((m, i) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => onOpenMail(m.id)}
-                    style={{ "--i": i } as React.CSSProperties}
-                    className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
-                  >
-                    <span className="flex justify-between gap-3">
-                      <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
-                      <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
-                    </span>
-                    <span className="line-clamp-2 text-foreground/85">{summaries[m.id]?.summary ?? m.subject}</span>
-                  </button>
-                ))}
+              {important.map((m, i) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onOpenMail(m.id)}
+                  style={{ "--i": i } as React.CSSProperties}
+                  className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                >
+                  <span className="flex justify-between gap-3">
+                    <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
+                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+                  </span>
+                  <span className="line-clamp-2 text-foreground/85">{notes[m.id]?.summary ?? m.subject}</span>
+                </button>
+              ))}
             </div>
           </Card>
           <DealsCard

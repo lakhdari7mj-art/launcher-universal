@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.12.0
+## État de la version 0.13.0
 
 | Partie | Source |
 | --- | --- |
@@ -15,6 +15,7 @@ Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers je
 | Statistiques | Compteurs et succès Steam gardés sur le PC. L'app note leur progression à chaque ouverture : rien n'est connu par semaine avant la première. Xbox ne partage ni temps de jeu ni succès |
 | Durée des jeux | [IGDB](https://www.igdb.com), avec une clé Twitch gratuite, créée par la personne et gardée dans le Gestionnaire d'identification. Les résultats restent 30 jours sur le PC. Un bouton ouvre aussi HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
+| Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
 | « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
@@ -25,7 +26,7 @@ Outlook n'est pas connecté.
 
 - Pas de programme qui reste ouvert ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
-- L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant un résumé, ce mail se termine et les suivants attendent.
+- L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
 - Le fond, tiré de l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
 - Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
@@ -33,7 +34,7 @@ Outlook n'est pas connecté.
 ### Tes données
 
 - Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
-- Les mails ne sont pas enregistrés. Seuls les résumés des mails affichés sont gardés, dans les données locales de l'app.
+- Les mails ne sont pas enregistrés. Seuls les résumés et le tri des mails affichés, et les catégories choisies à la main, sont gardés dans les données locales de l'app. « C'est fait » ne change rien dans Gmail.
 - Le texte des mails n'est envoyé qu'à Ollama, sur le même PC. Pour une question, seuls quelques mots de recherche vont à Gmail.
 - Un mail s'affiche dans un cadre isolé : aucun script n'y tourne. Ses images distantes ne sont chargées que si tu cliques sur « Afficher les images », car elles peuvent prévenir l'expéditeur.
 
@@ -42,7 +43,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

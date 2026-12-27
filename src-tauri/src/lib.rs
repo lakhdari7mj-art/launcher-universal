@@ -5,6 +5,7 @@ mod details;
 mod games;
 mod http;
 mod mail;
+mod notes;
 mod questions;
 mod secrets;
 mod stats;
@@ -383,10 +384,10 @@ fn disconnect_gmail(mailbox: State<Mailbox>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn summarize(id: String, found: State<Found>, mailbox: State<Mailbox>) -> Result<ai::Outcome, String> {
+fn summarize(id: String, received: String, found: State<Found>, mailbox: State<Mailbox>) -> Result<ai::Outcome, String> {
     let mail = mailbox.0.lock().map_err(|e| e.to_string())?.iter().find(|m| m.id == id).cloned().ok_or("Mail introuvable")?;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(ai::summarize(&mail, &games))
+    Ok(notes::take(&mail, &received, &games))
 }
 
 #[tauri::command(async)]

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, formatSize, normalize } from "./format";
 import { mergeGames, type Game } from "./library";
 import { mailLink, splitLinks } from "./mail-html";
-import { byImportance, type Mail } from "./mails";
 
 const at = (text: string) => new Date(text).getTime() / 1000;
 
@@ -41,12 +40,6 @@ it("place en premier le jeu lancé depuis l'app", () => {
   const merged = mergeGames([game("a", 50), game("b", null), game("c", null)], { b: 90 }, { c: { bytes: 7, at: 0 } });
   expect(merged.map((g) => g.id)).toEqual(["b", "a", "c"]);
   expect(merged[2].sizeBytes).toBe(7);
-});
-
-it("montre d'abord les mails qui demandent une action", () => {
-  const mail = (id: string, date: number, unread: boolean): Mail => ({ id, date, unread, from: "", subject: "", address: "", body: "", html: null, link: "" });
-  const sorted = byImportance([mail("lu", 9, false), mail("non lu", 5, true), mail("action", 1, false)], { action: { summary: "", action: "Répondre" } });
-  expect(sorted.map((m) => m.id)).toEqual(["action", "non lu", "lu"]);
 });
 
 it("rend cliquables les adresses des mails", () => {

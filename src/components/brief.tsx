@@ -33,10 +33,9 @@ export function Brief({
   onOpenMail: (id: string) => void;
   className?: string;
 }) {
-  const { inbox, summaries, ai } = mail;
-  const todo = (inbox?.mails ?? []).filter((m) => summaries[m.id]?.action);
-  const recent = (inbox?.mails ?? []).filter((m) => !summaries[m.id]?.action).slice(0, Math.max(0, 4 - todo.length));
-  const unread = (inbox?.mails ?? []).filter((m) => m.unread).length;
+  const { inbox, notes, todo, useful, ai } = mail;
+  const recent = useful.filter((m) => !todo.includes(m)).slice(0, Math.max(0, 4 - todo.length));
+  const unread = useful.filter((m) => m.unread).length;
   const connected = !inbox || inbox.gmail;
   const reading = !inbox || ai.status === "working";
   // Un jeu offert d'abord, sinon la plus forte promo.
@@ -86,8 +85,8 @@ export function Brief({
                   <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "control group p-3")}>
                     <Avatar name={m.from} />
                     <span className="min-w-0 flex-1">
-                      <strong className="line-clamp-2 font-semibold">{summaries[m.id].action}</strong>
-                      <span className="line-clamp-2 text-sm text-foreground/80">{summaries[m.id].summary}</span>
+                      <strong className="line-clamp-2 font-semibold">{notes[m.id].action}</strong>
+                      <span className="line-clamp-2 text-sm text-foreground/80">{notes[m.id].reason ?? notes[m.id].summary}</span>
                     </span>
                     <ChevronRight
                       aria-hidden

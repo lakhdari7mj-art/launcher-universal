@@ -279,7 +279,7 @@ mod tests {
     const TODAY: &str = "2026-12-27";
 
     fn mail(id: &str, days_ago: i64, body: &str) -> Mail {
-        Mail { id: id.into(), from: "Boutique".into(), address: String::new(), subject: "Ta commande".into(), date: midnight(TODAY).unwrap() - days_ago * DAY, unread: false, body: body.into(), html: None, link: String::new() }
+        Mail { id: id.into(), from: "Boutique".into(), address: String::new(), subject: "Ta commande".into(), date: midnight(TODAY).unwrap() - days_ago * DAY, unread: false, body: body.into(), ..Mail::default() }
     }
 
     fn run(answers: Vec<Value>, mails: Vec<Mail>) -> (Result<Answer, Outcome>, String) {

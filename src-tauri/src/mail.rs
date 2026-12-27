@@ -7,15 +7,19 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-const MAX_MAILS: usize = 25;
+const MAX_MAILS: usize = 40;
+const MAX_ADS: usize = 25;
 const MAX_BODY: usize = 12_000;
 /// Assez pour le texte et les images incluses, sans télécharger les grosses pièces jointes.
 const MAX_BYTES: usize = 500_000;
 /// Pour une question, le texte suffit.
 const SEARCH_BYTES: usize = 120_000;
+/// Les pubs sont mises à part : leur texte et leur mise en page suffisent.
+const AD_BYTES: usize = 200_000;
 const RECENT: &str = "X-GM-RAW \"in:inbox -category:promotions -category:social newer_than:14d\"";
+const ADS: &str = "X-GM-RAW \"in:inbox {category:promotions category:social} newer_than:14d\"";
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Mail {
     pub id: String,
     pub from: String,
@@ -29,6 +33,10 @@ pub struct Mail {
     /// Mise en page d'origine, non fiable : l'interface la nettoie et l'isole.
     pub html: Option<String>,
     pub link: String,
+    /// Envoyé à une liste : l'expéditeur propose de se désabonner.
+    pub list: bool,
+    /// Rangé par Gmail dans Promotions ou Réseaux sociaux.
+    pub ad: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -114,6 +122,8 @@ fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &
         body: tidy(&message.body_text(0).unwrap_or_default()),
         html: html(&message),
         link,
+        list: ["List-Unsubscribe", "List-Id"].iter().any(|h| message.header(*h).is_some()),
+        ad: false,
     })
 }
 
@@ -121,6 +131,10 @@ fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &
 fn read_folder<T: Read + Write>(session: &mut imap::Session<T>, folder: &str, search: &str, limit: usize, bytes: usize, address: &str) -> imap::error::Result<(Vec<Mail>, usize)> {
     // EXAMINE ouvre la boîte en lecture seule, PEEK évite de marquer les mails comme lus.
     let validity = session.examine(folder)?.uid_validity.unwrap_or(0);
+    read_mails(session, validity, search, limit, bytes, address)
+}
+
+fn read_mails<T: Read + Write>(session: &mut imap::Session<T>, validity: u32, search: &str, limit: usize, bytes: usize, address: &str) -> imap::error::Result<(Vec<Mail>, usize)> {
     let mut uids: Vec<u32> = session.uid_search(search)?.into_iter().collect();
     let total = uids.len();
     uids.sort_unstable_by(|a, b| b.cmp(a));
@@ -142,7 +156,12 @@ fn read_folder<T: Read + Write>(session: &mut imap::Session<T>, folder: &str, se
 }
 
 fn read_inbox<T: Read + Write>(session: &mut imap::Session<T>, address: &str) -> imap::error::Result<Vec<Mail>> {
-    Ok(read_folder(session, "INBOX", RECENT, MAX_MAILS, MAX_BYTES, address)?.0)
+    let validity = session.examine("INBOX")?.uid_validity.unwrap_or(0);
+    let mut mails = read_mails(session, validity, RECENT, MAX_MAILS, MAX_BYTES, address)?.0;
+    let ads = read_mails(session, validity, ADS, MAX_ADS, AD_BYTES, address)?.0;
+    mails.extend(ads.into_iter().map(|mail| Mail { ad: true, ..mail }));
+    mails.sort_by_key(|m| std::cmp::Reverse(m.date));
+    Ok(mails)
 }
 
 /// Le dossier qui contient aussi les mails archivés. Son nom dépend de la langue du compte.
@@ -211,16 +230,18 @@ mod tests {
 
     #[test]
     fn reads_recent_mails_without_changing_them() {
-        let raw = "From: =?utf-8?Q?Andr=C3=A9?= <andre@example.com>\r\nSubject: =?utf-8?Q?D=C3=AEner_samedi?=\r\nMessage-ID: <a+b@example.com>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Salut,</p><p>On mange à 20 h ?</p>";
+        let raw = "From: =?utf-8?Q?Andr=C3=A9?= <andre@example.com>\r\nSubject: =?utf-8?Q?D=C3=AEner_samedi?=\r\nList-Unsubscribe: <https://example.com/u>\r\nMessage-ID: <a+b@example.com>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Salut,</p><p>On mange à 20 h ?</p>";
+        let ad = "From: pub@example.com\r\nSubject: Soldes\r\n\r\nTout doit partir";
         let replies = format!(
-            "a1 OK LOGIN\r\n* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\na2 OK [READ-ONLY] EXAMINE\r\n* SEARCH 41 42\r\na3 OK SEARCH\r\n* 3 FETCH (UID 42 FLAGS () INTERNALDATE \"27-Dec-2026 10:12:00 +0100\" BODY[]<0> {{{}}}\r\n{raw})\r\na4 OK FETCH\r\n",
-            raw.len()
+            "a1 OK LOGIN\r\n* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\na2 OK [READ-ONLY] EXAMINE\r\n* SEARCH 41 42\r\na3 OK SEARCH\r\n* 3 FETCH (UID 42 FLAGS () INTERNALDATE \"27-Dec-2026 10:12:00 +0100\" BODY[]<0> {{{}}}\r\n{raw})\r\na4 OK FETCH\r\n* SEARCH 43\r\na5 OK SEARCH\r\n* 2 FETCH (UID 43 FLAGS () INTERNALDATE \"26-Dec-2026 10:12:00 +0100\" BODY[]<0> {{{}}}\r\n{ad})\r\na6 OK FETCH\r\n",
+            raw.len(),
+            ad.len()
         );
         let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let client = imap::Client::new(Fake { replies: Cursor::new(replies.into_bytes()), sent: sent.clone() });
         let mut session = client.login("moi@example.com", "x").map_err(|(e, _)| e).unwrap();
         let mails = read_inbox(&mut session, "moi@example.com").unwrap();
-        assert_eq!(mails.len(), 1);
+        assert_eq!(mails.iter().map(|m| (m.subject.as_str(), m.list, m.ad)).collect::<Vec<_>>(), [("Dîner samedi", true, false), ("Soldes", false, true)]);
         let mail = &mails[0];
         assert_eq!((mail.id.as_str(), mail.from.as_str(), mail.subject.as_str(), mail.unread), ("gmail:7:42", "André", "Dîner samedi", true));
         assert_eq!(mail.date, 1798362720);

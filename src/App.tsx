@@ -69,7 +69,7 @@ export default function App() {
     openTab("mails");
   };
 
-  const unread = mail.inbox?.mails.some((m) => m.unread);
+  const unread = mail.useful.some((m) => m.unread);
   const empty =
     loaded || error ? (
       <Card className="min-h-[430px] flex-[999_1_560px] items-start justify-center">

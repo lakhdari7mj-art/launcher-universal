@@ -1,42 +1,87 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { sampleMails, sampleSummaries } from "./samples";
+import { sampleMails, sampleNotes } from "./samples";
+import { obvious, type Category } from "./sorting";
 import { load, store } from "./storage";
+import { formatReceived } from "./format";
 
-export type Mail = { id: string; from: string; address: string; subject: string; date: number; unread: boolean; body: string; html: string | null; link: string };
+export type Mail = {
+  id: string;
+  from: string;
+  address: string;
+  subject: string;
+  date: number;
+  unread: boolean;
+  body: string;
+  html: string | null;
+  link: string;
+  /** Envoyé à une liste, avec un lien pour se désabonner. */
+  list: boolean;
+  /** Rangé par Gmail dans Promotions ou Réseaux sociaux. */
+  ad: boolean;
+};
 /** Ouvre un lien de mail dans le navigateur. */
 export function openMailLink(url: string) {
   if (isTauri()) void invoke("open_mail_link", { url });
 }
 
-export type Summary = { summary: string; action: string | null };
-export type Summaries = Record<string, Summary>;
+/** Ce que l'IA a retenu d'un mail. Les dates sont écrites « AAAA-MM-JJ ». */
+export type Note = {
+  summary: string;
+  action: string | null;
+  reason: string | null;
+  deadline: string | null;
+  category: Category;
+  amount: string | null;
+  order: string | null;
+  parcel: string | null;
+  date: string | null;
+};
+export type Notes = Record<string, Note>;
 
 type Outcome =
-  | ({ status: "done" } & Summary)
+  | ({ status: "done" } & Note)
   | { status: "playing" | "ollamaClosed" }
   | { status: "modelMissing"; model: string }
   | { status: "failed"; reason: string };
 
-export type AiState = { status: "idle" | "working" } | Exclude<Outcome, { status: "done" }>;
+export type AiState = { status: "idle" } | { status: "working"; left: number } | Exclude<Outcome, { status: "done" }>;
 
 type Inbox = { gmail: string | null; mails: Mail[]; error: string | null };
 
 const REFRESH_AFTER_MS = 5 * 60_000;
 /** Le temps qu'un jeu lancé depuis l'app démarre vraiment. */
 const PAUSE_AFTER_LAUNCH_MS = 3 * 60_000;
-const MAX_SUMMARIES = 15;
+/** Mails lus d'affilée par l'IA, avant de libérer la carte graphique. */
+const BATCH = 25;
+/** Un mail que l'IA n'arrive pas à lire n'est pas repris sans fin : chaque essai recharge le modèle. */
+const MAX_TRIES = 2;
 
-/** D'abord ce qui demande une action, puis les non lus, puis les plus récents. */
-export function byImportance(mails: Mail[], summaries: Summaries): Mail[] {
-  const score = (m: Mail) => (summaries[m.id]?.action ? 2 : 0) + (m.unread ? 1 : 0);
-  return [...mails].sort((a, b) => score(b) - score(a) || b.date - a.date);
+/** Retire de la mémoire ce qui concerne des mails qui ne sont plus affichés. */
+function keep<T>(all: Record<string, T>, mails: Mail[]): Record<string, T> {
+  return Object.fromEntries(mails.filter((m) => m.id in all).map((m) => [m.id, all[m.id]]));
+}
+
+/** Le choix fait à la main pour cet expéditeur, sinon une règle, sinon l'IA. `null` : pas encore trié. */
+export function categoryOf(mail: Mail, senders: Record<string, Category>, notes: Notes): Category | null {
+  const address = mail.address.toLowerCase();
+  // L’adresse vient du mail : sans cette vérification, « constructor » trouverait autre chose qu’un choix.
+  return (Object.hasOwn(senders, address) ? senders[address] : null) ?? obvious(mail) ?? notes[mail.id]?.category ?? null;
+}
+
+/** Ce qui presse d'abord, puis le plus récent. */
+export function byDeadline(mails: Mail[], notes: Notes): Mail[] {
+  const day = (m: Mail) => notes[m.id]?.deadline ?? "9999";
+  return [...mails].sort((a, b) => day(a).localeCompare(day(b)) || b.date - a.date);
 }
 
 export function useMails(gamesReady: boolean) {
   const [inbox, setInbox] = useState<Inbox | null>(null);
-  const [summaries, setSummaries] = useState<Summaries>(() => (isTauri() ? load("summaries", {}) : sampleSummaries));
+  const [notes, setNotes] = useState<Notes>(() => (isTauri() ? load("notes", {}) : sampleNotes));
+  /** Catégorie choisie à la main, par adresse d'expéditeur. */
+  const [senders, setSenders] = useState<Record<string, Category>>(() => load("mail-senders", {}));
+  const [done, setDone] = useState<Record<string, true>>(() => load("mail-done", {}));
   const [ai, setAi] = useState<AiState>({ status: "idle" });
   const lastRead = useRef(0);
   const reading = useRef(false);
@@ -44,29 +89,38 @@ export function useMails(gamesReady: boolean) {
   const pausedUntil = useRef(0);
   const mails = useRef<Mail[]>([]);
 
-  const summarize = useCallback(async () => {
+  /** `again` : la personne le demande, donc les mails en échec sont repris aussi. */
+  const summarize = useCallback(async (again = false) => {
     if (!isTauri() || working.current || Date.now() < pausedUntil.current) return;
-    const known = load<Summaries>("summaries", {});
-    const todo = mails.current.slice(0, MAX_SUMMARIES).filter((m) => !known[m.id]);
+    const known = load<Notes>("notes", {});
+    const tries = again ? {} : load<Record<string, number>>("mail-tries", {});
+    const chosen = load<Record<string, Category>>("mail-senders", {});
+    // Une pub reconnue n'est pas lue par l'IA : elle n'a rien à y apprendre.
+    const todo = mails.current
+      .filter((m) => !known[m.id] && (tries[m.id] ?? 0) < MAX_TRIES && categoryOf(m, chosen, known) !== "news")
+      .slice(0, BATCH);
     if (todo.length === 0) return setAi({ status: "idle" });
     working.current = true;
-    setAi({ status: "working" });
     let end: AiState = { status: "idle" };
     try {
-      for (const mail of todo) {
+      for (const [i, mail] of todo.entries()) {
+        setAi({ status: "working", left: todo.length - i });
         if (Date.now() < pausedUntil.current) {
           end = { status: "playing" };
           break;
         }
-        const outcome = await invoke<Outcome>("summarize", { id: mail.id });
+        const outcome = await invoke<Outcome>("summarize", { id: mail.id, received: formatReceived(mail.date) });
         if (outcome.status === "done") {
-          known[mail.id] = { summary: outcome.summary, action: outcome.action };
-          store("summaries", known);
-          setSummaries({ ...known });
+          const { status: _, ...note } = outcome;
+          known[mail.id] = note;
+          store("notes", known);
+          setNotes({ ...known });
         } else {
           end = outcome;
           // Un mail illisible n'empêche pas les suivants, le reste si.
           if (outcome.status !== "failed") break;
+          tries[mail.id] = (tries[mail.id] ?? 0) + 1;
+          store("mail-tries", tries);
         }
       }
     } catch (e) {
@@ -88,8 +142,9 @@ export function useMails(gamesReady: boolean) {
       if (!next.error) {
         mails.current = next.mails;
         if (isTauri()) {
-          const known = load<Summaries>("summaries", {});
-          store("summaries", Object.fromEntries(next.mails.filter((m) => known[m.id]).map((m) => [m.id, known[m.id]])));
+          for (const name of ["notes", "mail-tries", "mail-done"]) store(name, keep(load(name, {}), next.mails));
+          // Les résumés d'avant la version 0.13, remplacés par les notes.
+          localStorage.removeItem("summaries");
         }
       }
       setInbox((old) => (next.error && old ? { ...next, mails: old.mails } : next));
@@ -126,13 +181,52 @@ export function useMails(gamesReady: boolean) {
 
   const disconnect = useCallback(async () => {
     await invoke("disconnect_gmail");
-    store("summaries", {});
+    for (const name of ["notes", "mail-tries", "mail-done", "mail-senders"]) store(name, {});
     mails.current = [];
-    setSummaries({});
+    setNotes({});
+    setDone({});
+    setSenders({});
     setInbox({ gmail: null, mails: [], error: null });
   }, []);
 
-  return { inbox, summaries, ai, refresh, summarize, pause, connect, disconnect };
+  /** `null` : l'app choisit de nouveau elle-même. */
+  const setCategory = useCallback((mail: Mail, category: Category | null) => {
+    const next = { ...load<Record<string, Category>>("mail-senders", {}) };
+    const address = mail.address.toLowerCase();
+    if (category) next[address] = category;
+    else delete next[address];
+    store("mail-senders", next);
+    setSenders(next);
+  }, []);
+
+  /** Coché dans l'app seulement : rien ne change dans Gmail. */
+  const markDone = useCallback((id: string, isDone: boolean) => {
+    setDone((old) => {
+      const next = { ...old };
+      if (isDone) next[id] = true;
+      else delete next[id];
+      store("mail-done", next);
+      return next;
+    });
+  }, []);
+
+  const sorted = useMemo(() => {
+    const all = inbox?.mails ?? [];
+    const categories = new Map(all.map((m) => [m.id, categoryOf(m, senders, notes)]));
+    const useful = all.filter((m) => categories.get(m.id) !== "news");
+    return {
+      categories,
+      /** Tout sauf les newsletters et les pubs. */
+      useful,
+      news: all.filter((m) => categories.get(m.id) === "news"),
+      todo: byDeadline(
+        useful.filter((m) => notes[m.id]?.action && !done[m.id]),
+        notes,
+      ),
+    };
+  }, [inbox, senders, notes, done]);
+
+  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone };
 }
 
 export type MailState = ReturnType<typeof useMails>;

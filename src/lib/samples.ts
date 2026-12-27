@@ -1,6 +1,6 @@
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
-import type { Mail, Summaries } from "./mails";
+import type { Mail, Note, Notes } from "./mails";
 import type { Answer, Source } from "./questions";
 import type { Stats } from "./stats";
 import type { Release } from "./upcoming";
@@ -34,8 +34,8 @@ export const sampleLibrary: Library = {
   steamFound: true,
 };
 
-const mail = (id: string, from: string, hoursAgo: number, unread: boolean, subject: string, body: string, html: string | null = null): Mail => ({
-  id, from, subject, body, html, address: `contact${id}@example.com`, unread, date: now - hoursAgo * 3600, link: "https://mail.google.com/mail/",
+const mail = (id: string, from: string, hoursAgo: number, unread: boolean, subject: string, body: string, more: Partial<Mail> = {}): Mail => ({
+  id, from, subject, body, html: null, address: `contact${id}@example.com`, unread, list: false, ad: false, date: now - hoursAgo * 3600, link: "https://mail.google.com/mail/", ...more,
 });
 
 const line = (label: string, price: string) => `<tr><td style="padding:10px 0;border-bottom:1px solid #e3e8ee">${label}</td><td align="right" style="border-bottom:1px solid #e3e8ee">${price}</td></tr>`;
@@ -54,17 +54,31 @@ const sampleInvoice = `<html><head><style>.titre{font-size:26px;font-weight:700}
 
 export const sampleMails: Mail[] = [
   mail("1", "Karim", 1, true, "Dîner samedi ?", "Salut,\n\nOn se fait un dîner samedi vers 20 h ? On serait quatre. Dis-moi si tu viens pour que je réserve la table.\n\nKarim"),
-  mail("2", "Ton fournisseur internet", 2, true, "Ta facture de décembre", "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client", sampleInvoice),
+  mail("2", "Ton fournisseur internet", 2, true, "Ta facture de décembre", "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client", { html: sampleInvoice }),
   mail("3", "Suivi de colis", 3, false, "Livraison prévue demain", "Bonjour,\n\nTon colis contenant une manette sera livré demain, entre 9 h et 13 h. Une signature sera demandée."),
   mail("4", "Cabinet dentaire", 26, false, "Rappel de rendez-vous", "Bonjour,\n\nNous te rappelons ton rendez-vous du 5 janvier à 14 h 30. Pour l’annuler, préviens-nous 48 heures avant."),
   mail("5", "Lina", 30, false, "Photos du week-end", "Coucou,\n\nVoilà les 24 photos du week-end. Celle devant le lac est ma préférée.\n\nLina"),
+  mail("6", "Boutique Exemple", 31, false, "Confirmation de commande", "Merci pour ton achat.\n\nCommande EX-204187\nClavier mécanique : 89,90 €\nLivraison prévue le 30 décembre."),
+  mail("7", "Studio Exemple", 34, true, "La mise à jour d’hiver est là", "Nouvelle zone, nouveaux défis et une refonte des sauvegardes."),
+  mail("8", "Messagerie Exemple", 49, false, "Nouvelle connexion à ton compte", "Une connexion a eu lieu depuis un nouvel appareil. Si c’est toi, tu n’as rien à faire."),
+  mail("9", "Mode Exemple", 5, true, "Derniers jours : -50 % sur tout l’hiver", "Profite de nos offres.", { ad: true, list: true }),
+  mail("10", "La Lettre du Matin", 9, true, "Cinq idées pour bien finir l’année", "Bonjour, voici la sélection du jour.", { list: true }),
+  mail("11", "Voyages Exemple", 28, false, "Des vols à petit prix", "Nos offres de janvier.", { ad: true, list: true }),
 ];
 
-export const sampleSummaries: Summaries = {
-  1: { summary: "Karim propose un dîner samedi à 20 h et attend ta réponse.", action: "Répondre à Karim pour samedi" },
-  2: { summary: "29,99 € à payer avant le 31 décembre.", action: "Payer la facture internet" },
-  3: { summary: "Ta manette arrive demain entre 9 h et 13 h.", action: null },
-  4: { summary: "Ton rendez-vous est le 5 janvier à 14 h 30.", action: null },
+const inDays = (days: number) => new Date((now + days * 86400) * 1000).toLocaleDateString("sv-SE");
+const note = (category: Note["category"], summary: string, more: Partial<Note> = {}): Note => ({
+  category, summary, action: null, reason: null, deadline: null, amount: null, order: null, parcel: null, date: null, ...more,
+});
+export const sampleNotes: Notes = {
+  1: note("personal", "Karim propose un dîner samedi à 20 h et attend ta réponse.", { action: "Répondre à Karim pour samedi", reason: "Il doit réserver la table pour quatre.", deadline: inDays(5), date: inDays(6) }),
+  2: note("purchases", "Ta facture de décembre est disponible : 29,99 € à régler avant le 31 décembre.", { action: "Payer la facture internet", reason: "Le paiement est attendu avant la fin du mois.", deadline: inDays(4), amount: "29,99 €" }),
+  3: note("deliveries", "Ta manette arrive demain entre 9 h et 13 h. Une signature sera demandée.", { parcel: "EX 6A 1187 2043", date: inDays(1) }),
+  4: note("other", "Ton rendez-vous est le 5 janvier à 14 h 30.", { date: inDays(9) }),
+  5: note("personal", "Lina t’envoie 24 photos du week-end."),
+  6: note("purchases", "Ton clavier est commandé, livraison prévue le 30 décembre.", { amount: "89,90 €", order: "EX-204187", date: inDays(3) }),
+  7: note("games", "La mise à jour d’hiver ajoute une zone et refait les sauvegardes."),
+  8: note("security", "Un nouvel appareil s’est connecté à ton compte. Rien à faire si c’est toi."),
 };
 
 const deal = (name: string, percent: number, price: number, oldPrice: number, days: number, near: string | null): Deal => ({
