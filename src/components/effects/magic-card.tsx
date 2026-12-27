@@ -1,5 +1,7 @@
-import { motion, useMotionTemplate, useMotionValue, useReducedMotion, type HTMLMotionProps } from "motion/react";
+import { motion, useMotionTemplate, useMotionValue, type HTMLMotionProps } from "motion/react";
+import { useContext } from "react";
 
+import { Running } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** Adapté de Magic Card (Magic UI, licence MIT) : la lumière suit la souris, sur une surface de verre. */
@@ -9,7 +11,7 @@ export function MagicCard({
   size = 320,
   ...props
 }: Omit<HTMLMotionProps<"section">, "children"> & { children?: React.ReactNode; size?: number }) {
-  const calm = useReducedMotion();
+  const running = useContext(Running);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const glow = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(255 255 255 / 0.07), transparent)`;
@@ -25,7 +27,7 @@ export function MagicCard({
       className={cn("group/card relative", className)}
       {...props}
     >
-      {!calm && (
+      {running && (
         <>
           <motion.div aria-hidden className={light} style={{ background: glow }} />
           <motion.div

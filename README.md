@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.11.0
+## État de la version 0.11.1
 
 | Partie | Source |
 | --- | --- |
@@ -26,7 +26,8 @@ Outlook n'est pas connecté.
 - Pas de programme qui reste ouvert ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant un résumé, ce mail se termine et les suivants attendent.
-- Le fond, tiré de l'image du jeu, est flouté une seule fois. Ses lueurs dérivent sans être redessinées. Les particules sont redessinées 30 fois par seconde au plus. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan ou qu'un jeu tourne, et un bouton de la barre latérale les coupe.
+- Le fond, tiré de l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
+- Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
 
 ### Tes données

@@ -66,7 +66,7 @@ function Reader({ open, mail: { summaries, ai } }: { open: Mail; mail: MailState
           </h3>
           <p
             key={summary ? "ready" : "waiting"}
-            className="mt-1 text-lg transition-[opacity,filter] duration-300 ease-out starting:opacity-0 motion-safe:starting:blur-[6px]"
+            className="mt-1 text-lg transition-opacity duration-300 ease-out starting:opacity-0"
           >
             {summary?.summary ?? (working ? "En cours…" : "Pas encore de résumé.")}
           </p>

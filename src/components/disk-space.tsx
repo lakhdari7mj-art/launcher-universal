@@ -63,7 +63,7 @@ export function DiskSpace({ drives, games }: { drives: Drive[]; games: Game[] })
           align="end"
           sideOffset={8}
           collisionPadding={16}
-          className="z-50 flex w-90 max-w-[calc(100vw-2rem)] origin-(--radix-popover-content-transform-origin) flex-col gap-5 rounded-xl border bg-popover p-5 shadow-2xl outline-none backdrop-blur-2xl duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95"
+          className="z-50 flex w-90 max-w-[calc(100vw-2rem)] origin-(--radix-popover-content-transform-origin) flex-col gap-5 rounded-xl border bg-popover p-5 shadow-2xl outline-none duration-200 ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95"
         >
           {drives.map((drive) => (
             <DriveBar key={drive.name} drive={drive} games={games} />

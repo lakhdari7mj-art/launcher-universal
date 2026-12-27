@@ -29,7 +29,6 @@ const TABS = [
 
 export default function App() {
   const motionChoice = useMotion();
-  const awake = useAwake();
   const [tab, setTab] = useState("home");
   // L'onglet arrive d'en haut ou d'en bas, selon sa place dans la barre.
   const [from, setFrom] = useState(0);
@@ -39,6 +38,8 @@ export default function App() {
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
   // Même si la lecture des jeux échoue, les promos et les mails s'affichent.
   const ready = loaded || error !== null;
+  const { awake, light } = useAwake(ready);
+  const animated = motionChoice.moving && !light;
   const deals = useDeals(ready);
   const wishlist = useWishlist();
   const mail = useMails(ready);
@@ -88,8 +89,8 @@ export default function App() {
     );
 
   return (
-    <MotionConfig reducedMotion={motionChoice.moving ? "never" : "always"}>
-      <Running.Provider value={awake && motionChoice.moving}>
+    <MotionConfig reducedMotion={animated ? "never" : "always"}>
+      <Running.Provider value={awake && animated}>
         <TimesProvider games={games}>
           <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
             <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
@@ -115,10 +116,16 @@ export default function App() {
                     size="icon"
                     aria-pressed={motionChoice.moving}
                     aria-label="Animations"
-                    title={motionChoice.moving ? "Arrêter les animations" : "Activer les animations"}
+                    title={
+                      !motionChoice.moving
+                        ? "Activer les animations"
+                        : light
+                          ? "Animations en pause : un jeu tourne ou la carte graphique est chargée"
+                          : "Arrêter les animations"
+                    }
                     onClick={() => motionChoice.choose(!motionChoice.moving)}
                   >
-                    <Sparkles className={cn("size-5!", !motionChoice.moving && "opacity-50")} />
+                    <Sparkles className={cn("size-5!", !animated && "opacity-50")} />
                   </Button>
                   <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
                     <RefreshCw className={cn("size-5!", loading && "animate-spin motion-reduce:animate-none")} />
@@ -169,7 +176,7 @@ function MotionNotice({ choose }: { choose: (on: boolean) => void }) {
   return (
     <div
       role="status"
-      className="rise glass-blur fixed right-6 bottom-6 left-27 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border p-4"
+      className="rise fixed bg-popover right-6 bottom-6 left-27 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border p-4"
     >
       <p className="flex-1 basis-60">Windows est réglé pour réduire les animations, donc le fond reste immobile.</p>
       <Button onClick={() => choose(true)}>Animer quand même</Button>

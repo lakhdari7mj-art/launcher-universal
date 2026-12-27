@@ -1,11 +1,13 @@
 import { useContext, useEffect, useRef } from "react";
 
 import { Running } from "@/lib/motion";
+import { animate } from "@/lib/ticker";
 
 /** Une particule pour cette surface, en pixels carrés. */
 const AREA = 11_000;
 const MAX = 170;
-const FRAME_MS = 1000 / 30;
+/** Au-delà, sur un très grand écran, le dessin est agrandi : des points flous n’y perdent rien. */
+const MAX_PIXELS = 1_200_000;
 
 type Particle = { x: number; y: number; size: number; speed: number; sway: number; phase: number; alpha: number; color: number };
 
@@ -58,11 +60,15 @@ export function Particles({ colors }: { colors: string[] }) {
     const element = canvas.current!;
     const context = element.getContext("2d")!;
     const sprites = colors.map(sprite);
-    const draw = () => {
-      const { width, height } = element;
+    let scale = 1;
+    const draw = (elapsed = 0) => {
+      time.current += elapsed / 1000;
+      const seconds = time.current;
+      const width = element.width / scale;
+      const height = element.height / scale;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
       context.clearRect(0, 0, width, height);
       for (const p of particles.current) {
-        const seconds = time.current / 1000;
         const margin = p.size * 2;
         const way = height + margin * 2;
         const y = ((((p.y * way - seconds * p.speed) % way) + way) % way) - margin;
@@ -71,32 +77,23 @@ export function Particles({ colors }: { colors: string[] }) {
         context.drawImage(sprites[p.color % sprites.length], x - p.size / 2, y - p.size / 2, p.size, p.size);
       }
     };
-    const resize = () => {
-      element.width = element.clientWidth;
-      element.height = element.clientHeight;
-      const count = Math.min(MAX, Math.round((element.width * element.height) / AREA));
+    const observer = new ResizeObserver(() => {
+      const area = element.clientWidth * element.clientHeight;
+      scale = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, area)));
+      element.width = Math.round(element.clientWidth * scale);
+      element.height = Math.round(element.clientHeight * scale);
+      const count = Math.min(MAX, Math.round(area / AREA));
       while (particles.current.length < count) particles.current.push(create());
       particles.current.length = count;
       draw();
-    };
-    const observer = new ResizeObserver(resize);
+    });
     observer.observe(element);
-
-    let request = 0;
-    let last = 0;
-    const step = (now: number) => {
-      request = requestAnimationFrame(step);
-      if (now - last < FRAME_MS - 2) return;
-      time.current += last ? Math.min(100, now - last) : 0;
-      last = now;
-      draw();
-    };
-    if (running) request = requestAnimationFrame(step);
+    const stop = running ? animate(draw) : undefined;
     return () => {
-      cancelAnimationFrame(request);
+      stop?.();
       observer.disconnect();
     };
   }, [colors, running]);
 
-  return <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />;
+  return <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full in-[.light]:hidden" />;
 }
