@@ -14,6 +14,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDeals } from "@/lib/deals";
+import { useWishlist } from "@/lib/wishlist";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,7 @@ export default function App() {
   // Même si la lecture des jeux échoue, les promos et les mails s'affichent.
   const ready = loaded || error !== null;
   const deals = useDeals(ready);
+  const wishlist = useWishlist();
   const mail = useMails(ready);
 
   const play = (game: Game) => {
@@ -137,6 +139,7 @@ export default function App() {
                 games={games}
                 drives={drives}
                 deals={deals}
+                wishlist={wishlist}
                 launch={play}
                 onDetails={(g) => setDetailed(g.id)}
                 empty={empty}

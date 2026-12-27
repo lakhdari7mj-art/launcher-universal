@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export type DealsState = ReturnType<typeof useDeals>;
 
 export function DealsCard({
-  state: { deals, failed, refresh },
+  state,
   title,
   limit,
   action,
@@ -28,6 +28,14 @@ export function DealsCard({
         <CardTitle>{title}</CardTitle>
         {action}
       </CardHeader>
+      <DealList state={state} limit={limit} />
+    </Card>
+  );
+}
+
+export function DealList({ state: { deals, failed, refresh }, limit }: { state: DealsState; limit?: number }) {
+  return (
+    <>
       {deals ? (
         deals.length === 0 ? (
           <p className="text-muted-foreground">Aucune promo en ce moment.</p>
@@ -91,6 +99,6 @@ export function DealsCard({
       ) : (
         [0, 1, 2].map((i) => <Skeleton key={i} className={cn("h-16 bg-secondary")} />)
       )}
-    </Card>
+    </>
   );
 }

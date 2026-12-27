@@ -4,10 +4,12 @@ import { useState } from "react";
 
 import { DiskSpace } from "@/components/disk-space";
 import { StoreIcon } from "@/components/store-icon";
-import { DealsCard, type DealsState } from "@/components/deals";
+import { DealList, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
+import { WishlistPanel, type WishlistState } from "@/components/wishlist";
 import { normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
 
@@ -15,6 +17,7 @@ export function GamesTab({
   games,
   drives,
   deals,
+  wishlist,
   launch,
   onDetails,
   empty,
@@ -24,6 +27,7 @@ export function GamesTab({
   games: Game[];
   drives: Library["drives"];
   deals: DealsState;
+  wishlist: WishlistState;
   launch: Launch;
   onDetails: (game: Game) => void;
   empty: React.ReactNode;
@@ -32,6 +36,7 @@ export function GamesTab({
 }) {
   const [query, setQuery] = useState("");
   const [store, setStore] = useState<"all" | Store>("all");
+  const [offers, setOffers] = useState<"deals" | "wishes">("deals");
   const current = games.find((g) => g.id === selected) ?? games[0];
   const shown = games.filter((g) => (store === "all" || g.store === store) && normalize(g.name).includes(normalize(query)));
   return (
@@ -109,7 +114,20 @@ export function GamesTab({
             </motion.section>
           )}
         </div>
-        <DealsCard state={deals} title="Promos et bons plans" className="shrink-0 tall:w-100" />
+        <Card className="shrink-0 tall:w-100">
+          <div className="self-start">
+            <Segmented
+              label="Bons plans"
+              value={offers}
+              onChange={setOffers}
+              options={[
+                ["deals", "Promos"],
+                ["wishes", "Mes souhaits"],
+              ]}
+            />
+          </div>
+          {offers === "deals" ? <DealList state={deals} /> : <WishlistPanel state={wishlist} />}
+        </Card>
       </div>
     </div>
   );

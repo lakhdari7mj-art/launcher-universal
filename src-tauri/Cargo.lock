@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-launcher"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "imap",
@@ -750,6 +750,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "url",
+ "windows 0.62.2",
  "winreg 0.55.0",
 ]
 

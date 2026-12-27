@@ -1,4 +1,5 @@
 mod ai;
+mod alerts;
 mod deals;
 mod details;
 mod games;
@@ -8,16 +9,19 @@ mod secrets;
 mod steam;
 mod tonight;
 mod vdf;
+mod wishlist;
 mod xbox;
 
 use games::Game;
 use mail::{Gmail, Mail};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{ipc::Response, Manager, State};
+use wishlist::{Settings, Wish};
 
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -53,14 +57,19 @@ impl Found {
     }
 }
 
+fn installed(steam_root: Option<&Path>, mounts: &[PathBuf]) -> Vec<Game> {
+    let mut games = steam_root.map(steam::games).unwrap_or_default();
+    games.extend(xbox::games(mounts));
+    games
+}
+
 /// `async` : l'analyse se fait hors du fil de la fenêtre, qui reste fluide.
 #[tauri::command(async)]
 fn get_library(found: State<Found>) -> Result<Library, String> {
     let disks = Disks::new_with_refreshed_list();
     let mounts: Vec<PathBuf> = disks.iter().map(|d| d.mount_point().to_path_buf()).collect();
     let steam_root = steam::root();
-    let mut games = steam_root.as_deref().map(steam::games).unwrap_or_default();
-    games.extend(xbox::games(&mounts));
+    let games = installed(steam_root.as_deref(), &mounts);
     let drives = disks
         .iter()
         .map(|d| Drive { name: games::drive_of(d.mount_point()), total: d.total_space(), free: d.available_space() })
@@ -102,6 +111,7 @@ const SITES: &[&str] = &[
     "https://myaccount.google.com/",
     "https://www.metacritic.com/",
     "https://howlongtobeat.com/",
+    "https://steamcommunity.com/my/edit/settings",
 ];
 
 #[tauri::command(async)]
@@ -141,6 +151,99 @@ fn tonight(minutes: u32, mood: String, wish: String, app: tauri::AppHandle, foun
     let deadline = Instant::now() + Duration::from_secs(8);
     let describe = |game: &Game| if Instant::now() < deadline { details::fetch(game, &cache, now()).ok().flatten() } else { details::saved(game, &cache) };
     Ok(tonight::choose(&games, minutes, &mood, &wish, now(), describe))
+}
+
+const WISHES: &str = "souhaits.json";
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Wishlist {
+    alerts: bool,
+    /// Faux si aucun compte Steam n'est trouvé sur ce PC.
+    steam_found: bool,
+    /// Absent si la liste est privée ou vide.
+    wishes: Option<Vec<Wish>>,
+}
+
+fn this_exe() -> Result<String, String> {
+    Ok(std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+fn get_wishlist(app: tauri::AppHandle) -> Result<Wishlist, String> {
+    let file = cache_file(&app, WISHES)?;
+    let mut settings = Settings::read(&file);
+    // Le .exe a changé de place : Windows doit suivre.
+    if settings.alerts && this_exe()? != settings.exe {
+        set_alerts_in(&mut settings, &file, true)?;
+    }
+    let steam_id = steam::root().as_deref().and_then(steam::steam_id);
+    let wishes = steam_id.map_or(Ok(None), |id| wishlist::fetch(id, &settings.targets))?;
+    Ok(Wishlist { alerts: settings.alerts, steam_found: steam_id.is_some(), wishes })
+}
+
+/// `price` absent : toute promo compte.
+#[tauri::command(async)]
+fn set_target(id: u64, price: Option<f64>, app: tauri::AppHandle) -> Result<(), String> {
+    let file = cache_file(&app, WISHES)?;
+    let mut settings = Settings::read(&file);
+    match price.filter(|p| p.is_finite() && *p >= 0.0) {
+        Some(price) => settings.targets.insert(id, price),
+        None => settings.targets.remove(&id),
+    };
+    settings.write(&file)
+}
+
+fn set_alerts_in(settings: &mut Settings, file: &Path, on: bool) -> Result<(), String> {
+    if on {
+        settings.exe = this_exe()?;
+        alerts::schedule(&settings.exe, file.parent().ok_or("Dossier introuvable")?)?;
+    } else {
+        alerts::unschedule()?;
+    }
+    settings.alerts = on;
+    settings.write(file)
+}
+
+/// `shown` : les promos déjà affichées dans l'app, qu'il est inutile d'annoncer de nouveau.
+#[tauri::command(async)]
+fn set_alerts(on: bool, shown: HashMap<u64, f64>, app: tauri::AppHandle) -> Result<(), String> {
+    let file = cache_file(&app, WISHES)?;
+    let mut settings = Settings::read(&file);
+    if on {
+        settings.told = shown;
+        settings.checked = now();
+    }
+    set_alerts_in(&mut settings, &file, on)?;
+    if on {
+        // Une notification refusée par Windows n'empêche pas les alertes.
+        let _ = alerts::confirm(file.parent().ok_or("Dossier introuvable")?);
+    }
+    Ok(())
+}
+
+/// Lancé par Windows, sans fenêtre. Ne fait rien pendant une partie : la vérification suivante s'en charge.
+fn check_wishlist(identifier: &str) -> Result<(), String> {
+    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Dossier introuvable")?).join(identifier);
+    let file = folder.join(WISHES);
+    let settings = Settings::read(&file);
+    if !settings.alerts || now() - settings.checked < alerts::CHECK_EVERY {
+        return Ok(());
+    }
+    let Some(root) = steam::root() else { return Ok(()) };
+    let mounts: Vec<PathBuf> = Disks::new_with_refreshed_list().iter().map(|d| d.mount_point().to_path_buf()).collect();
+    if ai::playing(&installed(Some(&root), &mounts)) {
+        return Ok(());
+    }
+    let Some(id) = steam::steam_id(&root) else { return Ok(()) };
+    let wishes = wishlist::fetch(id, &settings.targets)?;
+    // Relu après l'attente du réseau : l'app a pu changer un prix entre-temps.
+    let mut settings = Settings::read(&file);
+    settings.checked = now();
+    let Some(wishes) = wishes else { return settings.write(&file) };
+    let news = settings.news(&wishes);
+    settings.write(&file)?;
+    alerts::announce(&news, &folder)
 }
 
 /// Derniers mails lus : l'IA ne résume que ceux-là.
@@ -198,6 +301,14 @@ fn release_ai() {
 }
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    if std::env::args().any(|a| a == alerts::CHECK) {
+        if let Err(error) = check_wishlist(&context.config().identifier) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -221,8 +332,11 @@ pub fn run() {
             disconnect_gmail,
             summarize,
             tonight,
+            get_wishlist,
+            set_target,
+            set_alerts,
             release_ai
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("la fenêtre n'a pas pu s'ouvrir");
 }

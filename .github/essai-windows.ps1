@@ -9,6 +9,9 @@ $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Set-Content "$steam\steamapps\appmanifest_292030.acf" "`"AppState`" { `"appid`" `"292030`" `"name`" `"Jeu Steam`" `"StateFlags`" `"4`" `"installdir`" `"a`" `"SizeOnDisk`" `"50000000000`" `"LastPlayed`" `"$now`" }"
 New-Item "HKCU:\Software\Valve\Steam" -Force | Out-Null
 Set-ItemProperty "HKCU:\Software\Valve\Steam" SteamPath ($steam -replace "\\", "/")
+# Le compte public donné en exemple dans la documentation de Steam.
+New-Item -ItemType Directory "$steam\userdata\169802\config" -Force | Out-Null
+Set-Content "$steam\userdata\169802\config\localconfig.vdf" '"UserLocalConfigStore" { }'
 [IO.File]::WriteAllBytes("C:\.GamingRoot", [byte[]](0x52, 0x47, 0x42, 0x58, 1, 0, 0, 0) + [Text.Encoding]::Unicode.GetBytes("XboxGames`0"))
 Set-Content "C:\XboxGames\Jeu Xbox\Content\MicrosoftGame.config" '<?xml version="1.0"?><Game><Identity Name="Test.Jeu" Publisher="CN=Test"/><ExecutableList><Executable Name="a.exe" Id="Game"/></ExecutableList><ShellVisuals DefaultDisplayName="Jeu Xbox"/></Game>'
 
@@ -64,3 +67,14 @@ if (-not $app.WaitForExit(10000)) { throw "Le bouton Fermer ne marche pas" }
 if ($homeText -notmatch "Jeu Steam") { throw "Le jeu Steam de test ne s'affiche pas" }
 if ($gamesText -notmatch "Jeu Xbox" -or $gamesText -notmatch "2 jeux install") { throw "Le jeu Xbox de test ne s'affiche pas" }
 if ($gamesText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas" }
+
+# La vérification des souhaits, comme Windows la lance : sans fenêtre, puis l'app se ferme.
+$wishes = "$env:LOCALAPPDATA\app.desktoplauncher.dashboard\souhaits.json"
+Set-Content $wishes '{"alerts":true}'
+$watch = [Diagnostics.Stopwatch]::StartNew()
+$check = Start-Process (Resolve-Path "essai/Desktop Launcher.exe") "--verifier-souhaits" -PassThru
+$handle = $check.Handle
+if (-not $check.WaitForExit(60000)) { throw "La vérification des souhaits ne se termine pas" }
+"Vérification des souhaits : code $($check.ExitCode), $([math]::Round($watch.Elapsed.TotalSeconds, 1)) s, pic de mémoire $([math]::Round($check.PeakWorkingSet64 / 1MB)) Mo"
+Get-Content $wishes
+if ($check.ExitCode -ne 0) { throw "La vérification des souhaits a échoué" }

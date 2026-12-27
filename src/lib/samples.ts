@@ -1,6 +1,7 @@
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Summaries } from "./mails";
+import type { Wish, Wishlist } from "./wishlist";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
 const now = Math.floor(Date.now() / 1000);
@@ -92,4 +93,23 @@ export const sampleDetails: Details = {
   achievements: 42,
   screenshots: [["#27406b", "#142238"], ["#a6563f", "#40201f"], ["#3a7f78", "#163b3a"], ["#6a4a8a", "#2a1c40"], ["#c08a3e", "#4c3320"]].map(([a, b]): [string, string] => [shot(a, b), shot(a, b)]),
   url: "https://store.steampowered.com/",
+};
+
+const wish = (id: number, name: string, price: number | null, percent: number, target: number | null = null): Wish => ({
+  id, name, price, percent, target, currency: "EUR", image: null, url: "https://store.steampowered.com/",
+  oldPrice: price && percent ? Math.round((price * 10000) / (100 - percent)) / 100 : null,
+  ends: percent ? now + 5 * 86400 : null,
+  wantedPrice: price !== null && (target === null ? percent > 0 : price <= target),
+});
+
+export const sampleWishlist: Wishlist = {
+  alerts: false,
+  steamFound: true,
+  wishes: [
+    wish(1, "Marée Noire", 14.99, 50, 15),
+    wish(2, "Le Dernier Refuge", 7.49, 70),
+    wish(3, "Comète", 26.99, 10, 20),
+    wish(4, "Vallée des Vents", 39.99, 0),
+    wish(5, "Royaume Englouti", null, 0),
+  ],
 };

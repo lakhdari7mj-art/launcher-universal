@@ -42,16 +42,22 @@ fn library_folders(root: &Path) -> Vec<PathBuf> {
     folders
 }
 
+/// Dossier du compte Steam utilisé en dernier.
+fn account(root: &Path) -> Option<PathBuf> {
+    let users = fs::read_dir(root.join("userdata")).ok()?.flatten().map(|user| user.path());
+    let newest = users.filter_map(|user| Some((fs::metadata(user.join("config/localconfig.vdf")).ok()?.modified().ok()?, user))).max();
+    newest.map(|(_, user)| user)
+}
+
+/// Le dossier porte le numéro court du compte, les adresses de Steam demandent le numéro long.
+pub fn steam_id(root: &Path) -> Option<u64> {
+    let short: u64 = account(root)?.file_name()?.to_str()?.parse().ok()?;
+    Some(76561197960265728 + short)
+}
+
 /// Temps de jeu (minutes) et dernière partie, pour le compte utilisé en dernier.
 fn play_history(root: &Path) -> HashMap<u64, (Option<u64>, Option<u64>)> {
-    let newest = fs::read_dir(root.join("userdata"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|user| user.path().join("config/localconfig.vdf"))
-        .filter_map(|file| Some((fs::metadata(&file).ok()?.modified().ok()?, file)))
-        .max();
-    let Some(config) = newest.and_then(|(_, file)| read(&file)) else {
+    let Some(config) = account(root).and_then(|user| read(&user.join("config/localconfig.vdf"))) else {
         return HashMap::new();
     };
     config
@@ -160,6 +166,7 @@ mod tests {
         write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
         write(root.join("appcache/librarycache/20_header.jpg"), "x");
 
+        assert_eq!(steam_id(root), Some(76561197960265729));
         let mut found = games(root);
         found.sort_by(|a, b| a.name.cmp(&b.name));
         assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Beta"]);

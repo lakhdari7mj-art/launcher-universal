@@ -1,6 +1,6 @@
 [package]
 name = "desktop-launcher"
-version = "0.6.0"
+version = "0.7.0"
 description = "Tableau de bord du PC"
 edition = "2021"
 
@@ -28,6 +28,7 @@ mail-parser = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications"] }
 keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
