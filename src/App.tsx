@@ -1,5 +1,4 @@
 import { Gamepad2, House, Mail, RefreshCw } from "lucide-react";
-import { isTauri } from "@tauri-apps/api/core";
 import { motion, MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
@@ -8,12 +7,12 @@ import { Glider } from "@/components/effects/glider";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
+import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDeals } from "@/lib/deals";
-import { formatToday } from "@/lib/format";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { cn } from "@/lib/utils";
@@ -26,7 +25,7 @@ const TABS = [
 
 export default function App() {
   const [tab, setTab] = useState("home");
-  // L'onglet arrive du côté où il se trouve dans la barre.
+  // L'onglet arrive d'en haut ou d'en bas, selon sa place dans la barre.
   const [from, setFrom] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [openMail, setOpenMail] = useState<string | null>(null);
@@ -48,9 +47,8 @@ export default function App() {
 
   const openTab = (next: string) => {
     const place = (value: string) => TABS.findIndex(([v]) => v === value);
-    setFrom(Math.sign(place(next) - place(tab)) * 28);
+    setFrom(Math.sign(place(next) - place(tab)) * 22);
     setTab(next);
-    window.scrollTo({ top: 0 });
   };
   const openGame = (game: Game) => {
     setSelected(game.id);
@@ -75,6 +73,7 @@ export default function App() {
     };
   }, []);
 
+  const unread = mail.inbox?.mails.some((m) => m.unread);
   const empty =
     loaded || error ? (
       <Card className="min-h-[430px] flex-[999_1_560px] items-start justify-center">
@@ -95,54 +94,46 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Tabs
-        value={tab}
-        style={{ "--from": `${from}px` } as React.CSSProperties}
-        onValueChange={openTab}
-        className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 sm:px-10"
-      >
+      <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
         <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
-        <motion.header
-          layoutRoot
-          className="nav-glass glass-blur sticky top-3 z-40 flex flex-wrap items-center justify-between gap-x-4 rounded-2xl p-1.5"
-        >
-          <TabsList aria-label="Onglets">
-            {TABS.map(([value, label, Icon]) => (
-              <TabsTrigger key={value} value={value}>
-                {tab === value && <Glider group="tab" radius={14} className="absolute! bg-foreground" />}
-                <Icon />
-                <span>{label}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <div className="flex items-center gap-2 pl-3 text-foreground/80">
-            <span className="hidden md:inline">
-              {!isTauri() && "Aperçu, données fictives. "}
-              {formatToday()}
-            </span>
+        <TitleBar />
+        <div className="flex min-h-0 flex-1">
+          <motion.nav layoutRoot aria-label="Navigation" className="flex w-21 shrink-0 flex-col items-center justify-between pt-2 pb-4">
+            <TabsList aria-label="Onglets">
+              {TABS.map(([value, label, Icon]) => (
+                <TabsTrigger key={value} value={value}>
+                  {tab === value && <Glider group="tab" radius={14} className="absolute! bg-white/14 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]" />}
+                  <Icon strokeWidth={1.8} />
+                  <span>{label}</span>
+                  {value === "mails" && unread && <span aria-hidden className="absolute! top-2 right-4 size-2 rounded-full bg-primary" />}
+                </TabsTrigger>
+              ))}
+            </TabsList>
             <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
-              <RefreshCw className={cn(loading && "animate-spin motion-reduce:animate-none")} />
+              <RefreshCw className={cn("size-5!", loading && "animate-spin motion-reduce:animate-none")} />
             </Button>
-          </div>
-        </motion.header>
-        <TabsContent value="home">
-          <HomeTab
-            games={games}
-            launch={play}
-            empty={empty}
-            mail={mail}
-            deals={deals}
-            onOpenGame={openGame}
-            onOpenMail={showMail}
-            onOpenTab={openTab}
-          />
-        </TabsContent>
-        <TabsContent value="mails">
-          <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
-        </TabsContent>
-        <TabsContent value="games">
-          <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
-        </TabsContent>
+          </motion.nav>
+          <main className="min-w-0 flex-1">
+            <TabsContent value="home">
+              <HomeTab
+                games={games}
+                launch={play}
+                empty={empty}
+                mail={mail}
+                deals={deals}
+                onOpenGame={openGame}
+                onOpenMail={showMail}
+                onOpenTab={openTab}
+              />
+            </TabsContent>
+            <TabsContent value="mails">
+              <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
+            </TabsContent>
+            <TabsContent value="games">
+              <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
+            </TabsContent>
+          </main>
+        </div>
       </Tabs>
     </MotionConfig>
   );

@@ -48,7 +48,19 @@ $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
 $image.Save("$PWD\essai\capture.png")
 
 Get-Process | Where-Object { $_.Id -eq $app.Id } | ForEach-Object { "Mémoire de l'app : $([math]::Round($_.WorkingSet64 / 1MB)) Mo" }
-Stop-Process $app
+
+# La barre de la fenêtre est dessinée par l'app : ses boutons doivent marcher.
+Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); }'
+function Press($label) {
+  $name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $label)
+  $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Start-Sleep 2
+}
+Press "Agrandir"
+if (-not [W]::IsZoomed($app.MainWindowHandle)) { throw "Le bouton Agrandir ne marche pas" }
+Press "Fermer"
+if (-not $app.WaitForExit(10000)) { throw "Le bouton Fermer ne marche pas" }
+"Boutons de la fenêtre : ok"
 if ($homeText -notmatch "Jeu Steam") { throw "Le jeu Steam de test ne s'affiche pas" }
 if ($gamesText -notmatch "Jeu Xbox" -or $gamesText -notmatch "2 jeux install") { throw "Le jeu Xbox de test ne s'affiche pas" }
 if ($gamesText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas" }

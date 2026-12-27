@@ -30,7 +30,7 @@ export function DealsCard({
         deals.length === 0 ? (
           <p className="text-muted-foreground">Aucune promo en ce moment.</p>
         ) : (
-          <div className="-mx-3 flex min-h-0 flex-col overflow-y-auto">
+          <div className="-mx-3 flex min-h-0 flex-col scroll-area">
             {deals.slice(0, limit).map((deal, i) => (
               <a
                 key={deal.id}

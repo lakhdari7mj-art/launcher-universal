@@ -5,7 +5,7 @@ import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMailDate } from "@/lib/format";
+import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { byImportance, type MailState } from "@/lib/mails";
 import { cn } from "@/lib/utils";
@@ -81,58 +81,77 @@ export function HomeTab({
   const { inbox, summaries } = mail;
   return (
     <>
-      <h1 className="text-[38px]">Bonjour Abder</h1>
-      {games[0] ? (
-        <GameHero game={games[0]} launch={launch} className="min-h-[500px]">
-          <Brief mail={mail} onOpenMail={onOpenMail} className="glass-blur w-full self-stretch lg:w-95" />
-        </GameHero>
-      ) : (
-        <div className="flex flex-wrap gap-6">
-          {empty}
-          <Brief mail={mail} onOpenMail={onOpenMail} className="flex-[1_1_360px]" />
-        </div>
-      )}
-      {recent.length > 0 && (
-        <section className="flex flex-col gap-4.5">
-          <h2 className="text-[26px]">Derniers jeux joués</h2>
-          <GameGrid games={recent} info="last" onPick={onOpenGame} />
-        </section>
-      )}
-      <div className="flex flex-wrap gap-6">
-        <Card className="flex-[1_1_460px]">
-          <CardHeader>
-            <CardTitle>Mails importants</CardTitle>
-            {inbox?.gmail && <Button variant="secondary" onClick={() => onOpenTab("mails")}>Voir tous les mails</Button>}
-          </CardHeader>
-          {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
-          {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
-          {inbox?.error && <p role="alert" className="text-destructive">{inbox.error}</p>}
-          {inbox?.gmail && !inbox.error && inbox.mails.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
-          <div className="-mx-2 flex flex-col">
-            {byImportance(inbox?.mails ?? [], summaries).slice(0, 3).map((m, i) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onOpenMail(m.id)}
-                style={{ "--i": i } as React.CSSProperties}
-                className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
-              >
-                <span className="flex justify-between gap-3">
-                  <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
-                  <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
-                </span>
-                <span className="line-clamp-2 text-foreground/85">{summaries[m.id]?.summary ?? m.subject}</span>
-              </button>
-            ))}
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
+        <h1 className="text-[34px] tracking-[-0.015em]">Bonjour Abder</h1>
+        <p className="text-foreground/75">{formatToday()}</p>
+      </header>
+      <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
+        {games[0] ? (
+          <GameHero game={games[0]} launch={launch} className="min-h-[max(400px,56vh)] shrink-0">
+            <Brief mail={mail} onOpenMail={onOpenMail} className="glass-blur w-full self-stretch lg:w-95" />
+          </GameHero>
+        ) : (
+          <div className="flex flex-wrap gap-6">
+            {empty}
+            <Brief mail={mail} onOpenMail={onOpenMail} className="flex-[1_1_360px]" />
           </div>
-        </Card>
-        <DealsCard
-          state={deals}
-          title="Promos pour toi"
-          limit={3}
-          className="flex-[1_1_460px]"
-          action={<Button variant="secondary" onClick={() => onOpenTab("games")}>Voir toutes les promos</Button>}
-        />
+        )}
+        {recent.length > 0 && (
+          <section className="flex flex-col gap-4.5">
+            <h2 className="text-[26px]">Derniers jeux joués</h2>
+            <GameGrid games={recent} info="last" onPick={onOpenGame} />
+          </section>
+        )}
+        <div className="flex flex-wrap gap-6">
+          <Card className="flex-[1_1_460px]">
+            <CardHeader>
+              <CardTitle>Mails importants</CardTitle>
+              {inbox?.gmail && (
+                <Button variant="secondary" onClick={() => onOpenTab("mails")}>
+                  Voir tous les mails
+                </Button>
+              )}
+            </CardHeader>
+            {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
+            {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
+            {inbox?.error && (
+              <p role="alert" className="text-destructive">
+                {inbox.error}
+              </p>
+            )}
+            {inbox?.gmail && !inbox.error && inbox.mails.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
+            <div className="-mx-2 flex flex-col">
+              {byImportance(inbox?.mails ?? [], summaries)
+                .slice(0, 3)
+                .map((m, i) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onOpenMail(m.id)}
+                    style={{ "--i": i } as React.CSSProperties}
+                    className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                  >
+                    <span className="flex justify-between gap-3">
+                      <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
+                      <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+                    </span>
+                    <span className="line-clamp-2 text-foreground/85">{summaries[m.id]?.summary ?? m.subject}</span>
+                  </button>
+                ))}
+            </div>
+          </Card>
+          <DealsCard
+            state={deals}
+            title="Promos pour toi"
+            limit={3}
+            className="flex-[1_1_460px]"
+            action={
+              <Button variant="secondary" onClick={() => onOpenTab("games")}>
+                Voir toutes les promos
+              </Button>
+            }
+          />
+        </div>
       </div>
     </>
   );

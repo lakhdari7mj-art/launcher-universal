@@ -74,7 +74,7 @@ function MailFrame({ html, onHover }: { html: string; onHover: (link: string | n
       sandbox="allow-same-origin"
       referrerPolicy="no-referrer"
       srcDoc={html}
-      className="block w-full rounded-lg bg-white scheme-light transition-opacity duration-250 ease-out"
+      className="block w-full shrink-0 rounded-lg bg-white scheme-light transition-opacity duration-250 ease-out"
       style={{ height: height || 320, opacity: height ? 1 : 0 }}
     />
   );

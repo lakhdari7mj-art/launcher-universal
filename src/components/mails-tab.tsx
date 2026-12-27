@@ -38,37 +38,41 @@ function Reader({ open, mail: { summaries, ai } }: { open: Mail; mail: MailState
   const summary = summaries[open.id];
   const working = !summary && ai.status === "working";
   return (
-    <div className="flex flex-col gap-5 *:rise [&>:nth-child(2)]:[--i:0.7] [&>:nth-child(3)]:[--i:1.4] [&>:nth-child(n+4)]:[--i:2.1] [--from:0px]">
-      <h2 className="text-[30px] tracking-[-0.01em] break-words">{open.subject}</h2>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-        <Avatar name={open.from} className="size-12 text-xl" />
-        <div className="min-w-0 flex-1 basis-60">
-          <p className="truncate font-semibold">
-            {open.from}
-            {open.address && open.address !== open.from && <span className="ml-2 text-sm font-normal text-muted-foreground">{open.address}</span>}
-          </p>
-          <p className="text-sm text-muted-foreground">{formatFullDate(open.date)}</p>
+    <div className="flex h-full flex-col [--from:6px] *:rise [&>:nth-child(2)]:[--i:1.5]">
+      <header className="flex flex-col gap-4 border-b px-5 pt-5 pb-4 sm:px-7">
+        <h2 className="line-clamp-2 text-[26px] tracking-[-0.01em] break-words">{open.subject}</h2>
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
+          <Avatar name={open.from} className="size-12 text-xl" />
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="truncate font-semibold">
+              {open.from}
+              {open.address && open.address !== open.from && <span className="ml-2 text-sm font-normal text-muted-foreground">{open.address}</span>}
+            </p>
+            <p className="text-sm text-muted-foreground">{formatFullDate(open.date)}</p>
+          </div>
+          <Button variant="secondary" onClick={() => openLink(open.link)}>
+            <ExternalLink />
+            Ouvrir dans Gmail
+          </Button>
         </div>
-        <Button variant="secondary" onClick={() => openLink(open.link)}>
-          <ExternalLink />
-          Ouvrir dans Gmail
-        </Button>
+      </header>
+      <div className="flex flex-col gap-5 px-5 py-5 sm:px-7 panes:scroll-area panes:min-h-0 panes:flex-1">
+        <div className="relative rounded-lg shrink-0 bg-primary/14 px-5 py-4">
+          {working && <BorderBeam />}
+          <h3 className="flex items-center gap-2 text-[17px] text-ring">
+            <Sparkles className="size-4.5" />
+            Résumé par l’IA
+          </h3>
+          <p
+            key={summary ? "ready" : "waiting"}
+            className="mt-1 text-lg transition-[opacity,filter] duration-300 ease-out starting:opacity-0 motion-safe:starting:blur-[6px]"
+          >
+            {summary?.summary ?? (working ? "En cours…" : "Pas encore de résumé.")}
+          </p>
+          {summary?.action && <p className="mt-1 font-semibold">À faire : {summary.action}</p>}
+        </div>
+        <MailBody mail={open} />
       </div>
-      <div className="relative rounded-lg bg-primary/14 px-5 py-4">
-        {working && <BorderBeam />}
-        <h3 className="flex items-center gap-2 text-[17px] text-ring">
-          <Sparkles className="size-4.5" />
-          Résumé par l’IA
-        </h3>
-        <p
-          key={summary ? "ready" : "waiting"}
-          className="mt-1 text-lg transition-[opacity,filter] duration-300 ease-out starting:opacity-0 motion-safe:starting:blur-[6px]"
-        >
-          {summary?.summary ?? (working ? "En cours…" : "Pas encore de résumé.")}
-        </p>
-        {summary?.action && <p className="mt-1 font-semibold">À faire : {summary.action}</p>}
-      </div>
-      <MailBody mail={open} />
     </div>
   );
 }
@@ -80,15 +84,15 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
 
   if (!inbox)
     return (
-      <>
-        <h1 className="text-[38px]">Mails</h1>
+      <div className="flex flex-col gap-5 pr-6 pl-2">
+        <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
         <Skeleton className="h-96" />
-      </>
+      </div>
     );
   if (!inbox.gmail)
     return (
-      <>
-        <h1 className="text-[38px]">Mails</h1>
+      <div className="flex flex-col gap-5 pr-6 pl-2">
+        <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte Gmail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">
@@ -96,20 +100,21 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
           </p>
           <ConnectGmail connect={mail.connect} />
         </Card>
-      </>
+      </div>
     );
 
   const mails = inbox.mails.filter((m) => filter === "all" || (filter === "unread" ? m.unread : summaries[m.id]?.action));
   const open = mails.find((m) => m.id === selected) ?? mails[0];
   const pick = (id: string) => {
     onSelect(id);
-    // Après un long mail, le suivant s'ouvre à son début.
-    if (article.current && article.current.getBoundingClientRect().top < 0) article.current.scrollIntoView();
+    // En petite fenêtre, la liste est au-dessus du mail.
+    if (article.current && article.current.getBoundingClientRect().top > window.innerHeight / 2)
+      article.current.scrollIntoView({ behavior: "smooth" });
   };
   return (
-    <>
+    <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 panes:overflow-visible">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[38px]">Mails</h1>
+        <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
         <Segmented
           label="Mails à afficher"
           value={filter}
@@ -130,11 +135,11 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
         </div>
       )}
       {open ? (
-        <div className="flex flex-col gap-5 min-[960px]:flex-row min-[960px]:items-start">
+        <div className="flex flex-col gap-5 panes:min-h-0 panes:flex-1 panes:flex-row">
           <motion.section
             layoutScroll
             aria-label="Liste des mails"
-            className="glass flex max-h-[45vh] min-w-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl p-2 min-[960px]:sticky min-[960px]:top-24 min-[960px]:max-h-[calc(100vh-7.5rem)] min-[960px]:w-90"
+            className="glass scroll-area flex max-h-[45vh] min-w-0 shrink-0 flex-col gap-1 rounded-xl p-2 panes:max-h-none panes:w-90"
           >
             <AnimatePresence mode="popLayout" initial={false}>
               {mails.map((m) => (
@@ -165,7 +170,7 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
               ))}
             </AnimatePresence>
           </motion.section>
-          <article ref={article} className="glass min-w-0 flex-1 scroll-mt-24 rounded-xl p-5 select-text sm:p-7">
+          <article ref={article} className="glass min-w-0 flex-1 overflow-hidden rounded-xl select-text">
             <Reader key={open.id} open={open} mail={mail} />
           </article>
         </div>
@@ -183,6 +188,6 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
           </Button>
         </p>
       </div>
-    </>
+    </div>
   );
 }

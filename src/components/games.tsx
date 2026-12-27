@@ -86,7 +86,12 @@ export function GameGrid({
   onPick: (game: Game) => void;
 }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-4">
+    <div
+      className={cn(
+        "grid gap-4",
+        info === "last" ? "grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))]",
+      )}
+    >
       <AnimatePresence mode="popLayout" initial={false}>
         {games.map((game, i) => (
           <motion.div key={game.id} layout exit={{ opacity: 0, scale: 0.94 }} transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
