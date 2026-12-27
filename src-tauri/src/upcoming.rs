@@ -18,6 +18,10 @@ const SHOWN: usize = 30;
 /// Étiquettes trop répandues pour dire un goût : solo, multijoueur, action, aventure, indépendant, occasionnel, 2D, 3D, simulation, stratégie, gratuit, accès anticipé.
 const COMMON: &[u64] = &[4182, 3859, 19, 21, 492, 597, 3871, 4191, 599, 9, 113, 493];
 
+/// Jeux pour adultes : descripteurs « réservé aux adultes » et « nudité fréquente », étiquettes « NSFW » et « Hentai ».
+const ADULT_DESCRIPTORS: &[u64] = &[3, 4];
+const ADULT_TAGS: &[u64] = &[24904, 9130];
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -52,6 +56,11 @@ pub fn favourites(games: &[Game], page: impl Fn(&Game) -> Option<u64>) -> Vec<Fa
 fn tags(item: &Value) -> Vec<u64> {
     let listed = item["tags"].as_array().into_iter().flatten().filter_map(|t| t["tagid"].as_u64());
     listed.filter(|t| !COMMON.contains(t)).collect()
+}
+
+fn adult(item: &Value) -> bool {
+    let described = item["content_descriptorids"].as_array().into_iter().flatten().filter_map(Value::as_u64).any(|d| ADULT_DESCRIPTORS.contains(&d));
+    described || tags(item).iter().any(|t| ADULT_TAGS.contains(t))
 }
 
 /// Les étiquettes les plus présentes chez les jeux préférés, avec plus de poids pour les premières.
@@ -95,7 +104,7 @@ fn read(item: &Value, favourites: &[(Vec<u64>, String)], wished: bool, now: i64)
         _ => "unknown",
     };
     // Une date passée pour un jeu « à venir » n'a pas été mise à jour.
-    if release["is_coming_soon"] != true || (precision == "day" && date? < now - 86400) {
+    if release["is_coming_soon"] != true || (precision == "day" && date? < now - 86400) || (!wished && adult(item)) {
         return None;
     }
     let own = tags(item);
@@ -173,6 +182,10 @@ mod tests {
             read(item(5, &[900], 90, "date_quarter"), true),
         ];
         assert!(found[2].is_none());
+        assert!(read(item(6, &[100, 24904], 5, "date_full"), false).is_none());
+        let mut described = item(7, &[100], 5, "date_full");
+        described["content_descriptorids"] = json!([1, 3]);
+        assert!(read(described, false).is_none());
         let list = choose(found.into_iter().flatten().collect());
         assert_eq!(list.iter().map(|r| (r.id, r.precision, r.near.is_some())).collect::<Vec<_>>(), [(2, "day", false), (1, "month", true), (5, "unknown", false)]);
     }
@@ -189,10 +202,10 @@ mod tests {
     #[ignore = "interroge le vrai Steam"]
     fn asks_the_real_calendar() {
         let agent = crate::http::agent(Duration::from_secs(20)).unwrap();
-        for sort in [0, 10, 11, 12, 20] {
-            let raw = wishlist::get(&agent, "IStoreQueryService/Query", "input_json", &question(&[122], sort, 8).to_string());
-            let names = raw.as_ref().map(|r| r["response"]["store_items"].as_array().into_iter().flatten().map(|i| format!("{} [{}]", i["name"], i["release"])).collect::<Vec<_>>());
-            println!("ordre {sort} : {names:?}");
+        let raw = wishlist::get(&agent, "IStoreQueryService/Query", "input_json", &question(ADULT_TAGS, POPULAR, 8).to_string()).unwrap();
+        for item in raw["response"]["store_items"].as_array().unwrap() {
+            println!("écarté : {} {}", item["name"], item["content_descriptorids"]);
+            assert!(adult(item));
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
         let list = fetch(&[(292030, "The Witcher 3".into()), (1145360, "Hades".into())], None, now).unwrap();
