@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run tauri build -- --no-bundle
+      - run: npm run release
       - name: Ouvrir le .exe seul
         shell: pwsh
         run: ./.github/essai-windows.ps1

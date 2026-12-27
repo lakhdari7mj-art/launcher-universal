@@ -23,14 +23,15 @@ Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui et Radix.
 
 ## Développer
 
-Il faut [Node.js](https://nodejs.org) et les [prérequis de Tauri pour Windows](https://v2.tauri.app/start/prerequisites/).
+Il faut [Node.js](https://nodejs.org) 22.12 ou plus et les [prérequis de Tauri pour Windows](https://v2.tauri.app/start/prerequisites/) : Rust et les outils C++ de Microsoft.
 
 ```
 npm install
+npm run release        # le .exe sans installation, dans release/
 npm run tauri dev      # l'app, avec tes vrais jeux
 npm run dev            # l'interface seule, avec des jeux fictifs
 npm test               # tests de l'interface
-npm run tauri build    # l'installateur, dans src-tauri/target/release/bundle/nsis
+npm run tauri build    # un installateur, dans src-tauri/target/release/bundle/nsis
 ```
 
 Les tests de la lecture des jeux : `cargo test` dans `src-tauri`.

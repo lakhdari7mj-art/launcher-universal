@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory essai | Out-Null
-Copy-Item src-tauri/target/release/desktop-launcher.exe "essai/Desktop Launcher.exe"
+Copy-Item "release/Desktop Launcher.exe" essai
 
 # Un faux Steam et un faux dossier Xbox, seulement sur cette machine de test.
 $steam = "$env:RUNNER_TEMP\steam"
