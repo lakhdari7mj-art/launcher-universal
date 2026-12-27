@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export type Launch = (game: Game) => Promise<void>;
 
-export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
+export function PlayButton({ game, launch, size = "lg" }: { game: Game; launch: Launch; size?: "lg" | "default" }) {
   const [status, setStatus] = useState<"idle" | "starting" | "failed">("idle");
   useEffect(() => {
     if (status !== "starting") return;
@@ -25,7 +25,7 @@ export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <Button
-        size="lg"
+        size={size}
         disabled={status === "starting"}
         onClick={() => {
           setStatus("starting");
@@ -44,25 +44,23 @@ export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   );
 }
 
-/** L'image du jeu en grand. `children` se pose dessus, à droite. */
+/** L'image du jeu en grand. */
 export function GameHero({
   game,
   launch,
   onDetails,
   className,
-  children,
 }: {
   game: Game;
   launch: Launch;
   onDetails: (game: Game) => void;
   className?: string;
-  children?: React.ReactNode;
 }) {
   const played = game.playtimeMinutes ? `${formatPlaytime(game.playtimeMinutes)} de jeu` : null;
   return (
     <section
       className={cn(
-        "relative isolate flex min-h-[430px] min-w-0 flex-col justify-end gap-6 overflow-hidden rounded-2xl p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)] sm:p-7 lg:flex-row lg:items-end lg:justify-between",
+        "relative isolate flex min-h-[430px] min-w-0 flex-col justify-end gap-6 overflow-hidden rounded-2xl p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)] sm:p-7",
         className,
       )}
     >
@@ -73,9 +71,9 @@ export function GameHero({
       </div>
       <div
         aria-hidden
-        className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.62)_80%,transparent)] lg:bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.55)_42%,transparent_78%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] rounded-[inherit]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.55)_42%,transparent_78%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] rounded-[inherit]"
       />
-      <div key={game.id} className="rise flex min-w-0 flex-1 flex-col items-start gap-5 pt-32 lg:pt-0">
+      <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-5">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
           <h2 className="text-[clamp(36px,4.6vw,60px)] leading-[1.02] tracking-[-0.02em] text-balance break-words">{game.name}</h2>
@@ -95,7 +93,6 @@ export function GameHero({
           </Button>
         </div>
       </div>
-      {children}
     </section>
   );
 }

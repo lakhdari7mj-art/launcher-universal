@@ -77,7 +77,7 @@ export function DealList({ state: { deals, failed, refresh }, limit }: { state: 
                   <span className="block truncate text-[15px] text-muted-foreground">{formatDealEnd(deal.ends)}</span>
                 </span>
                 <span className="text-right whitespace-nowrap">
-                  <strong className="inline-block rounded-md bg-linear-to-br from-[#ffa27f] to-primary px-2 py-0.5 font-heading text-[15px] font-bold text-primary-foreground">
+                  <strong className="inline-block rounded-md bg-linear-to-br from-[#cfe6ff] to-primary px-2 py-0.5 font-heading text-[15px] font-bold text-primary-foreground">
                     {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
                   </strong>
                   <span className="mt-1 block text-[15px]">

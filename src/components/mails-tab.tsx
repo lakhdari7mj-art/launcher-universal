@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { AiStatus } from "@/components/ai-status";
 import { AskMails } from "@/components/ask-mails";
 import { ConnectGmail } from "@/components/connect-gmail";
+import { Avatar } from "@/components/avatar";
 import { BorderBeam } from "@/components/effects/border-beam";
 import { Glider } from "@/components/effects/glider";
 import { MailBody } from "@/components/mail-body";
@@ -18,22 +19,6 @@ import type { Mail, MailState } from "@/lib/mails";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "unread" | "todo";
-
-const AVATARS = ["#ff9d7a", "#ffd07a", "#9fe0b4", "#8fd3f0", "#b9b6ff", "#f5a9d0"];
-
-function Avatar({ name, className }: { name: string; className?: string }) {
-  const color = AVATARS[[...name].reduce((sum, c) => sum + c.codePointAt(0)!, 0) % AVATARS.length];
-  const letter = /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? "?";
-  return (
-    <span
-      aria-hidden
-      style={{ background: color }}
-      className={cn("grid size-10 shrink-0 place-items-center rounded-full font-heading text-lg font-semibold text-[#12191d]", className)}
-    >
-      {letter}
-    </span>
-  );
-}
 
 function Reader({ open, mail: { summaries, ai } }: { open: Mail; mail: MailState }) {
   const summary = summaries[open.id];
@@ -157,7 +142,7 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
                   onClick={() => pick(m.id)}
                   className="relative flex shrink-0 cursor-pointer gap-3 rounded-lg px-3 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
                 >
-                  {m === open && <Glider group="mail" radius={12} className="bg-accent" />}
+                  {m === open && <Glider group="mail" radius={12} className="control-on" />}
                   <Avatar name={m.from} className="relative" />
                   <span className="relative min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">

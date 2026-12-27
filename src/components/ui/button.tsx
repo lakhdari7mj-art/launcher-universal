@@ -9,8 +9,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
+        default: "control-primary text-primary-foreground",
+        secondary: "control text-secondary-foreground",
         ghost: "text-muted-foreground hover:bg-secondary hover:text-foreground",
       },
       size: { default: "h-11 px-4", lg: "h-13 rounded-lg px-7 text-lg font-semibold", icon: "size-11" },

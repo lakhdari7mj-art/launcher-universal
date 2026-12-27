@@ -1,5 +1,4 @@
-import { AiStatus } from "@/components/ai-status";
-import { ConnectGmail } from "@/components/connect-gmail";
+import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Tonight } from "@/components/tonight";
@@ -9,55 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { byImportance, type MailState } from "@/lib/mails";
-import { cn } from "@/lib/utils";
-
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
-
-function Brief({ mail, onOpenMail, className }: { mail: MailState; onOpenMail: (id: string) => void; className?: string }) {
-  const { inbox, summaries, ai } = mail;
-  const todo = (inbox?.mails ?? []).filter((m) => summaries[m.id]?.action);
-  const unread = (inbox?.mails ?? []).filter((m) => m.unread).length;
-  return (
-    <Card className={cn("gap-4 py-6", className)}>
-      <CardTitle className="text-[28px]">Ton point du jour</CardTitle>
-      {inbox && !inbox.gmail ? (
-        <>
-          <p className="text-lg">Connecte Gmail pour voir ici ce que tes mails attendent de toi.</p>
-          <ConnectGmail connect={mail.connect} />
-        </>
-      ) : (
-        <>
-          <p className="text-lg">
-            {todo.length > 0
-              ? `${plural(todo.length, "Un mail demande", "mails demandent")} une action.`
-              : ai.status === "working" || !inbox
-                ? "Je regarde tes mails…"
-                : unread > 0
-                  ? `${plural(unread, "Un mail non lu", "mails non lus")}${ai.status === "idle" ? ", aucune action repérée" : ""}.`
-                  : ai.status === "idle"
-                    ? "Rien à faire dans tes mails."
-                    : "Aucun mail non lu."}
-          </p>
-          <div className="-mx-3 flex flex-col">
-            {todo.slice(0, 3).map((m, i) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onOpenMail(m.id)}
-                style={{ "--i": i } as React.CSSProperties}
-                className="rise cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
-              >
-                <strong className="block font-heading text-lg leading-tight font-semibold">{summaries[m.id].action}</strong>
-                <span className="line-clamp-2">{summaries[m.id].summary}</span>
-              </button>
-            ))}
-          </div>
-          <AiStatus mail={mail} className="mt-auto text-foreground/75" />
-        </>
-      )}
-    </Card>
-  );
-}
 
 export function HomeTab({
   games,
@@ -87,17 +37,11 @@ export function HomeTab({
         <p className="text-foreground/75">{formatToday()}</p>
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
-        {games[0] ? (
-          <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[max(400px,56vh)] shrink-0">
-            <Brief mail={mail} onOpenMail={onOpenMail} className="w-full self-stretch lg:w-95" />
-          </GameHero>
-        ) : (
-          <div className="flex flex-wrap gap-6">
-            {empty}
-            <Brief mail={mail} onOpenMail={onOpenMail} className="flex-[1_1_360px]" />
-          </div>
-        )}
-        {games.length > 1 && <Tonight games={games} onOpenGame={onOpenGame} />}
+        <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(400px,54vh,640px)]" /> : empty}
+          <Brief mail={mail} deals={deals} onOpenMail={onOpenMail} />
+        </div>
+        {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
           <section className="flex flex-col gap-4.5">
             <h2 className="text-[26px]">Derniers jeux joués</h2>

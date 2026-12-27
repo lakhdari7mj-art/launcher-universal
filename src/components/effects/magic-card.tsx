@@ -15,7 +15,7 @@ export function MagicCard({
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const glow = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(255 255 255 / 0.07), transparent)`;
-  const edge = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(255 190 170 / 0.75), transparent) border-box`;
+  const edge = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(170 214 255 / 0.75), transparent) border-box`;
   const light = "pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 group-hover/card:opacity-100";
   return (
     <motion.section

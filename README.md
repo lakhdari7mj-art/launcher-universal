@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.11.2
+## État de la version 0.12.0
 
 | Partie | Source |
 | --- | --- |

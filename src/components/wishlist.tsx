@@ -159,7 +159,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
             <strong
               className={cn(
                 "inline-block rounded-md px-2 py-0.5 font-heading text-[15px] font-bold",
-                wish.wantedPrice ? "bg-linear-to-br from-[#ffa27f] to-primary text-primary-foreground" : "bg-foreground/15",
+                wish.wantedPrice ? "bg-linear-to-br from-[#cfe6ff] to-primary text-primary-foreground" : "bg-foreground/15",
               )}
             >
               -{wish.percent} %
