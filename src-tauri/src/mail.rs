@@ -11,6 +11,8 @@ const MAX_MAILS: usize = 25;
 const MAX_BODY: usize = 12_000;
 /// Assez pour le texte et les images incluses, sans télécharger les grosses pièces jointes.
 const MAX_BYTES: usize = 500_000;
+/// Pour une question, le texte suffit.
+const SEARCH_BYTES: usize = 120_000;
 const RECENT: &str = "X-GM-RAW \"in:inbox -category:promotions -category:social newer_than:14d\"";
 
 #[derive(Clone, Debug, Serialize)]
@@ -115,18 +117,19 @@ fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &
     })
 }
 
-fn read_inbox<T: Read + Write>(session: &mut imap::Session<T>, address: &str) -> imap::error::Result<Vec<Mail>> {
+/// Les mails trouvés, du plus récent au plus ancien, et combien il y en avait en tout.
+fn read_folder<T: Read + Write>(session: &mut imap::Session<T>, folder: &str, search: &str, limit: usize, bytes: usize, address: &str) -> imap::error::Result<(Vec<Mail>, usize)> {
     // EXAMINE ouvre la boîte en lecture seule, PEEK évite de marquer les mails comme lus.
-    let inbox = session.examine("INBOX")?;
-    let mut uids: Vec<u32> = session.uid_search(RECENT)?.into_iter().collect();
+    let validity = session.examine(folder)?.uid_validity.unwrap_or(0);
+    let mut uids: Vec<u32> = session.uid_search(search)?.into_iter().collect();
+    let total = uids.len();
     uids.sort_unstable_by(|a, b| b.cmp(a));
-    uids.truncate(MAX_MAILS);
+    uids.truncate(limit);
     if uids.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
     let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let validity = inbox.uid_validity.unwrap_or(0);
-    let fetched = session.uid_fetch(set, format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{MAX_BYTES}>)"))?;
+    let fetched = session.uid_fetch(set, format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{bytes}>)"))?;
     let mut mails: Vec<Mail> = fetched
         .iter()
         .filter_map(|m| {
@@ -135,10 +138,35 @@ fn read_inbox<T: Read + Write>(session: &mut imap::Session<T>, address: &str) ->
         })
         .collect();
     mails.sort_by_key(|m| std::cmp::Reverse(m.date));
-    Ok(mails)
+    Ok((mails, total))
+}
+
+fn read_inbox<T: Read + Write>(session: &mut imap::Session<T>, address: &str) -> imap::error::Result<Vec<Mail>> {
+    Ok(read_folder(session, "INBOX", RECENT, MAX_MAILS, MAX_BYTES, address)?.0)
+}
+
+/// Le dossier qui contient aussi les mails archivés. Son nom dépend de la langue du compte.
+fn all_mail<T: Read + Write>(session: &mut imap::Session<T>) -> imap::error::Result<String> {
+    let folders = session.list(Some(""), Some("*"))?;
+    let all = folders.iter().find(|f| f.attributes().iter().any(|a| matches!(a, imap::types::NameAttribute::Custom(c) if c.eq_ignore_ascii_case("\\All"))));
+    Ok(all.map_or("INBOX".into(), |f| f.name().to_string()))
+}
+
+/// `query` : une recherche Gmail sans guillemet ni accent.
+pub fn search(account: &Gmail, query: &str, limit: usize) -> Result<(Vec<Mail>, usize), String> {
+    with_session(account, |session| {
+        let folder = all_mail(session)?;
+        read_folder(session, &folder, &format!("X-GM-RAW \"{query}\""), limit, SEARCH_BYTES, &account.address)
+    })
 }
 
 pub fn gmail(account: &Gmail) -> Result<Vec<Mail>, String> {
+    with_session(account, |session| read_inbox(session, &account.address))
+}
+
+type Session = imap::Session<native_tls::TlsStream<TcpStream>>;
+
+fn with_session<R>(account: &Gmail, read: impl FnOnce(&mut Session) -> imap::error::Result<R>) -> Result<R, String> {
     let network = |e: std::io::Error| format!("Gmail ne répond pas ({e})");
     let server = ("imap.gmail.com", 993).to_socket_addrs().map_err(network)?.next().ok_or("Gmail ne répond pas")?;
     let tcp = TcpStream::connect_timeout(&server, Duration::from_secs(8)).map_err(network)?;
@@ -151,9 +179,9 @@ pub fn gmail(account: &Gmail) -> Result<Vec<Mail>, String> {
         imap::Error::No(_) => "Gmail a refusé l’accès. Vérifie l’adresse et le mot de passe d’application.".to_string(),
         other => format!("Gmail ne répond pas ({other})"),
     })?;
-    let mails = read_inbox(&mut session, &account.address).map_err(|e| format!("Lecture de Gmail impossible ({e})"));
+    let result = read(&mut session).map_err(|e| format!("Lecture de Gmail impossible ({e})"));
     let _ = session.logout();
-    mails
+    result
 }
 
 #[cfg(test)]
@@ -200,6 +228,14 @@ mod tests {
         assert!(mail.link.ends_with("rfc822msgid%3Aa%2Bb%40example.com"));
         let sent = String::from_utf8(sent.lock().unwrap().clone()).unwrap();
         assert!(sent.contains("EXAMINE") && sent.contains("BODY.PEEK") && !sent.contains("SELECT") && !sent.contains("STORE"));
+    }
+
+    #[test]
+    fn finds_the_folder_with_archived_mails() {
+        let replies = "a1 OK LOGIN\r\n* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/Tous les messages\"\r\na2 OK LIST\r\n";
+        let client = imap::Client::new(Fake { replies: Cursor::new(replies.into()), sent: Default::default() });
+        let mut session = client.login("moi@example.com", "x").map_err(|(e, _)| e).unwrap();
+        assert_eq!(all_mail(&mut session).unwrap(), "[Gmail]/Tous les messages");
     }
 
     #[test]

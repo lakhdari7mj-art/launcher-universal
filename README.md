@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.7.0
+## État de la version 0.8.0
 
 | Partie | Source |
 | --- | --- |
@@ -14,6 +14,7 @@ Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers je
 | Durée de vie | Un bouton ouvre HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
 | « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
+| Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
 Outlook n'est pas connecté.
@@ -30,7 +31,7 @@ Outlook n'est pas connecté.
 
 - Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
 - Les mails ne sont pas enregistrés. Seuls les résumés des mails affichés sont gardés, dans les données locales de l'app.
-- Le texte des mails n'est envoyé qu'à Ollama, sur le même PC.
+- Le texte des mails n'est envoyé qu'à Ollama, sur le même PC. Pour une question, seuls quelques mots de recherche vont à Gmail.
 - Un mail s'affiche dans un cadre isolé : aucun script n'y tourne. Ses images distantes ne sont chargées que si tu cliques sur « Afficher les images », car elles peuvent prévenir l'expéditeur.
 
 ## Technique
@@ -38,7 +39,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), Gmail (`mail.rs`, `secrets.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

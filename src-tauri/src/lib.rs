@@ -5,6 +5,7 @@ mod details;
 mod games;
 mod http;
 mod mail;
+mod questions;
 mod secrets;
 mod steam;
 mod tonight;
@@ -258,10 +259,22 @@ struct Inbox {
     error: Option<String>,
 }
 
+fn saved_gmail() -> Option<Gmail> {
+    secrets::read("gmail").and_then(|s| serde_json::from_str(&s).ok())
+}
+
+/// `today` : la date du PC, « AAAA-MM-JJ ».
+#[tauri::command(async)]
+fn ask_mails(question: String, today: String, found: State<Found>) -> Result<ai::Outcome, String> {
+    let gmail = saved_gmail().ok_or("Gmail n’est pas connecté")?;
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    Ok(questions::answer(&question, &today, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |query, limit| mail::search(&gmail, query, limit)))
+}
+
 #[tauri::command(async)]
 fn get_mails(mailbox: State<Mailbox>) -> Result<Inbox, String> {
     let mut inbox = Inbox::default();
-    if let Some(gmail) = secrets::read("gmail").and_then(|s| serde_json::from_str::<Gmail>(&s).ok()) {
+    if let Some(gmail) = saved_gmail() {
         match mail::gmail(&gmail) {
             Ok(mails) => {
                 *mailbox.0.lock().map_err(|e| e.to_string())? = mails.clone();
@@ -331,6 +344,7 @@ pub fn run() {
             connect_gmail,
             disconnect_gmail,
             summarize,
+            ask_mails,
             tonight,
             get_wishlist,
             set_target,

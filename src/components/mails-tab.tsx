@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
+import { AskMails } from "@/components/ask-mails";
 import { ConnectGmail } from "@/components/connect-gmail";
 import { BorderBeam } from "@/components/effects/border-beam";
 import { Glider } from "@/components/effects/glider";
@@ -126,6 +127,7 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
           ]}
         />
       </div>
+      <AskMails />
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">
           {inbox.error}

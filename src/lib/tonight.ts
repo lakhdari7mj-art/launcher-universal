@@ -2,12 +2,10 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import type { Game } from "./library";
 
-export type Tonight =
-  | { status: "picked"; picks: { id: string; reason: string }[] }
-  | { status: "playing" }
-  | { status: "ollamaClosed" }
-  | { status: "modelMissing"; model: string }
-  | { status: "failed"; reason: string };
+export type AiTrouble =
+  { status: "playing" } | { status: "ollamaClosed" } | { status: "modelMissing"; model: string } | { status: "failed"; reason: string };
+
+export type Tonight = { status: "picked"; picks: { id: string; reason: string }[] } | AiTrouble;
 
 export async function askTonight(minutes: number, mood: string, wish: string, games: Game[]): Promise<Tonight> {
   if (!isTauri()) {

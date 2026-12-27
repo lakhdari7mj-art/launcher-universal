@@ -23,6 +23,7 @@ pub struct Pick {
 pub enum Outcome {
     Done { summary: String, action: Option<String> },
     Picked { picks: Vec<Pick> },
+    Answered(crate::questions::Answer),
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,

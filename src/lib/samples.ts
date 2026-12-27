@@ -1,6 +1,7 @@
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Summaries } from "./mails";
+import type { Answer, Source } from "./questions";
 import type { Wish, Wishlist } from "./wishlist";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
@@ -112,4 +113,28 @@ export const sampleWishlist: Wishlist = {
     wish(4, "Vallée des Vents", 39.99, 0),
     wish(5, "Royaume Englouti", null, 0),
   ],
+};
+
+const source = (id: string, from: string, subject: string, daysAgo: number): Source => ({ id, from, subject, date: now - daysAgo * 86400, link: "https://mail.google.com/mail/" });
+
+export const sampleTotal: Answer = {
+  text: null,
+  amounts: [
+    { label: "Brume Haute", value: 29.99, repeated: false, source: source("a", "Boutique Exemple", "Ton reçu", 4) },
+    { label: "Rallye Mistral, extension", value: 14.5, repeated: false, source: source("b", "Magasin Test", "Merci pour ton achat", 9) },
+    { label: "Brume Haute", value: 29.99, repeated: true, source: source("c", "Boutique Exemple", "Commande confirmée", 4) },
+  ],
+  sources: [],
+  words: ["steam", "xbox", "epic games", "instant gaming"],
+  read: 6,
+  found: 6,
+};
+
+export const sampleParcel: Answer = {
+  text: "Ta manette est en route. Elle doit être livrée demain entre 9 h et 13 h, et une signature sera demandée.",
+  amounts: [],
+  sources: [source("3", "Suivi de colis", "Livraison prévue demain", 0)],
+  words: ["colis", "livraison", "tracking"],
+  read: 3,
+  found: 3,
 };

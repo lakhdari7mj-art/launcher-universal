@@ -1,6 +1,7 @@
 import { Dices, Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import { AiTrouble } from "@/components/ai-trouble";
 import { BorderBeam } from "@/components/effects/border-beam";
 import { GameArt } from "@/components/game-art";
 import { StoreBadge } from "@/components/store-icon";
@@ -27,19 +28,6 @@ const MOODS = [
   ["réfléchir, construire ou planifier", "Réflexion"],
   ["jouer avec des amis", "Entre amis"],
 ] as [string, string][];
-
-function Trouble({ answer }: { answer: Exclude<Answer, { status: "picked" }> }) {
-  if (answer.status === "playing") return <p>Un jeu tourne en ce moment : l’IA attend que tu l’aies fermé.</p>;
-  if (answer.status === "ollamaClosed") return <p>Ollama n’est pas ouvert. Ouvre-le, puis redemande.</p>;
-  if (answer.status === "modelMissing")
-    return (
-      <p>
-        Il manque le modèle de l’IA. Tape cette commande dans un terminal :{" "}
-        <code className="font-semibold select-text">ollama pull {answer.model}</code>
-      </p>
-    );
-  return <p>L’IA n’a pas pu choisir ({answer.reason}). Tu peux redemander.</p>;
-}
 
 /** Du temps, une envie, et l'IA propose jusqu'à trois jeux installés. */
 export function Tonight({ games, onOpenGame }: { games: Game[]; onOpenGame: (game: Game) => void }) {
@@ -90,7 +78,7 @@ export function Tonight({ games, onOpenGame }: { games: Game[]; onOpenGame: (gam
         </Button>
       </form>
       <div aria-live="polite" className={busy ? "opacity-50 transition-opacity duration-200" : "transition-opacity duration-200"}>
-        {answer && answer.status !== "picked" && <Trouble answer={answer} />}
+        {answer && answer.status !== "picked" && <AiTrouble trouble={answer} />}
         {picks.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
             {picks.map(({ game, reason }, i) => (
