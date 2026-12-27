@@ -7,6 +7,7 @@ mod http;
 mod mail;
 mod questions;
 mod secrets;
+mod stats;
 mod steam;
 mod tonight;
 mod vdf;
@@ -16,6 +17,7 @@ mod xbox;
 use games::Game;
 use mail::{Gmail, Mail};
 use serde::Serialize;
+use stats::Journal;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -152,6 +154,34 @@ fn tonight(minutes: u32, mood: String, wish: String, app: tauri::AppHandle, foun
     let deadline = Instant::now() + Duration::from_secs(8);
     let describe = |game: &Game| if Instant::now() < deadline { details::fetch(game, &cache, now()).ok().flatten() } else { details::saved(game, &cache) };
     Ok(tonight::choose(&games, minutes, &mood, &wish, now(), describe))
+}
+
+/// `offset` : décalage de l'heure du PC, en minutes. `None` sans compte Steam sur ce PC.
+#[tauri::command(async)]
+fn get_stats(offset: i64, app: tauri::AppHandle, found: State<Found>) -> Result<Option<stats::Stats>, String> {
+    let Some(root) = steam::root() else { return Ok(None) };
+    let Some(account) = steam::steam_id(&root) else { return Ok(None) };
+    let played = steam::play_history(&root);
+    let file = cache_file(&app, &format!("temps-{account}.json"))?;
+    let mut journal = Journal::load(&file);
+    journal.record(&played, now(), offset * 60);
+    journal.save(&file)?;
+    let mut stats = journal.stats(&played, steam::achievements(&root));
+
+    let titles = cache_file(&app, "titres.json")?;
+    let mut known: HashMap<u64, stats::Title> = std::fs::read(&titles).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let here: Vec<String> = found.0.lock().map_err(|e| e.to_string())?.iter().map(|g| g.id.clone()).collect();
+    let others: Vec<u64> = stats.ids().into_iter().filter(|id| !here.contains(&format!("steam:{id}"))).collect();
+    let missing: Vec<u64> = others.iter().copied().filter(|id| !known.contains_key(id)).collect();
+    // Sans internet, ces jeux restent sans nom et les chiffres s'affichent quand même.
+    if let Some(new) = (!missing.is_empty()).then(|| wishlist::titles(&missing)).and_then(Result::ok) {
+        known.extend(new);
+        if let Ok(bytes) = serde_json::to_vec(&known) {
+            let _ = wishlist::replace(&titles, &bytes);
+        }
+    }
+    stats.others = known.into_iter().filter(|(id, _)| others.contains(id)).collect();
+    Ok(Some(stats))
 }
 
 const WISHES: &str = "souhaits.json";
@@ -346,6 +376,7 @@ pub fn run() {
             summarize,
             ask_mails,
             tonight,
+            get_stats,
             get_wishlist,
             set_target,
             set_alerts,

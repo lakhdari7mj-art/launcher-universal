@@ -1,5 +1,6 @@
 //! Liste de souhaits Steam et prix du moment. Aucun compte ni clé : la liste doit être visible de tous.
 
+use crate::stats::Title;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -48,15 +49,8 @@ impl Settings {
         std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
-    /// Passe par un second fichier : une coupure ne peut pas abîmer les réglages.
     pub fn write(&self, file: &Path) -> Result<(), String> {
-        let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
-        let draft = file.with_extension("tmp");
-        file.parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|_| std::fs::write(&draft, bytes))
-            .and_then(|_| std::fs::rename(&draft, file))
-            .map_err(|e| e.to_string())
+        replace(file, &serde_json::to_vec(self).map_err(|e| e.to_string())?)
     }
 
     /// Les jeux à annoncer : au bon prix, et pas déjà signalés à ce prix.
@@ -66,6 +60,16 @@ impl Settings {
         self.told = wanted;
         news
     }
+}
+
+/// Passe par un second fichier : une coupure ne peut pas abîmer le premier.
+pub fn replace(file: &Path, bytes: &[u8]) -> Result<(), String> {
+    let draft = file.with_extension("tmp");
+    file.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|_| std::fs::write(&draft, bytes))
+        .and_then(|_| std::fs::rename(&draft, file))
+        .map_err(|e| e.to_string())
 }
 
 /// Les identifiants dans l'ordre choisi sur Steam. `None` : liste privée ou vide, Steam ne fait pas la différence.
@@ -89,14 +93,18 @@ fn seconds(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| value.as_str()?.parse().ok())
 }
 
+fn image(item: &Value) -> Option<String> {
+    let assets = &item["assets"];
+    let (format, file) = assets["asset_url_format"].as_str().zip(assets["header"].as_str())?;
+    Some(format!("{IMAGES}{}", format.replace("${FILENAME}", file)))
+}
+
 fn read_item(item: &Value, targets: &HashMap<u64, f64>) -> Option<Wish> {
     let id = item["appid"].as_u64()?;
     let offer = &item["best_purchase_option"];
     let price = if item["is_free"] == true { Some(0.0) } else { cents(&offer["final_price_in_cents"]) };
     let percent = offer["discount_pct"].as_u64().unwrap_or(0);
     let target = targets.get(&id).copied();
-    let assets = &item["assets"];
-    let image = assets["asset_url_format"].as_str().zip(assets["header"].as_str()).map(|(format, file)| format!("{IMAGES}{}", format.replace("${FILENAME}", file)));
     Some(Wish {
         id,
         name: item["name"].as_str()?.to_string(),
@@ -106,7 +114,7 @@ fn read_item(item: &Value, targets: &HashMap<u64, f64>) -> Option<Wish> {
         currency: "EUR",
         ends: offer["active_discounts"].as_array().into_iter().flatten().filter_map(|d| seconds(&d["discount_end_date"])).filter(|t| *t > 0).min(),
         url: format!("https://store.steampowered.com/app/{id}"),
-        image,
+        image: image(item),
         target,
         wanted_price: price.is_some_and(|p| target.map_or(percent > 0, |t| p <= t)),
     })
@@ -117,24 +125,37 @@ fn get(agent: &ureq::Agent, method: &str, parameter: &str, value: &str) -> Resul
     request.call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())
 }
 
-/// `None` si la liste est privée ou vide.
-pub fn fetch(steam_id: u64, targets: &HashMap<u64, f64>) -> Result<Option<Vec<Wish>>, String> {
-    let agent = crate::http::agent(Duration::from_secs(20))?;
-    let Some(ids) = wished(&get(&agent, "IWishlistService/GetWishlist", "steamid", &steam_id.to_string())?) else {
-        return Ok(None);
-    };
-    let mut wishes = Vec::new();
+/// Les fiches courtes du magasin, dans l'ordre demandé.
+fn items(agent: &ureq::Agent, ids: &[u64]) -> Result<Vec<Value>, String> {
+    let mut items = Vec::new();
     for batch in ids.chunks(BATCH) {
         let question = json!({
             "ids": batch.iter().map(|id| json!({ "appid": id })).collect::<Vec<_>>(),
             "context": { "language": "french", "country_code": "FR" },
             "data_request": { "include_assets": true, "include_release": true }
         });
-        let json = get(&agent, "IStoreBrowseService/GetItems", "input_json", &question.to_string())?;
-        let items = json["response"]["store_items"].as_array().ok_or("Réponse inattendue de Steam")?;
+        let json = get(agent, "IStoreBrowseService/GetItems", "input_json", &question.to_string())?;
+        let found = json["response"]["store_items"].as_array().ok_or("Réponse inattendue de Steam")?;
         // Steam ne garantit pas l'ordre des réponses.
-        wishes.extend(batch.iter().filter_map(|id| read_item(items.iter().find(|i| i["appid"].as_u64() == Some(*id))?, targets)));
+        items.extend(batch.iter().filter_map(|id| found.iter().find(|i| i["appid"].as_u64() == Some(*id)).cloned()));
     }
+    Ok(items)
+}
+
+/// Nom et image de quelques jeux.
+pub fn titles(ids: &[u64]) -> Result<HashMap<u64, Title>, String> {
+    let agent = crate::http::agent(Duration::from_secs(10))?;
+    let title = |item: &Value| Some((item["appid"].as_u64()?, Title { name: item["name"].as_str()?.to_string(), image: image(item) }));
+    Ok(items(&agent, ids)?.iter().filter_map(title).collect())
+}
+
+/// `None` si la liste est privée ou vide.
+pub fn fetch(steam_id: u64, targets: &HashMap<u64, f64>) -> Result<Option<Vec<Wish>>, String> {
+    let agent = crate::http::agent(Duration::from_secs(20))?;
+    let Some(ids) = wished(&get(&agent, "IWishlistService/GetWishlist", "steamid", &steam_id.to_string())?) else {
+        return Ok(None);
+    };
+    let mut wishes: Vec<Wish> = items(&agent, &ids)?.iter().filter_map(|item| read_item(item, targets)).collect();
     // Les jeux au bon prix d'abord, puis les autres promos, chacun dans l'ordre de la liste.
     wishes.sort_by_key(|w| (!w.wanted_price, w.percent == 0));
     Ok(Some(wishes))

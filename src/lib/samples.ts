@@ -2,6 +2,7 @@ import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Summaries } from "./mails";
 import type { Answer, Source } from "./questions";
+import type { Stats } from "./stats";
 import type { Wish, Wishlist } from "./wishlist";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
@@ -137,4 +138,14 @@ export const sampleParcel: Answer = {
   words: ["colis", "livraison", "tracking"],
   read: 3,
   found: 3,
+};
+
+const today = Math.floor(now / 86400);
+
+export const sampleStats: Stats = {
+  since: now - 45 * 86400,
+  days: Array.from({ length: 44 }, (_, i): [number, number, number] => [today - i, 1 + ((i * 7) % 3), (i * 37) % 5 === 0 ? 0 : 20 + ((i * 53) % 110)]).filter((d) => d[2] > 0),
+  twoWeeks: [[1, 512], [3, 305], [2, 96]],
+  achievements: [{ id: 1, unlocked: 38, total: 42 }, { id: 2, unlocked: 17, total: 30 }, { id: 3, unlocked: 9, total: 51 }, { id: 4, unlocked: 20, total: 20 }],
+  others: { 1: { name: "Brume Haute", image: null }, 2: { name: "Petit Potager", image: null }, 3: { name: "Rallye Mistral", image: null }, 4: { name: "Nuit Polaire", image: null } },
 };

@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { sampleDetails, sampleLibrary } from "./samples";
+import { getStats } from "./stats";
 import { load, store } from "./storage";
 
 export type Store = "Steam" | "Xbox";
@@ -74,6 +75,8 @@ export function useLibrary() {
       const next = isTauri() ? await invoke<Library>("get_library") : sampleLibrary;
       setLibrary(next);
       setError(null);
+      // Steam ne date pas les parties : l'app note les compteurs à chaque lecture.
+      void getStats().catch(() => null);
       const known = load<Sizes>("sizes", {});
       for (const game of next.games) {
         if (game.sizeBytes !== null || Date.now() - (known[game.id]?.at ?? 0) < SIZE_VALID_MS) continue;

@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { useState } from "react";
 
 import { DiskSpace } from "@/components/disk-space";
+import { PlayStats } from "@/components/play-stats";
 import { StoreIcon } from "@/components/store-icon";
 import { DealList, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
@@ -63,6 +64,7 @@ export function GamesTab({
                 className="h-12 rounded-[14px] pl-10.5"
               />
             </div>
+            <PlayStats games={games} />
             <DiskSpace drives={drives} games={games} />
             <Segmented
               label="Magasin"

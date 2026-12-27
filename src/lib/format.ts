@@ -16,6 +16,13 @@ export function formatPlaytime(minutes: number): string {
   return `${number.format(Math.floor(minutes / 60))} h`;
 }
 
+/** Plus précis que formatPlaytime, pour une semaine : « 5 h 20 ». */
+export function formatMinutes(minutes: number): string {
+  const rest = minutes % 60;
+  if (minutes < 60) return `${minutes} min`;
+  return `${number.format(Math.floor(minutes / 60))} h${rest ? ` ${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }

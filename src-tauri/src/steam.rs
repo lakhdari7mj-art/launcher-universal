@@ -1,6 +1,7 @@
 //! Jeux Steam, lus dans les fichiers locaux de Steam : aucune clé ni connexion.
 
 use crate::games::{drive_of, Game, Store};
+use crate::stats::{Achievements, Played};
 use crate::vdf::{self, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -55,20 +56,22 @@ pub fn steam_id(root: &Path) -> Option<u64> {
     Some(76561197960265728 + short)
 }
 
-/// Temps de jeu (minutes) et dernière partie, pour le compte utilisé en dernier.
-fn play_history(root: &Path) -> HashMap<u64, (Option<u64>, Option<u64>)> {
+/// Temps de jeu et dernière partie, pour le compte utilisé en dernier.
+pub fn play_history(root: &Path) -> HashMap<u64, Played> {
     let Some(config) = account(root).and_then(|user| read(&user.join("config/localconfig.vdf"))) else {
         return HashMap::new();
     };
+    let played = |app: &Value| Played { total: app.number("Playtime"), two_weeks: app.number("Playtime2wks"), last_played: app.number("LastPlayed") };
     config
         .path(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"])
-        .map(|apps| {
-            apps.entries()
-                .iter()
-                .filter_map(|(id, app)| Some((id.parse().ok()?, (app.number("Playtime"), app.number("LastPlayed")))))
-                .collect()
-        })
+        .map(|apps| apps.entries().iter().filter_map(|(id, app)| Some((id.parse().ok()?, played(app)))).collect())
         .unwrap_or_default()
+}
+
+pub fn achievements(root: &Path) -> Vec<Achievements> {
+    let file = account(root).map(|user| user.join("config/librarycache/achievement_progress.json"));
+    let json = file.and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    crate::stats::achievements(&json)
 }
 
 /// Steam range les images dans un dossier par jeu, parfois avec un niveau de plus.
@@ -110,14 +113,14 @@ pub fn games(root: &Path) -> Vec<Game> {
             if !installed || NOT_GAMES.contains(&id) || !seen.insert(id) {
                 continue;
             }
-            let (playtime, last) = history.get(&id).copied().unwrap_or_default();
+            let played = history.get(&id).copied().unwrap_or_default();
             games.push(Game {
                 id: format!("steam:{id}"),
                 name: name.to_string(),
                 store: Store::Steam,
                 size_bytes: state.number("SizeOnDisk"),
-                last_played: last.max(state.number("LastPlayed")).filter(|t| *t > 0),
-                playtime_minutes: playtime,
+                last_played: played.last_played.max(state.number("LastPlayed")).filter(|t| *t > 0),
+                playtime_minutes: played.total,
                 drive: drive_of(&library),
                 folder: apps.join("common").join(state.text("installdir").unwrap_or_default()),
                 launch: format!("steam://rungameid/{id}"),
