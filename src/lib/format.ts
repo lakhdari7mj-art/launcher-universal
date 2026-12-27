@@ -33,6 +33,13 @@ export function formatLastPlayed(seconds: number | null, now = new Date()): stri
 
 const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / DAY);
 
+/** « dimanche 27 décembre à 13:29 » */
+export function formatFullDate(seconds: number): string {
+  const date = new Date(seconds * 1000);
+  const day = date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  return `${day} à ${date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 export function formatMailDate(seconds: number, now = new Date()): string {
   const date = new Date(seconds * 1000);
   const days = daysBetween(date, now);

@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.2.0
+## État de la version 0.3.0
 
 | Partie | Source |
 | --- | --- |
@@ -18,6 +18,7 @@ Outlook n'est pas connecté.
 
 - Pas de tâche de fond ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant un résumé, ce mail se termine et les suivants attendent.
+- Le fond, tiré de l'image du jeu, est flouté une seule fois. Aucune animation ne tourne au repos ni quand la fenêtre est en arrière-plan.
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
 
 ### Tes données
@@ -25,10 +26,11 @@ Outlook n'est pas connecté.
 - Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
 - Les mails ne sont pas enregistrés. Seuls les résumés des mails affichés sont gardés, dans les données locales de l'app.
 - Le texte des mails n'est envoyé qu'à Ollama, sur le même PC.
+- Un mail s'affiche dans un cadre isolé : aucun script n'y tourne. Ses images distantes ne sont chargées que si tu cliques sur « Afficher les images », car elles peuvent prévenir l'expéditeur.
 
 ## Technique
 
-Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui et Radix.
+Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
 - `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), Gmail (`mail.rs`, `secrets.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).

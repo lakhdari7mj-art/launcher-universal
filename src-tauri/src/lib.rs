@@ -97,7 +97,17 @@ fn open_link(url: String) -> Result<(), String> {
     if !SITES.iter().any(|site| url.starts_with(site)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err("Lien refusé".into());
     }
-    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &url]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    browse(&url)
+}
+
+/// Un lien de mail peut mener à n'importe quel site, mais jamais à un fichier ou à un programme.
+#[tauri::command(async)]
+fn open_mail_link(url: String) -> Result<(), String> {
+    browse(&mail::web_link(&url).ok_or("Lien refusé")?)
+}
+
+fn browse(url: &str) -> Result<(), String> {
+    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -178,6 +188,7 @@ pub fn run() {
             get_size,
             launch_game,
             open_link,
+            open_mail_link,
             get_deals,
             get_mails,
             connect_gmail,

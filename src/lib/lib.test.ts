@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, formatSize, normalize } from "./format";
 import { mergeGames, type Game } from "./library";
+import { mailLink, splitLinks } from "./mail-html";
 import { byImportance, type Mail } from "./mails";
 
 const at = (text: string) => new Date(text).getTime() / 1000;
@@ -43,7 +44,19 @@ it("place en premier le jeu lancé depuis l'app", () => {
 });
 
 it("montre d'abord les mails qui demandent une action", () => {
-  const mail = (id: string, date: number, unread: boolean): Mail => ({ id, date, unread, from: "", subject: "", body: "", link: "" });
+  const mail = (id: string, date: number, unread: boolean): Mail => ({ id, date, unread, from: "", subject: "", address: "", body: "", html: null, link: "" });
   const sorted = byImportance([mail("lu", 9, false), mail("non lu", 5, true), mail("action", 1, false)], { action: { summary: "", action: "Répondre" } });
   expect(sorted.map((m) => m.id)).toEqual(["action", "non lu", "lu"]);
+});
+
+it("rend cliquables les adresses des mails", () => {
+  expect(splitLinks("Voir https://example.com/a?b=1. Merci")).toEqual([
+    { text: "Voir ", link: false },
+    { text: "https://example.com/a?b=1", link: true },
+    { text: ". Merci", link: false },
+  ]);
+  expect(mailLink("https://example.com")).toBe("https://example.com");
+  expect(mailLink("mailto:a@example.com?subject=x")).toBe("https://mail.google.com/mail/?view=cm&fs=1&to=a%40example.com");
+  expect(mailLink("javascript:alert(1)")).toBeNull();
+  expect(mailLink("file:///C:/a.exe")).toBeNull();
 });

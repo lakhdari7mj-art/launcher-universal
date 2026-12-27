@@ -1,12 +1,13 @@
 import * as React from "react";
 
+import { MagicCard } from "@/components/effects/magic-card";
 import { cn } from "@/lib/utils";
 
-function Card({ className, ...props }: React.ComponentProps<"section">) {
+function Card({ className, ...props }: React.ComponentProps<typeof MagicCard>) {
   return (
-    <section
+    <MagicCard
       data-slot="card"
-      className={cn("flex min-w-0 flex-col gap-3.5 rounded-xl bg-card px-7 py-6 text-card-foreground", className)}
+      className={cn("glass flex min-w-0 flex-col gap-3.5 rounded-xl px-7 py-6 text-card-foreground", className)}
       {...props}
     />
   );

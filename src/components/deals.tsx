@@ -40,9 +40,9 @@ export function DealsCard({
                   e.preventDefault();
                   openLink(deal.url);
                 }}
-                className="mx-1 flex items-center gap-3.5 rounded-md border-t px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                className="mx-1 flex items-center gap-3.5 rounded-md px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
               >
-                <strong className="w-19 shrink-0 rounded-md bg-primary py-2.5 text-center font-heading text-[17px] font-bold text-primary-foreground">
+                <strong className="w-19 shrink-0 rounded-md bg-linear-to-br from-[#ffa27f] to-primary py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] text-center font-heading text-[17px] font-bold text-primary-foreground">
                   {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
                 </strong>
                 <span className="min-w-0 flex-1">

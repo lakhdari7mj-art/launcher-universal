@@ -4,7 +4,7 @@ import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Segmented } from "@/components/ui/segmented";
 import { formatSize, normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
 
@@ -14,11 +14,11 @@ function DriveBar({ drive, games }: { drive: Library["drives"][number]; games: G
   const percent = (bytes: number) => `${(bytes / drive.total) * 100}%`;
   return (
     <div className="flex flex-col gap-2">
-      <div aria-hidden className="flex h-3.5 overflow-hidden rounded-full bg-border">
+      <div aria-hidden className="flex h-3 overflow-hidden rounded-full bg-secondary">
         <div className="bg-primary" style={{ width: percent(inGames) }} />
-        <div className="bg-paper" style={{ width: percent(used - inGames) }} />
+        <div className="bg-foreground/55" style={{ width: percent(used - inGames) }} />
       </div>
-      <p className="text-[#d3e4e2]">
+      <p className="text-muted-foreground">
         Disque {drive.name} {formatSize(inGames)} de jeux, {formatSize(used - inGames)} d’autres fichiers, {formatSize(drive.free)} libres
         sur {formatSize(drive.total)}.
       </p>
@@ -51,7 +51,7 @@ export function GamesTab({
     <>
       <h1 className="text-[38px]">Games</h1>
       <div className="flex flex-wrap gap-6">
-        {current ? <GameHero game={current} launch={launch} /> : empty}
+        {current ? <GameHero game={current} launch={launch} className="flex-[999_1_560px]" /> : empty}
         <DealsCard state={deals} title="Promos et bons plans" className="max-h-[540px] flex-[1_1_400px]" />
       </div>
       {current && (
@@ -65,11 +65,7 @@ export function GamesTab({
                 <Label htmlFor="search">Chercher un jeu installé</Label>
                 <Input id="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
-              <ToggleGroup type="single" aria-label="Magasin" value={store} onValueChange={(v) => v && setStore(v as typeof store)}>
-                <ToggleGroupItem value="all">Tous</ToggleGroupItem>
-                <ToggleGroupItem value="Steam">Steam</ToggleGroupItem>
-                <ToggleGroupItem value="Xbox">Xbox</ToggleGroupItem>
-              </ToggleGroup>
+              <Segmented label="Magasin" value={store} onChange={setStore} options={[["all", "Tous"], ["Steam", "Steam"], ["Xbox", "Xbox"]]} />
             </div>
           </div>
           {shown.length > 0 ? (

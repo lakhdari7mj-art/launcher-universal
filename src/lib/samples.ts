@@ -30,13 +30,27 @@ export const sampleLibrary: Library = {
   steamFound: true,
 };
 
-const mail = (id: string, from: string, hoursAgo: number, unread: boolean, subject: string, body: string): Mail => ({
-  id, from, subject, body, unread, date: now - hoursAgo * 3600, link: "https://mail.google.com/mail/",
+const mail = (id: string, from: string, hoursAgo: number, unread: boolean, subject: string, body: string, html: string | null = null): Mail => ({
+  id, from, subject, body, html, address: `contact${id}@example.com`, unread, date: now - hoursAgo * 3600, link: "https://mail.google.com/mail/",
 });
+
+const line = (label: string, price: string) => `<tr><td style="padding:10px 0;border-bottom:1px solid #e3e8ee">${label}</td><td align="right" style="border-bottom:1px solid #e3e8ee">${price}</td></tr>`;
+/** Un mail mis en page comme ceux des marchands, avec ce que l'app doit neutraliser. */
+const sampleInvoice = `<html><head><style>.titre{font-size:26px;font-weight:700}</style></head><body style="margin:0;background:#eef2f6">
+<script>parent.document.title = "script exécuté"</script>
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 0">
+<table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;font-family:Arial,sans-serif;color:#22303c">
+<tr><td style="background:#1f4fd8;color:#fff;padding:22px 32px;font-size:20px;font-weight:700;border-radius:12px 12px 0 0">Fibre Exemple</td></tr>
+<tr><td style="padding:28px 32px"><p class="titre" style="margin:0 0 12px">Ta facture est prête</p><p onclick="alert(1)">Bonjour, voici le détail de décembre.</p>
+<img src="https://images.example.com/box.png" alt="Ta box" width="536" height="120">
+<table width="100%" cellspacing="0">${line("Abonnement fibre", "24,99 €")}${line("Location de la box", "5,00 €")}<tr><td style="padding:14px 0;font-weight:700">Total à régler avant le 31 décembre</td><td align="right" style="font-weight:700">29,99 €</td></tr></table>
+<p style="text-align:center"><a href="https://www.example.com/facture" style="display:inline-block;background:#1f4fd8;color:#fff;text-decoration:none;padding:13px 28px;border-radius:8px;font-weight:700">Voir ma facture</a></p></td></tr>
+<tr><td style="padding:18px 32px;font-size:12px;color:#6b7985">Fibre Exemple, société inventée. <a href="mailto:aide@example.com">Aide</a></td></tr></table>
+</td></tr></table><img src="https://suivi.example.com/ouvert.gif" width="1" height="1"></body></html>`;
 
 export const sampleMails: Mail[] = [
   mail("1", "Karim", 1, true, "Dîner samedi ?", "Salut,\n\nOn se fait un dîner samedi vers 20 h ? On serait quatre. Dis-moi si tu viens pour que je réserve la table.\n\nKarim"),
-  mail("2", "Ton fournisseur internet", 2, true, "Ta facture de décembre", "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client"),
+  mail("2", "Ton fournisseur internet", 2, true, "Ta facture de décembre", "Bonjour,\n\nTa facture de décembre est disponible. Son montant est de 29,99 €, à régler avant le 31 décembre.\n\nLe service client", sampleInvoice),
   mail("3", "Suivi de colis", 3, false, "Livraison prévue demain", "Bonjour,\n\nTon colis contenant une manette sera livré demain, entre 9 h et 13 h. Une signature sera demandée."),
   mail("4", "Cabinet dentaire", 26, false, "Rappel de rendez-vous", "Bonjour,\n\nNous te rappelons ton rendez-vous du 5 janvier à 14 h 30. Pour l’annuler, préviens-nous 48 heures avant."),
   mail("5", "Lina", 30, false, "Photos du week-end", "Coucou,\n\nVoilà les 24 photos du week-end. Celle devant le lac est ma préférée.\n\nLina"),

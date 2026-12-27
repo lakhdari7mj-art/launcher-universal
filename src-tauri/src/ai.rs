@@ -141,7 +141,7 @@ mod tests {
     use std::net::TcpListener;
 
     fn mail() -> Mail {
-        Mail { id: "1".into(), from: "Karim".into(), subject: "Dîner".into(), date: 0, unread: true, body: "x".repeat(9000), link: String::new() }
+        Mail { id: "1".into(), from: "Karim".into(), address: String::new(), html: None, subject: "Dîner".into(), date: 0, unread: true, body: "x".repeat(9000), link: String::new() }
     }
 
     fn game(store: Store, id: &str, folder: &str) -> Game {

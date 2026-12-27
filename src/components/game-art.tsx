@@ -17,10 +17,10 @@ const SCENES: Scene[] = [
   { sky: "#23365c", sun: [610, 110, 46, "#f4f7ff"], layers: [["M0 280L160 150L300 270L440 130L620 280L800 200V420H0Z", "#5f82b0"], ["M330 330L390 230L450 330Z", "#f2a43c"], ["M0 330C220 290 520 345 800 310V420H0Z", "#e4edf6"]] },
 ];
 
-function sceneFor(id: string) {
+export function sceneFor(id: string) {
   let hash = 0;
   for (const char of id) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
-  return SCENES[hash % SCENES.length];
+  return SCENES[(hash >>> 7) % SCENES.length];
 }
 
 export function GameArt({ game, hero = false, className }: { game: Game; hero?: boolean; className?: string }) {

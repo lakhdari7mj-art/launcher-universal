@@ -8,15 +8,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { byImportance, type MailState } from "@/lib/mails";
+import { cn } from "@/lib/utils";
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
 
-function Brief({ mail, onOpenMail }: { mail: MailState; onOpenMail: (id: string) => void }) {
+function Brief({ mail, onOpenMail, className }: { mail: MailState; onOpenMail: (id: string) => void; className?: string }) {
   const { inbox, summaries, ai } = mail;
   const todo = (inbox?.mails ?? []).filter((m) => summaries[m.id]?.action);
   const unread = (inbox?.mails ?? []).filter((m) => m.unread).length;
   return (
-    <Card className="flex-[1_1_360px] gap-4.5 bg-paper py-7 text-paper-foreground">
+    <Card className={cn("gap-4 py-6", className)}>
       <CardTitle className="text-[28px]">Ton point du jour</CardTitle>
       {inbox && !inbox.gmail ? (
         <>
@@ -42,14 +43,14 @@ function Brief({ mail, onOpenMail }: { mail: MailState; onOpenMail: (id: string)
                 key={m.id}
                 type="button"
                 onClick={() => onOpenMail(m.id)}
-                className="press cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-paper-muted"
+                className="press cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 <strong className="block font-heading text-lg leading-tight font-semibold">{summaries[m.id].action}</strong>
                 <span className="line-clamp-2">{summaries[m.id].summary}</span>
               </button>
             ))}
           </div>
-          <AiStatus mail={mail} className="mt-auto text-paper-muted [&_button]:text-foreground" />
+          <AiStatus mail={mail} className="mt-auto text-foreground/75" />
         </>
       )}
     </Card>
@@ -75,15 +76,27 @@ export function HomeTab({
   onOpenMail: (id: string) => void;
   onOpenTab: (tab: "mails" | "games") => void;
 }) {
-  const recent = games.filter((g) => g.lastPlayed).slice(0, 4);
+  const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
   const { inbox, summaries } = mail;
   return (
     <>
       <h1 className="text-[38px]">Bonjour Abder</h1>
-      <div className="flex flex-wrap gap-6">
-        {games[0] ? <GameHero game={games[0]} launch={launch} /> : empty}
-        <Brief mail={mail} onOpenMail={onOpenMail} />
-      </div>
+      {games[0] ? (
+        <GameHero game={games[0]} launch={launch} className="min-h-[500px]">
+          <Brief mail={mail} onOpenMail={onOpenMail} className="glass-blur w-full self-stretch lg:w-95" />
+        </GameHero>
+      ) : (
+        <div className="flex flex-wrap gap-6">
+          {empty}
+          <Brief mail={mail} onOpenMail={onOpenMail} className="flex-[1_1_360px]" />
+        </div>
+      )}
+      {recent.length > 0 && (
+        <section className="flex flex-col gap-4.5">
+          <h2 className="text-[26px]">Derniers jeux joués</h2>
+          <GameGrid games={recent} info="last" onPick={onOpenGame} />
+        </section>
+      )}
       <div className="flex flex-wrap gap-6">
         <Card className="flex-[1_1_460px]">
           <CardHeader>
@@ -100,13 +113,13 @@ export function HomeTab({
                 key={m.id}
                 type="button"
                 onClick={() => onOpenMail(m.id)}
-                className="cursor-pointer rounded-md border-t px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                className="cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 <span className="flex justify-between gap-3">
                   <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
                   <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
                 </span>
-                <span className="line-clamp-2 text-[#d3e4e2]">{summaries[m.id]?.summary ?? m.subject}</span>
+                <span className="line-clamp-2 text-foreground/85">{summaries[m.id]?.summary ?? m.subject}</span>
               </button>
             ))}
           </div>
@@ -119,12 +132,6 @@ export function HomeTab({
           action={<Button variant="secondary" onClick={() => onOpenTab("games")}>Voir toutes les promos</Button>}
         />
       </div>
-      {recent.length > 0 && (
-        <section className="flex flex-col gap-4.5">
-          <h2 className="text-[26px]">Derniers jeux joués</h2>
-          <GameGrid games={recent} info="last" onPick={onOpenGame} />
-        </section>
-      )}
     </>
   );
 }

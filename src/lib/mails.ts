@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sampleMails, sampleSummaries } from "./samples";
 import { load, store } from "./storage";
 
-export type Mail = { id: string; from: string; subject: string; date: number; unread: boolean; body: string; link: string };
+export type Mail = { id: string; from: string; address: string; subject: string; date: number; unread: boolean; body: string; html: string | null; link: string };
+/** Ouvre un lien de mail dans le navigateur. */
+export function openMailLink(url: string) {
+  if (isTauri()) void invoke("open_mail_link", { url });
+}
+
 export type Summary = { summary: string; action: string | null };
 export type Summaries = Record<string, Summary>;
 

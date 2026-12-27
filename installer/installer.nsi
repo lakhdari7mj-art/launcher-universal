@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !define NAME "Desktop Launcher"
-!define VERSION "0.2.0"
+!define VERSION "0.3.0"
 !define EXE "desktop-launcher.exe"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\DesktopLauncher"
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

@@ -1,6 +1,7 @@
 //! Lecture seule de Gmail par IMAP : rien n'est modifié, ni marqué comme lu.
 
-use mail_parser::MessageParser;
+use base64::{prelude::BASE64_STANDARD, Engine};
+use mail_parser::{Message, MessageParser, MimeHeaders, PartType};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -8,19 +9,23 @@ use std::time::Duration;
 
 const MAX_MAILS: usize = 25;
 const MAX_BODY: usize = 12_000;
-/// Assez pour le texte, sans télécharger les pièces jointes.
-const MAX_BYTES: usize = 200_000;
+/// Assez pour le texte et les images incluses, sans télécharger les grosses pièces jointes.
+const MAX_BYTES: usize = 500_000;
 const RECENT: &str = "X-GM-RAW \"in:inbox -category:promotions -category:social newer_than:14d\"";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Mail {
     pub id: String,
     pub from: String,
+    pub address: String,
     pub subject: String,
     /// Secondes depuis 1970.
     pub date: i64,
     pub unread: bool,
+    /// Texte seul, pour l'IA et les mails sans mise en page.
     pub body: String,
+    /// Mise en page d'origine, non fiable : l'interface la nettoie et l'isole.
+    pub html: Option<String>,
     pub link: String,
 }
 
@@ -54,10 +59,44 @@ fn percent_encode(text: &str) -> String {
         .collect()
 }
 
+/// La mise en page du mail, avec ses images incluses écrites directement dedans.
+fn html(message: &Message) -> Option<String> {
+    if !message.html_body.iter().any(|&i| matches!(message.parts[i].body, PartType::Html(_))) {
+        return None;
+    }
+    let mut html: String = (0..message.html_body.len()).filter_map(|i| message.body_html(i)).collect();
+    let mut images: Vec<_> = message
+        .parts
+        .iter()
+        .filter_map(|part| {
+            let kind = part.content_type().filter(|t| t.ctype().eq_ignore_ascii_case("image"))?.subtype()?.to_lowercase();
+            let known = ["png", "jpeg", "jpg", "gif", "webp"].contains(&kind.as_str());
+            known.then_some((part.content_id()?, kind, part.contents()))
+        })
+        .collect();
+    // Les noms longs d'abord : « image10 » contient « image1 ».
+    images.sort_by_key(|(id, ..)| std::cmp::Reverse(id.len()));
+    for (id, kind, bytes) in images {
+        let source = format!("cid:{id}");
+        if html.contains(&source) {
+            html = html.replace(&source, &format!("data:image/{kind};base64,{}", BASE64_STANDARD.encode(bytes)));
+        }
+    }
+    Some(html)
+}
+
+/// Adresse d'un lien de mail, seulement si elle mène à un site web.
+pub fn web_link(link: &str) -> Option<String> {
+    let url = url::Url::parse(link).ok()?;
+    let safe = matches!(url.scheme(), "http" | "https") && !url.as_str().contains(|c: char| c.is_whitespace() || c == '"');
+    safe.then(|| url.into())
+}
+
 fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &str) -> Option<Mail> {
     let message = MessageParser::default().parse(raw)?;
     let sender = message.from().and_then(|a| a.first());
     let from = sender.and_then(|s| s.name().or(s.address())).unwrap_or("Expéditeur inconnu").to_string();
+    let sender_address = sender.and_then(|s| s.address()).unwrap_or_default().to_string();
     let account = percent_encode(address);
     let link = match message.message_id() {
         Some(mid) => format!("https://mail.google.com/mail/?authuser={account}#search/rfc822msgid%3A{}", percent_encode(mid)),
@@ -66,10 +105,12 @@ fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &
     Some(Mail {
         id,
         from,
+        address: sender_address,
         subject: message.subject().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Sans objet").to_string(),
         date: received.or(message.date().map(|d| d.to_timestamp())).unwrap_or(0),
         unread,
         body: tidy(&message.body_text(0).unwrap_or_default()),
+        html: html(&message),
         link,
     })
 }
@@ -159,6 +200,26 @@ mod tests {
         assert!(mail.link.ends_with("rfc822msgid%3Aa%2Bb%40example.com"));
         let sent = String::from_utf8(sent.lock().unwrap().clone()).unwrap();
         assert!(sent.contains("EXAMINE") && sent.contains("BODY.PEEK") && !sent.contains("SELECT") && !sent.contains("STORE"));
+    }
+
+    #[test]
+    fn keeps_layout_and_included_images() {
+        let raw = b"From: Boutique <info@example.com>\r\nContent-Type: multipart/related; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<table><tr><td><img src=\"cid:a10\"><img src=\"cid:a1\"></td></tr></table>\r\n--b\r\nContent-Type: image/png\r\nContent-ID: <a1>\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--b\r\nContent-Type: image/gif\r\nContent-ID: <a10>\r\nContent-Transfer-Encoding: base64\r\n\r\nAwQF\r\n--b--\r\n";
+        let mail = parse(raw, "1".into(), false, None, "moi@example.com").unwrap();
+        assert_eq!(mail.address, "info@example.com");
+        let html = mail.html.unwrap();
+        assert!(html.contains("<table>") && html.contains("data:image/gif;base64,AwQF\"><img src=\"data:image/png;base64,AAEC\""), "{html}");
+        let text = parse(b"From: a@example.com\r\n\r\nBonjour", "2".into(), false, None, "moi@example.com").unwrap();
+        assert_eq!((text.html, text.body.as_str()), (None, "Bonjour"));
+    }
+
+    #[test]
+    fn opens_only_web_links() {
+        assert_eq!(web_link("https://example.com/a?b=c&d").as_deref(), Some("https://example.com/a?b=c&d"));
+        assert_eq!(web_link("https://example.com/a \"b").as_deref(), Some("https://example.com/a%20%22b"));
+        for bad in ["file:///C:/Windows/notepad.exe", "javascript:alert(1)", "ms-settings:", "C:\\a.exe", "steam://run/1", "\\\\pc\\a"] {
+            assert_eq!(web_link(bad), None, "{bad}");
+        }
     }
 
     #[test]

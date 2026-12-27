@@ -1,7 +1,10 @@
 import { Gamepad2, House, Mail, RefreshCw } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
-import { useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 
+import { Ambiance } from "@/components/effects/ambiance";
+import { Glider } from "@/components/effects/glider";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
@@ -14,6 +17,12 @@ import { formatToday } from "@/lib/format";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { cn } from "@/lib/utils";
+
+const TABS = [
+  ["home", "Home", House],
+  ["mails", "Mails", Mail],
+  ["games", "Games", Gamepad2],
+] as const;
 
 export default function App() {
   const [tab, setTab] = useState("home");
@@ -49,6 +58,19 @@ export default function App() {
     openTab("mails");
   };
 
+  // Fenêtre en arrière-plan, donc aussi pendant un jeu : plus aucune animation.
+  useEffect(() => {
+    const update = () => document.documentElement.classList.toggle("asleep", document.hidden || !document.hasFocus());
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
   const empty =
     loaded || error ? (
       <Card className="min-h-[430px] flex-[999_1_560px] items-start justify-center">
@@ -66,21 +88,25 @@ export default function App() {
     );
 
   return (
-    <Tabs value={tab} onValueChange={openTab} className="mx-auto max-w-[1400px] px-4 pt-7 pb-10 sm:px-10">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <Tabs value={tab} onValueChange={openTab} className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 sm:px-10">
+      <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
+      <motion.header layoutRoot className="nav-glass glass-blur sticky top-3 z-40 flex flex-wrap items-center justify-between gap-x-4 rounded-2xl p-1.5">
         <TabsList aria-label="Onglets">
-          <TabsTrigger value="home"><House />Home</TabsTrigger>
-          <TabsTrigger value="mails"><Mail />Mails</TabsTrigger>
-          <TabsTrigger value="games"><Gamepad2 />Games</TabsTrigger>
+          {TABS.map(([value, label, Icon]) => (
+            <TabsTrigger key={value} value={value}>
+              {tab === value && <Glider group="tab" radius={14} className="absolute! bg-foreground" />}
+              <Icon />
+              <span>{label}</span>
+            </TabsTrigger>
+          ))}
         </TabsList>
-        <div className="flex items-center gap-2 text-muted-foreground">
-          {!isTauri() && "Aperçu avec des données fictives. "}
-          {formatToday()}
+        <div className="flex items-center gap-2 pl-3 text-foreground/80">
+          <span className="hidden md:inline">{!isTauri() && "Aperçu, données fictives. "}{formatToday()}</span>
           <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
             <RefreshCw className={cn(loading && "animate-spin motion-reduce:animate-none")} />
           </Button>
         </div>
-      </header>
+      </motion.header>
       <TabsContent value="home">
         <HomeTab games={games} launch={play} empty={empty} mail={mail} deals={deals} onOpenGame={openGame} onOpenMail={showMail} onOpenTab={openTab} />
       </TabsContent>

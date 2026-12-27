@@ -2,6 +2,7 @@ import { Play } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { GameArt } from "@/components/game-art";
+import { Tilt } from "@/components/effects/tilt";
 import { Button } from "@/components/ui/button";
 import { formatLastPlayed, formatPlaytime, formatSize } from "@/lib/format";
 import type { Game } from "@/lib/library";
@@ -18,7 +19,7 @@ function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   }, [status]);
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-start gap-1">
       <Button
         size="lg"
         disabled={status === "starting"}
@@ -35,24 +36,27 @@ function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   );
 }
 
-export function GameHero({ game, launch }: { game: Game; launch: Launch }) {
+/** L'image du jeu en grand. `children` se pose dessus, à droite. */
+export function GameHero({ game, launch, className, children }: { game: Game; launch: Launch; className?: string; children?: React.ReactNode }) {
   const played = game.playtimeMinutes ? `${formatPlaytime(game.playtimeMinutes)} de jeu, sur ${game.store}` : `Sur ${game.store}`;
   return (
-    <section className="relative flex min-h-[430px] min-w-0 flex-[999_1_560px] items-end overflow-hidden rounded-xl">
+    <section className={cn("relative isolate flex min-h-[430px] min-w-0 flex-col justify-end gap-6 overflow-hidden rounded-2xl p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)] sm:p-7 lg:flex-row lg:items-end lg:justify-between", className)}>
       <GameArt
         key={game.id}
         game={game}
         hero
-        className="absolute inset-0 size-full transition-opacity duration-[250ms] ease-out starting:opacity-0"
+        className="absolute inset-0 -z-20 size-full transition-[opacity,scale] duration-500 ease-out starting:opacity-0 motion-safe:starting:scale-104"
       />
-      <div className="relative flex w-full flex-wrap items-center justify-between gap-4 bg-[#0a2024e6] px-7 py-5">
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.62)_80%,transparent)] lg:bg-[linear-gradient(to_top,rgb(6_12_16/0.92),rgb(6_12_16/0.55)_42%,transparent_78%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] rounded-[inherit]" />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-5 pt-32 lg:pt-0">
         <div className="min-w-0">
-          <p className="text-[#c6dcda]">{formatLastPlayed(game.lastPlayed)}</p>
-          <h2 className="text-[40px] break-words">{game.name}</h2>
-          <p className="text-[#c6dcda]">{played}</p>
+          <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
+          <h2 className="text-[clamp(36px,4.6vw,60px)] leading-[1.02] tracking-[-0.02em] text-balance break-words">{game.name}</h2>
+          <p className="mt-2 text-foreground/85">{played}</p>
         </div>
         <PlayButton key={game.id} game={game} launch={launch} />
       </div>
+      {children}
     </section>
   );
 }
@@ -71,17 +75,23 @@ export function GameGrid({
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-4">
       {games.map((game) => (
-        <button
-          key={game.id}
+        <Tilt key={game.id}>
+          <button
           type="button"
           aria-pressed={selected === undefined ? undefined : game.id === selected}
           onClick={() => onPick(game)}
           className={cn(
-            "press cursor-pointer overflow-hidden rounded-lg bg-card text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring",
+            "group press glass relative block w-full cursor-pointer overflow-hidden rounded-xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
             game.id === selected && "ring-[3px] ring-primary",
           )}
         >
-          <GameArt game={game} className="aspect-[460/215] w-full" />
+          <span className="block overflow-hidden">
+            <GameArt game={game} className="aspect-[460/215] w-full transition-[scale] duration-300 ease-out motion-safe:group-hover:scale-105" />
+          </span>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_35%,rgb(255_255_255/0.22)_50%,transparent_65%)] opacity-0 transition-[opacity,translate] duration-500 ease-out motion-safe:-translate-x-1/2 motion-safe:group-hover:translate-x-1/3 motion-safe:group-hover:opacity-100"
+          />
           <span className="block px-4 pt-3 pb-3.5">
             <strong className="block truncate font-heading text-lg font-semibold">{game.name}</strong>
             <span className="text-sm text-muted-foreground">
@@ -91,6 +101,7 @@ export function GameGrid({
             </span>
           </span>
         </button>
+        </Tilt>
       ))}
     </div>
   );
