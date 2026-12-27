@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.9.0
+## État de la version 0.10.0
 
 | Partie | Source |
 | --- | --- |
@@ -11,6 +11,7 @@ Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers je
 | Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
 | Fiches des jeux : Metacritic, avis, images | Magasin Steam, gardées 7 jours sur le PC. La fiche d'un jeu Xbox vient du même jeu sur Steam, s'il y est |
 | Liste de souhaits | Steam, sans clé, si la liste est visible de tous. Prix du magasin français |
+| Prochaines sorties | Magasin Steam, sans clé, d'après les étiquettes de tes jeux les plus joués. Lu à l'ouverture du calendrier, puis toutes les six heures au plus |
 | Statistiques | Compteurs et succès Steam gardés sur le PC. L'app note leur progression à chaque ouverture : rien n'est connu par semaine avant la première. Xbox ne partage ni temps de jeu ni succès |
 | Durée de vie | Un bouton ouvre HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
@@ -40,7 +41,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

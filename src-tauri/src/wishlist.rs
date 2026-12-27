@@ -93,7 +93,7 @@ fn seconds(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| value.as_str()?.parse().ok())
 }
 
-fn image(item: &Value) -> Option<String> {
+pub fn image(item: &Value) -> Option<String> {
     let assets = &item["assets"];
     let (format, file) = assets["asset_url_format"].as_str().zip(assets["header"].as_str())?;
     Some(format!("{IMAGES}{}", format.replace("${FILENAME}", file)))
@@ -120,19 +120,19 @@ fn read_item(item: &Value, targets: &HashMap<u64, f64>) -> Option<Wish> {
     })
 }
 
-fn get(agent: &ureq::Agent, method: &str, parameter: &str, value: &str) -> Result<Value, String> {
+pub fn get(agent: &ureq::Agent, method: &str, parameter: &str, value: &str) -> Result<Value, String> {
     let request = agent.get(&format!("{API}/{method}/v1/")).query(parameter, value);
     request.call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())
 }
 
 /// Les fiches courtes du magasin, dans l'ordre demandé.
-fn items(agent: &ureq::Agent, ids: &[u64]) -> Result<Vec<Value>, String> {
+pub fn items(agent: &ureq::Agent, ids: &[u64]) -> Result<Vec<Value>, String> {
     let mut items = Vec::new();
     for batch in ids.chunks(BATCH) {
         let question = json!({
             "ids": batch.iter().map(|id| json!({ "appid": id })).collect::<Vec<_>>(),
             "context": { "language": "french", "country_code": "FR" },
-            "data_request": { "include_assets": true, "include_release": true }
+            "data_request": { "include_assets": true, "include_release": true, "include_tag_count": 20 }
         });
         let json = get(agent, "IStoreBrowseService/GetItems", "input_json", &question.to_string())?;
         let found = json["response"]["store_items"].as_array().ok_or("Réponse inattendue de Steam")?;
@@ -147,6 +147,11 @@ pub fn titles(ids: &[u64]) -> Result<HashMap<u64, Title>, String> {
     let agent = crate::http::agent(Duration::from_secs(10))?;
     let title = |item: &Value| Some((item["appid"].as_u64()?, Title { name: item["name"].as_str()?.to_string(), image: image(item) }));
     Ok(items(&agent, ids)?.iter().filter_map(title).collect())
+}
+
+/// Les jeux de la liste, sans leurs prix.
+pub fn wished_ids(agent: &ureq::Agent, steam_id: u64) -> Result<Vec<u64>, String> {
+    Ok(wished(&get(agent, "IWishlistService/GetWishlist", "steamid", &steam_id.to_string())?).unwrap_or_default())
 }
 
 /// `None` si la liste est privée ou vide.

@@ -10,6 +10,7 @@ import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
+import { Upcoming } from "@/components/upcoming";
 import { WishlistPanel, type WishlistState } from "@/components/wishlist";
 import { normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
@@ -37,7 +38,7 @@ export function GamesTab({
 }) {
   const [query, setQuery] = useState("");
   const [store, setStore] = useState<"all" | Store>("all");
-  const [offers, setOffers] = useState<"deals" | "wishes">("deals");
+  const [offers, setOffers] = useState<"deals" | "wishes" | "upcoming">("deals");
   const current = games.find((g) => g.id === selected) ?? games[0];
   const shown = games.filter((g) => (store === "all" || g.store === store) && normalize(g.name).includes(normalize(query)));
   return (
@@ -124,11 +125,14 @@ export function GamesTab({
               onChange={setOffers}
               options={[
                 ["deals", "Promos"],
-                ["wishes", "Mes souhaits"],
+                ["wishes", "Souhaits"],
+                ["upcoming", "Sorties"],
               ]}
             />
           </div>
-          {offers === "deals" ? <DealList state={deals} /> : <WishlistPanel state={wishlist} />}
+          {offers === "deals" && <DealList state={deals} />}
+          {offers === "wishes" && <WishlistPanel state={wishlist} />}
+          {offers === "upcoming" && <Upcoming />}
         </Card>
       </div>
     </div>

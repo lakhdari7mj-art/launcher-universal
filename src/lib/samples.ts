@@ -3,6 +3,7 @@ import type { Details, Library } from "./library";
 import type { Mail, Summaries } from "./mails";
 import type { Answer, Source } from "./questions";
 import type { Stats } from "./stats";
+import type { Release } from "./upcoming";
 import type { Wish, Wishlist } from "./wishlist";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
@@ -149,3 +150,16 @@ export const sampleStats: Stats = {
   achievements: [{ id: 1, unlocked: 38, total: 42 }, { id: 2, unlocked: 17, total: 30 }, { id: 3, unlocked: 9, total: 51 }, { id: 4, unlocked: 20, total: 20 }],
   others: { 1: { name: "Brume Haute", image: null }, 2: { name: "Petit Potager", image: null }, 3: { name: "Rallye Mistral", image: null }, 4: { name: "Nuit Polaire", image: null } },
 };
+
+const release = (id: number, name: string, days: number | null, precision: Release["precision"], near: string | null, wished = false): Release => ({
+  id, name, precision, near, wished, image: shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][id % 4], "#142238"), url: "https://store.steampowered.com/", date: days === null ? null : now + days * 86400,
+});
+
+export const sampleReleases: Release[] = [
+  release(1, "Les Marches du Givre", 9, "day", "Brume Haute"),
+  release(2, "Royaume Englouti", 18, "day", null, true),
+  release(3, "Circuit Sauvage", 25, "day", "Rallye Mistral"),
+  release(4, "Jardin des Astres", 44, "day", "Petit Potager"),
+  release(5, "La Dernière Lanterne", 60, "month", "Brume Haute"),
+  release(6, "Abysse", null, "unknown", null, true),
+];

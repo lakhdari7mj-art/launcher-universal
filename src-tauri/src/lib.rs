@@ -10,6 +10,7 @@ mod secrets;
 mod stats;
 mod steam;
 mod tonight;
+mod upcoming;
 mod vdf;
 mod wishlist;
 mod xbox;
@@ -182,6 +183,15 @@ fn get_stats(offset: i64, app: tauri::AppHandle, found: State<Found>) -> Result<
     }
     stats.others = known.into_iter().filter(|(id, _)| others.contains(id)).collect();
     Ok(Some(stats))
+}
+
+/// Prochaines sorties proches des jeux les plus joués. Un jeu Xbox compte si sa fiche Steam est déjà connue.
+#[tauri::command(async)]
+fn get_upcoming(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<upcoming::Release>, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let cache = cache_file(&app, "fiches.json")?;
+    let page = |game: &Game| details::saved(game, &cache)?.url.rsplit('/').next()?.parse().ok();
+    upcoming::fetch(&upcoming::favourites(&games, page), steam::root().as_deref().and_then(steam::steam_id), now())
 }
 
 const WISHES: &str = "souhaits.json";
@@ -377,6 +387,7 @@ pub fn run() {
             ask_mails,
             tonight,
             get_stats,
+            get_upcoming,
             get_wishlist,
             set_target,
             set_alerts,
