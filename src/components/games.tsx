@@ -2,6 +2,7 @@ import { Play } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 
+import { StoreBadge, StoreIcon } from "@/components/store-icon";
 import { GameArt } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
 import { Tilt } from "@/components/effects/tilt";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 export type Launch = (game: Game) => Promise<void>;
 
-function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
+export function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
   const [status, setStatus] = useState<"idle" | "starting" | "failed">("idle");
   useEffect(() => {
     if (status !== "starting") return;
@@ -43,8 +44,20 @@ function PlayButton({ game, launch }: { game: Game; launch: Launch }) {
 }
 
 /** L'image du jeu en grand. `children` se pose dessus, à droite. */
-export function GameHero({ game, launch, className, children }: { game: Game; launch: Launch; className?: string; children?: React.ReactNode }) {
-  const played = game.playtimeMinutes ? `${formatPlaytime(game.playtimeMinutes)} de jeu, sur ${game.store}` : `Sur ${game.store}`;
+export function GameHero({
+  game,
+  launch,
+  onDetails,
+  className,
+  children,
+}: {
+  game: Game;
+  launch: Launch;
+  onDetails: (game: Game) => void;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const played = game.playtimeMinutes ? `${formatPlaytime(game.playtimeMinutes)} de jeu` : null;
   return (
     <section
       className={cn(
@@ -65,9 +78,18 @@ export function GameHero({ game, launch, className, children }: { game: Game; la
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
           <h2 className="text-[clamp(36px,4.6vw,60px)] leading-[1.02] tracking-[-0.02em] text-balance break-words">{game.name}</h2>
-          <p className="mt-2 text-foreground/85">{played}</p>
+          <p className="mt-2 flex items-center gap-2 text-foreground/85">
+            <StoreIcon store={game.store} />
+            {game.store}
+            {played && `, ${played}`}
+          </p>
         </div>
-        <PlayButton game={game} launch={launch} />
+        <div className="flex flex-wrap items-start gap-3">
+          <PlayButton game={game} launch={launch} />
+          <Button variant="secondary" size="lg" onClick={() => onDetails(game)}>
+            Voir la fiche
+          </Button>
+        </div>
       </div>
       {children}
     </section>
@@ -102,26 +124,27 @@ export function GameGrid({
                   aria-pressed={selected === undefined ? undefined : game.id === selected}
                   onClick={() => onPick(game)}
                   className={cn(
-                    "group press glass relative block w-full cursor-pointer overflow-hidden rounded-xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                    "group press relative block aspect-[16/10] w-full shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_20px_40px_-24px_rgb(0_0_0/0.8)] cursor-pointer overflow-hidden rounded-xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
                     game.id === selected && "ring-[3px] ring-primary",
                   )}
                 >
-                  <span className="block overflow-hidden">
-                    <GameArt
-                      game={game}
-                      className="aspect-[460/215] w-full transition-[scale] duration-300 ease-out motion-safe:group-hover:scale-105"
-                    />
-                  </span>
+                  <GameArt
+                    game={game}
+                    className="absolute inset-0 size-full transition-[opacity,scale] duration-500 ease-out motion-safe:group-hover:scale-106"
+                  />
+                  <span
+                    aria-hidden
+                    className="absolute inset-0 bg-[linear-gradient(to_top,rgb(6_12_16/0.9),rgb(6_12_16/0.35)_45%,transparent_72%)]"
+                  />
                   <span
                     aria-hidden
                     className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,transparent_35%,rgb(255_255_255/0.22)_50%,transparent_65%)] opacity-0 transition-[opacity,translate] duration-500 ease-out motion-safe:-translate-x-1/2 motion-safe:group-hover:translate-x-1/3 motion-safe:group-hover:opacity-100"
                   />
-                  <span className="block px-4 pt-3 pb-3.5">
-                    <strong className="block truncate font-heading text-lg font-semibold">{game.name}</strong>
-                    <span className="text-sm text-muted-foreground">
-                      {info === "last"
-                        ? formatLastPlayed(game.lastPlayed)
-                        : `${game.store}${game.sizeBytes === null ? "" : `, ${formatSize(game.sizeBytes)}`}`}
+                  <StoreBadge store={game.store} className="absolute top-3 right-3" />
+                  <span className="absolute inset-x-0 bottom-0 px-4 pb-3.5">
+                    <strong className="line-clamp-2 font-heading text-xl leading-tight font-semibold">{game.name}</strong>
+                    <span className="mt-0.5 block text-sm text-foreground/80">
+                      {info === "last" ? formatLastPlayed(game.lastPlayed) : game.sizeBytes === null ? "" : formatSize(game.sizeBytes)}
                     </span>
                   </span>
                 </button>

@@ -2,13 +2,15 @@
 
 Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
 
-## État de la version 0.4.0
+## État de la version 0.5.0
 
 | Partie | Source |
 | --- | --- |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
 | Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Desktop Launcher |
 | Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
+| Fiches des jeux : Metacritic, avis, images | Magasin Steam, gardées 7 jours sur le PC. La fiche d'un jeu Xbox vient du même jeu sur Steam, s'il y est |
+| Durée de vie | Un bouton ouvre HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
@@ -18,7 +20,7 @@ Outlook n'est pas connecté.
 
 - Pas de tâche de fond ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant un résumé, ce mail se termine et les suivants attendent.
-- Le fond, tiré de l'image du jeu, est flouté une seule fois. Aucune animation ne tourne au repos ni quand la fenêtre est en arrière-plan.
+- Le fond, tiré de l'image du jeu, est flouté une seule fois. Ses lueurs dérivent sans être redessinées. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan.
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
 
 ### Tes données
@@ -33,7 +35,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), Gmail (`mail.rs`, `secrets.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), Gmail (`mail.rs`, `secrets.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

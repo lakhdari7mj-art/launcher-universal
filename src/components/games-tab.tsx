@@ -2,42 +2,21 @@ import { Search } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 
+import { DiskSpace } from "@/components/disk-space";
+import { StoreIcon } from "@/components/store-icon";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { formatSize, normalize } from "@/lib/format";
+import { normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
-
-function DriveBar({ drive, games }: { drive: Library["drives"][number]; games: Game[] }) {
-  const used = drive.total - drive.free;
-  const inGames = Math.min(
-    used,
-    games.reduce((sum, g) => sum + (g.drive === drive.name ? (g.sizeBytes ?? 0) : 0), 0),
-  );
-  const percent = (bytes: number) => `${(bytes / drive.total) * 100}%`;
-  return (
-    <div className="flex shrink-0 flex-col gap-1.5">
-      <div
-        aria-hidden
-        className="flex h-2 overflow-hidden transition-[clip-path] delay-300 duration-700 ease-out [clip-path:inset(0_0_0_0_round_99px)] motion-safe:starting:[clip-path:inset(0_100%_0_0_round_99px)] rounded-full bg-secondary"
-      >
-        <div className="bg-primary" style={{ width: percent(inGames) }} />
-        <div className="bg-foreground/55" style={{ width: percent(used - inGames) }} />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Disque {drive.name} {formatSize(inGames)} de jeux, {formatSize(used - inGames)} d’autres fichiers, {formatSize(drive.free)} libres sur{" "}
-        {formatSize(drive.total)}.
-      </p>
-    </div>
-  );
-}
 
 export function GamesTab({
   games,
   drives,
   deals,
   launch,
+  onDetails,
   empty,
   selected,
   onSelect,
@@ -46,6 +25,7 @@ export function GamesTab({
   drives: Library["drives"];
   deals: DealsState;
   launch: Launch;
+  onDetails: (game: Game) => void;
   empty: React.ReactNode;
   selected: string | null;
   onSelect: (id: string) => void;
@@ -78,14 +58,27 @@ export function GamesTab({
                 className="h-12 rounded-[14px] pl-10.5"
               />
             </div>
+            <DiskSpace drives={drives} games={games} />
             <Segmented
               label="Magasin"
               value={store}
               onChange={setStore}
               options={[
                 ["all", "Tous"],
-                ["Steam", "Steam"],
-                ["Xbox", "Xbox"],
+                [
+                  "Steam",
+                  <>
+                    <StoreIcon store="Steam" />
+                    Steam
+                  </>,
+                ],
+                [
+                  "Xbox",
+                  <>
+                    <StoreIcon store="Xbox" />
+                    Xbox
+                  </>,
+                ],
               ]}
             />
           </div>
@@ -93,7 +86,7 @@ export function GamesTab({
       </header>
       <div className="flex flex-col gap-5 tall:min-h-0 tall:flex-1 tall:flex-row">
         <div className="flex min-w-0 flex-col gap-4 tall:min-h-0 tall:flex-1">
-          {current ? <GameHero game={current} launch={launch} className="min-h-[clamp(220px,34vh,380px)] shrink-0" /> : empty}
+          {current ? <GameHero game={current} launch={launch} onDetails={onDetails} className="min-h-[clamp(220px,34vh,380px)] shrink-0" /> : empty}
           {current && (
             <motion.section
               layoutScroll
@@ -101,15 +94,20 @@ export function GamesTab({
               className="tall:scroll-area tall:scroll-fade tall:-mx-2 tall:-mb-2 tall:min-h-0 tall:flex-1 tall:px-2 tall:pt-3 tall:pb-6"
             >
               {shown.length > 0 ? (
-                <GameGrid games={shown} selected={current.id} info="size" onPick={(g) => onSelect(g.id)} />
+                <GameGrid
+                  games={shown}
+                  selected={current.id}
+                  info="size"
+                  onPick={(g) => {
+                    onSelect(g.id);
+                    onDetails(g);
+                  }}
+                />
               ) : (
                 <p>Aucun jeu ne correspond à ta recherche.</p>
               )}
             </motion.section>
           )}
-          {drives.map((drive) => (
-            <DriveBar key={drive.name} drive={drive} games={games} />
-          ))}
         </div>
         <DealsCard state={deals} title="Promos et bons plans" className="shrink-0 tall:w-100" />
       </div>

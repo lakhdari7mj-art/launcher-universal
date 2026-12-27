@@ -87,7 +87,7 @@ export function HomeTab({
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
         {games[0] ? (
-          <GameHero game={games[0]} launch={launch} className="min-h-[max(400px,56vh)] shrink-0">
+          <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[max(400px,56vh)] shrink-0">
             <Brief mail={mail} onOpenMail={onOpenMail} className="glass-blur w-full self-stretch lg:w-95" />
           </GameHero>
         ) : (

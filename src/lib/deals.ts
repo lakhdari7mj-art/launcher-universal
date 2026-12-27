@@ -13,6 +13,7 @@ export type Deal = {
   currency: string;
   ends: number | null;
   url: string;
+  image: string | null;
   near: string | null;
 };
 

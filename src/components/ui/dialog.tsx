@@ -22,7 +22,7 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
         {children}
         <DialogPrimitive.Close
           aria-label="Fermer"
-          className="press absolute top-4 right-4 grid size-11 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring [&_svg]:size-5"
+          className="press absolute top-4 right-4 z-10 grid size-11 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring [&_svg]:size-5"
         >
           <XIcon />
         </DialogPrimitive.Close>

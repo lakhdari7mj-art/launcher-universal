@@ -33,6 +33,11 @@ export function formatLastPlayed(seconds: number | null, now = new Date()): stri
 
 const daysBetween = (from: Date, to: Date) => Math.round((startOfDay(to) - startOfDay(from)) / DAY);
 
+/** Le magasin Steam écrit ses textes en HTML : « &amp; » devient « & ». Rien n'est affiché ni exécuté. */
+export function plainText(html: string): string {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+}
+
 /** « dimanche 27 décembre à 13:29 » */
 export function formatFullDate(seconds: number): string {
   const date = new Date(seconds * 1000);

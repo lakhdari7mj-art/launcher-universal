@@ -1,3 +1,5 @@
+import { SceneArt } from "@/components/game-art";
+import { StoreBadge } from "@/components/store-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,18 +45,37 @@ export function DealsCard({
                 style={{ "--i": Math.min(i, 8) } as React.CSSProperties}
                 className="rise mx-1 flex items-center gap-3.5 rounded-md px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
               >
-                <strong className="w-19 shrink-0 rounded-md bg-linear-to-br from-[#ffa27f] to-primary py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] text-center font-heading text-[17px] font-bold text-primary-foreground">
-                  {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
-                </strong>
+                <span className="relative shrink-0">
+                  <span className="block h-14 w-20 overflow-hidden rounded-[10px] bg-secondary">
+                    {deal.image ? (
+                      <img
+                        src={deal.image}
+                        alt=""
+                        loading="lazy"
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                        onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                      />
+                    ) : (
+                      <SceneArt id={deal.id} className="size-full" />
+                    )}
+                  </span>
+                  <StoreBadge store={deal.store} className="absolute -right-1.5 -bottom-1.5 size-6 bg-[#0a1217]" />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-heading text-lg leading-tight font-semibold">{deal.name}</span>
-                  <span className="block text-[15px] text-muted-foreground">
-                    {[deal.near ? `Proche de ${deal.near}` : `Sur ${deal.store}`, formatDealEnd(deal.ends)].filter(Boolean).join(". ")}
-                  </span>
+                  {deal.near && <span className="block truncate text-[15px] text-muted-foreground">Proche de {deal.near}</span>}
+                  <span className="block truncate text-[15px] text-muted-foreground">{formatDealEnd(deal.ends)}</span>
                 </span>
                 <span className="text-right whitespace-nowrap">
-                  <strong className="block text-lg font-semibold">{formatPrice(deal.price, deal.currency)}</strong>
-                  {deal.oldPrice > 0 && <s className="text-sm text-muted-foreground">{formatPrice(deal.oldPrice, deal.currency)}</s>}
+                  <strong className="inline-block rounded-md bg-linear-to-br from-[#ffa27f] to-primary px-2 py-0.5 font-heading text-[15px] font-bold text-primary-foreground">
+                    {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
+                  </strong>
+                  <span className="mt-1 block text-[15px]">
+                    {deal.oldPrice > 0 && <s className="mr-1.5 text-sm text-muted-foreground">{formatPrice(deal.oldPrice, deal.currency)}</s>}
+                    <strong className="font-semibold">{formatPrice(deal.price, deal.currency)}</strong>
+                  </span>
                 </span>
               </a>
             ))}
@@ -63,7 +84,9 @@ export function DealsCard({
       ) : failed ? (
         <>
           <p className="text-muted-foreground">Les promos n’ont pas pu être chargées. Vérifie ta connexion internet.</p>
-          <Button variant="secondary" className="self-start" onClick={() => void refresh()}>Réessayer</Button>
+          <Button variant="secondary" className="self-start" onClick={() => void refresh()}>
+            Réessayer
+          </Button>
         </>
       ) : (
         [0, 1, 2].map((i) => <Skeleton key={i} className={cn("h-16 bg-secondary")} />)

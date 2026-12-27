@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { sampleLibrary } from "./samples";
+import { sampleDetails, sampleLibrary } from "./samples";
 import { load, store } from "./storage";
 
 export type Store = "Steam" | "Xbox";
@@ -21,6 +21,22 @@ export type Library = {
   games: Game[];
   drives: { name: string; total: number; free: number }[];
   steamFound: boolean;
+};
+
+export type Details = {
+  description: string;
+  developers: string[];
+  released: string | null;
+  genres: string[];
+  modes: string[];
+  controller: string | null;
+  metacritic: number | null;
+  metacriticUrl: string | null;
+  /** Part d'avis positifs en pour cent, et nombre d'avis. */
+  reviews: [number, number] | null;
+  achievements: number | null;
+  screenshots: [string, string][];
+  url: string;
 };
 
 const REFRESH_AFTER_MS = 60_000;
@@ -120,4 +136,47 @@ export function gameImage(id: string, hero: boolean): Promise<string | null> {
     images.set(key, image);
   }
   return image;
+}
+
+const thumbs = new Map<string, Promise<string | null>>();
+
+/** La grande image réduite une fois pour toutes : une longue liste de jeux reste légère en mémoire. */
+export function gameThumb(id: string): Promise<string | null> {
+  let thumb = thumbs.get(id);
+  if (!thumb) {
+    thumb = gameImage(id, true).then(async (url) => {
+      if (!url) return null;
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = 400;
+        const scale = Math.max(640 / image.naturalWidth, 400 / image.naturalHeight);
+        const [width, height] = [image.naturalWidth * scale, image.naturalHeight * scale];
+        canvas.getContext("2d")!.drawImage(image, (640 - width) / 2, (400 - height) / 2, width, height);
+        const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.86));
+        return blob && URL.createObjectURL(blob);
+      } catch {
+        return null;
+      }
+    });
+    thumbs.set(id, thumb);
+  }
+  return thumb;
+}
+
+const details = new Map<string, Promise<Details | null>>();
+
+/** `null` si le magasin Steam ne connaît pas ce jeu. */
+export function gameDetails(id: string): Promise<Details | null> {
+  if (!isTauri()) return new Promise((done) => setTimeout(() => done(sampleDetails), 300));
+  let found = details.get(id);
+  if (!found) {
+    found = invoke<Details | null>("get_details", { id });
+    found.catch(() => details.delete(id));
+    details.set(id, found);
+  }
+  return found;
 }

@@ -1,5 +1,5 @@
 import type { Deal } from "./deals";
-import type { Library } from "./library";
+import type { Details, Library } from "./library";
 import type { Mail, Summaries } from "./mails";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
@@ -64,7 +64,7 @@ export const sampleSummaries: Summaries = {
 };
 
 const deal = (name: string, percent: number, price: number, oldPrice: number, days: number, near: string | null): Deal => ({
-  id: name, name, percent, price, oldPrice, near, store: percent === 100 ? "Epic" : "Steam", currency: "EUR", ends: now + days * 86400, url: "https://store.steampowered.com/",
+  id: name, name, percent, price, oldPrice, near, store: percent === 100 ? "Epic" : "Steam", currency: "EUR", ends: now + days * 86400, image: null, url: "https://store.steampowered.com/",
 });
 
 export const sampleDeals: Deal[] = [
@@ -76,3 +76,20 @@ export const sampleDeals: Deal[] = [
   deal("Tunnel 12", 33, 13.39, 19.99, 6, null),
   deal("Archipel", 25, 18.74, 24.99, 6, null),
 ];
+
+const shot = (sky: string, hill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${sky}"/><circle cx="1150" cy="330" r="150" fill="#ffe9c9"/><path d="M0 620L420 330L800 640L1150 420L1600 660V900H0Z" fill="${hill}"/></svg>`)}`;
+
+export const sampleDetails: Details = {
+  description: "Traverse une vallée noyée dans la brume, apprivoise ses vents et retrouve les villages que tout le monde a oubliés.",
+  developers: ["Studio Exemple"],
+  released: "14 mars 2025",
+  genres: ["Aventure", "Exploration"],
+  modes: ["Solo", "Coopération"],
+  controller: "complète",
+  metacritic: 86,
+  metacriticUrl: "https://www.metacritic.com/",
+  reviews: [94, 18420],
+  achievements: 42,
+  screenshots: [["#27406b", "#142238"], ["#a6563f", "#40201f"], ["#3a7f78", "#163b3a"], ["#6a4a8a", "#2a1c40"], ["#c08a3e", "#4c3320"]].map(([a, b]): [string, string] => [shot(a, b), shot(a, b)]),
+  url: "https://store.steampowered.com/",
+};

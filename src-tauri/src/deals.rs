@@ -28,6 +28,7 @@ pub struct Deal {
     /// Secondes depuis 1970.
     pub ends: Option<i64>,
     pub url: String,
+    pub image: Option<String>,
     /// Jeu installé du même genre.
     pub near: Option<String>,
 }
@@ -61,12 +62,22 @@ fn steam_deals(json: &Value, installed: &HashSet<u64>) -> Vec<(u64, Deal)> {
                 currency: item["currency"].as_str().unwrap_or("EUR").to_string(),
                 ends: item["discount_expiration"].as_i64(),
                 url: format!("https://store.steampowered.com/app/{id}"),
+                image: https(&item["header_image"]).or_else(|| https(&item["large_capsule_image"])),
                 near: None,
             },
         ));
     }
     deals.truncate(MAX_DEALS);
     deals
+}
+
+fn https(value: &Value) -> Option<String> {
+    value.as_str().filter(|s| s.starts_with("https://")).map(str::to_string)
+}
+
+fn epic_image(element: &Value) -> Option<String> {
+    let images = element["keyImages"].as_array()?;
+    ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"].iter().find_map(|kind| https(&images.iter().find(|i| i["type"] == **kind)?["url"]))
 }
 
 fn timestamp(text: &str) -> Option<i64> {
@@ -101,6 +112,7 @@ fn epic_free_games(json: &Value, now: i64) -> Vec<Deal> {
                 currency: price["currencyCode"].as_str().unwrap_or("EUR").to_string(),
                 ends: offer["endDate"].as_str().and_then(timestamp),
                 url: slug.map_or("https://store.epicgames.com/fr/free-games".into(), |s| format!("https://store.epicgames.com/fr/p/{s}")),
+                image: epic_image(e),
                 near: None,
             })
         })
@@ -209,7 +221,7 @@ mod tests {
 
     #[test]
     fn keeps_only_current_free_games() {
-        let element = |title: &str, start: &str, percent: u64| json!({ "id": title, "title": title, "productSlug": null, "catalogNs": { "mappings": [{ "pageSlug": "bocal-1" }] },
+        let element = |title: &str, start: &str, percent: u64| json!({ "id": title, "title": title, "keyImages": [{ "type": "Thumbnail", "url": "https://cdn.example.com/a.jpg" }], "productSlug": null, "catalogNs": { "mappings": [{ "pageSlug": "bocal-1" }] },
             "price": { "totalPrice": { "originalPrice": 999, "currencyCode": "EUR", "currencyInfo": { "decimals": 2 } } },
             "promotions": { "promotionalOffers": [{ "promotionalOffers": [{ "startDate": start, "endDate": "2026-12-31T16:00:00.000Z", "discountSetting": { "discountPercentage": percent } }] }] } });
         let json = json!({ "data": { "Catalog": { "searchStore": { "elements": [
@@ -219,5 +231,6 @@ mod tests {
         assert_eq!(deals.len(), 1);
         assert_eq!((deals[0].name.as_str(), deals[0].old_price, deals[0].url.as_str()), ("Bocal", 9.99, "https://store.epicgames.com/fr/p/bocal-1"));
         assert!(deals[0].ends.is_some());
+        assert_eq!(deals[0].image.as_deref(), Some("https://cdn.example.com/a.jpg"));
     }
 }

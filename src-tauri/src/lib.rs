@@ -1,5 +1,6 @@
 mod ai;
 mod deals;
+mod details;
 mod games;
 mod http;
 mod mail;
@@ -90,6 +91,8 @@ const SITES: &[&str] = &[
     "https://store.epicgames.com/",
     "https://mail.google.com/",
     "https://myaccount.google.com/",
+    "https://www.metacritic.com/",
+    "https://howlongtobeat.com/",
 ];
 
 #[tauri::command(async)]
@@ -116,6 +119,13 @@ fn get_deals(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<deals::De
     let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("genres.json");
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     deals::fetch(&games, &cache, now)
+}
+
+#[tauri::command(async)]
+fn get_details(id: String, app: tauri::AppHandle, found: State<Found>) -> Result<Option<details::Details>, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("details.json");
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    details::fetch(&found.game(&id)?, &cache, now)
 }
 
 /// Derniers mails lus : l'IA ne résume que ceux-là.
@@ -190,6 +200,7 @@ pub fn run() {
             open_link,
             open_mail_link,
             get_deals,
+            get_details,
             get_mails,
             connect_gmail,
             disconnect_gmail,

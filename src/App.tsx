@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Ambiance } from "@/components/effects/ambiance";
 import { Glider } from "@/components/effects/glider";
+import { GameDetails } from "@/components/game-details";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
@@ -28,6 +29,7 @@ export default function App() {
   // L'onglet arrive d'en haut ou d'en bas, selon sa place dans la barre.
   const [from, setFrom] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [detailed, setDetailed] = useState<string | null>(null);
   const [openMail, setOpenMail] = useState<string | null>(null);
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
   // Même si la lecture des jeux échoue, les promos et les mails s'affichent.
@@ -52,7 +54,7 @@ export default function App() {
   };
   const openGame = (game: Game) => {
     setSelected(game.id);
-    openTab("games");
+    setDetailed(game.id);
   };
 
   const showMail = (id: string) => {
@@ -97,6 +99,7 @@ export default function App() {
       <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
         <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
         <TitleBar />
+        <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
         <div className="flex min-h-0 flex-1">
           <motion.nav layoutRoot aria-label="Navigation" className="flex w-21 shrink-0 flex-col items-center justify-between pt-2 pb-4">
             <TabsList aria-label="Onglets">
@@ -130,7 +133,16 @@ export default function App() {
               <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
             </TabsContent>
             <TabsContent value="games">
-              <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
+              <GamesTab
+                games={games}
+                drives={drives}
+                deals={deals}
+                launch={play}
+                onDetails={(g) => setDetailed(g.id)}
+                empty={empty}
+                selected={selected}
+                onSelect={setSelected}
+              />
             </TabsContent>
           </main>
         </div>
