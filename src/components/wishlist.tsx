@@ -110,7 +110,7 @@ function Alerts({ on, onChange }: { on: boolean; onChange: (on: boolean) => Prom
         {error
           ? "Windows a refusé ce réglage. Réessaie dans un instant."
           : on
-            ? "Les prix sont vérifiés environ toutes les six heures, même app fermée, et jamais pendant une partie."
+            ? "Toutes les deux heures, Windows ouvre l’app sans fenêtre et elle se referme aussitôt. Une fois sur trois environ, elle lit les prix. Jamais pendant une partie."
             : "Sois prévenu quand un jeu est en promo ou descend à ton prix, même app fermée."}
       </p>
     </div>

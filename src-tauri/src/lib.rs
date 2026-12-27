@@ -214,9 +214,10 @@ fn this_exe() -> Result<String, String> {
 fn get_wishlist(app: tauri::AppHandle) -> Result<Wishlist, String> {
     let file = cache_file(&app, WISHES)?;
     let mut settings = Settings::read(&file);
-    // Le .exe a changé de place : Windows doit suivre.
+    // Lu à chaque ouverture. Une autre copie du .exe a activé les alertes : la tâche doit lancer celle-ci.
     if settings.alerts && this_exe()? != settings.exe {
-        set_alerts_in(&mut settings, &file, true)?;
+        // Un refus de Windows n'empêche pas de montrer la liste : nouvel essai à la prochaine ouverture.
+        let _ = set_alerts_in(&mut settings, &file, true);
     }
     let steam_id = steam::root().as_deref().and_then(steam::steam_id);
     let wishes = steam_id.map_or(Ok(None), |id| wishlist::fetch(id, &settings.targets))?;
