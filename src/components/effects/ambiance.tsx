@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { sceneFor } from "@/components/game-art";
+import { Crossfade } from "@/components/effects/crossfade";
 import { gameImage, type Game } from "@/lib/library";
 
 /** Floute l'image une seule fois, en tout petit : à l'écran, ce n'est plus qu'une image fixe. */
@@ -43,9 +44,7 @@ export function Ambiance({ game }: { game?: Game }) {
 
   return (
     <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden bg-background">
-      {background && (
-        <div key={background} className="absolute inset-0 transition-opacity duration-500 ease-out starting:opacity-0" style={{ background }} />
-      )}
+      <Crossfade id={background ?? ""}>{background && <div className="size-full" style={{ background }} />}</Crossfade>
       <div className="absolute inset-0 bg-linear-to-b from-[#0a1217]/62 to-[#0a1217]/82" />
     </div>
   );

@@ -31,7 +31,7 @@ export function DealsCard({
           <p className="text-muted-foreground">Aucune promo en ce moment.</p>
         ) : (
           <div className="-mx-3 flex min-h-0 flex-col overflow-y-auto">
-            {deals.slice(0, limit).map((deal) => (
+            {deals.slice(0, limit).map((deal, i) => (
               <a
                 key={deal.id}
                 href={deal.url}
@@ -40,7 +40,8 @@ export function DealsCard({
                   e.preventDefault();
                   openLink(deal.url);
                 }}
-                className="mx-1 flex items-center gap-3.5 rounded-md px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                style={{ "--i": Math.min(i, 8) } as React.CSSProperties}
+                className="rise mx-1 flex items-center gap-3.5 rounded-md px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <strong className="w-19 shrink-0 rounded-md bg-linear-to-br from-[#ffa27f] to-primary py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] text-center font-heading text-[17px] font-bold text-primary-foreground">
                   {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}

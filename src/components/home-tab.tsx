@@ -38,12 +38,13 @@ function Brief({ mail, onOpenMail, className }: { mail: MailState; onOpenMail: (
                     : "Aucun mail non lu."}
           </p>
           <div className="-mx-3 flex flex-col">
-            {todo.slice(0, 3).map((m) => (
+            {todo.slice(0, 3).map((m, i) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => onOpenMail(m.id)}
-                className="press cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                style={{ "--i": i } as React.CSSProperties}
+                className="rise cursor-pointer rounded-md px-3 py-2 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 <strong className="block font-heading text-lg leading-tight font-semibold">{summaries[m.id].action}</strong>
                 <span className="line-clamp-2">{summaries[m.id].summary}</span>
@@ -108,12 +109,13 @@ export function HomeTab({
           {inbox?.error && <p role="alert" className="text-destructive">{inbox.error}</p>}
           {inbox?.gmail && !inbox.error && inbox.mails.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
           <div className="-mx-2 flex flex-col">
-            {byImportance(inbox?.mails ?? [], summaries).slice(0, 3).map((m) => (
+            {byImportance(inbox?.mails ?? [], summaries).slice(0, 3).map((m, i) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => onOpenMail(m.id)}
-                className="cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                style={{ "--i": i } as React.CSSProperties}
+                className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
               >
                 <span className="flex justify-between gap-3">
                   <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>

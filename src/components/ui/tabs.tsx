@@ -34,7 +34,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex flex-col gap-6 rounded-lg outline-none transition-[opacity,translate] duration-250 ease-out data-[state=inactive]:hidden starting:opacity-0 motion-safe:starting:translate-y-2", className)}
+      className={cn("flex flex-col gap-6 rounded-lg outline-none data-[state=inactive]:hidden *:rise [&>:nth-child(2)]:[--i:1] [&>:nth-child(3)]:[--i:2] [&>:nth-child(n+4)]:[--i:3]", className)}
       {...props}
     />
   );

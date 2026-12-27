@@ -3,7 +3,12 @@ import { motion, useMotionTemplate, useMotionValue, useReducedMotion, type HTMLM
 import { cn } from "@/lib/utils";
 
 /** Adapté de Magic Card (Magic UI, licence MIT) : la lumière suit la souris, sur une surface de verre. */
-export function MagicCard({ className, children, size = 320, ...props }: Omit<HTMLMotionProps<"section">, "children"> & { children?: React.ReactNode; size?: number }) {
+export function MagicCard({
+  className,
+  children,
+  size = 320,
+  ...props
+}: Omit<HTMLMotionProps<"section">, "children"> & { children?: React.ReactNode; size?: number }) {
   const calm = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -25,7 +30,10 @@ export function MagicCard({ className, children, size = 320, ...props }: Omit<HT
           <motion.div aria-hidden className={light} style={{ background: glow }} />
           <motion.div
             aria-hidden
-            className={cn(light, "border border-transparent mask-[linear-gradient(#000,#000),linear-gradient(#000,#000)] mask-exclude [mask-clip:padding-box,border-box]")}
+            className={cn(
+              light,
+              "border border-transparent mask-[linear-gradient(#000,#000),linear-gradient(#000,#000)] mask-exclude [mask-clip:padding-box,border-box]",
+            )}
             style={{ background: edge }}
           />
         </>

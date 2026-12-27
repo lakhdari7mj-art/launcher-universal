@@ -1,5 +1,5 @@
 import { ExternalLink, Sparkles } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
@@ -24,7 +24,11 @@ function Avatar({ name, className }: { name: string; className?: string }) {
   const color = AVATARS[[...name].reduce((sum, c) => sum + c.codePointAt(0)!, 0) % AVATARS.length];
   const letter = /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? "?";
   return (
-    <span aria-hidden style={{ background: color }} className={cn("grid size-10 shrink-0 place-items-center rounded-full font-heading text-lg font-semibold text-[#12191d]", className)}>
+    <span
+      aria-hidden
+      style={{ background: color }}
+      className={cn("grid size-10 shrink-0 place-items-center rounded-full font-heading text-lg font-semibold text-[#12191d]", className)}
+    >
       {letter}
     </span>
   );
@@ -34,7 +38,7 @@ function Reader({ open, mail: { summaries, ai } }: { open: Mail; mail: MailState
   const summary = summaries[open.id];
   const working = !summary && ai.status === "working";
   return (
-    <div className="flex flex-col gap-5 transition-opacity duration-200 ease-out starting:opacity-0">
+    <div className="flex flex-col gap-5 *:rise [&>:nth-child(2)]:[--i:0.7] [&>:nth-child(3)]:[--i:1.4] [&>:nth-child(n+4)]:[--i:2.1] [--from:0px]">
       <h2 className="text-[30px] tracking-[-0.01em] break-words">{open.subject}</h2>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
         <Avatar name={open.from} className="size-12 text-xl" />
@@ -45,12 +49,23 @@ function Reader({ open, mail: { summaries, ai } }: { open: Mail; mail: MailState
           </p>
           <p className="text-sm text-muted-foreground">{formatFullDate(open.date)}</p>
         </div>
-        <Button variant="secondary" onClick={() => openLink(open.link)}><ExternalLink />Ouvrir dans Gmail</Button>
+        <Button variant="secondary" onClick={() => openLink(open.link)}>
+          <ExternalLink />
+          Ouvrir dans Gmail
+        </Button>
       </div>
       <div className="relative rounded-lg bg-primary/14 px-5 py-4">
         {working && <BorderBeam />}
-        <h3 className="flex items-center gap-2 text-[17px] text-ring"><Sparkles className="size-4.5" />Résumé par l’IA</h3>
-        <p className="mt-1 text-lg">{summary?.summary ?? (working ? "En cours…" : "Pas encore de résumé.")}</p>
+        <h3 className="flex items-center gap-2 text-[17px] text-ring">
+          <Sparkles className="size-4.5" />
+          Résumé par l’IA
+        </h3>
+        <p
+          key={summary ? "ready" : "waiting"}
+          className="mt-1 text-lg transition-[opacity,filter] duration-300 ease-out starting:opacity-0 motion-safe:starting:blur-[6px]"
+        >
+          {summary?.summary ?? (working ? "En cours…" : "Pas encore de résumé.")}
+        </p>
         {summary?.action && <p className="mt-1 font-semibold">À faire : {summary.action}</p>}
       </div>
       <MailBody mail={open} />
@@ -63,7 +78,13 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
   const article = useRef<HTMLElement>(null);
   const { inbox, summaries } = mail;
 
-  if (!inbox) return <><h1 className="text-[38px]">Mails</h1><Skeleton className="h-96" /></>;
+  if (!inbox)
+    return (
+      <>
+        <h1 className="text-[38px]">Mails</h1>
+        <Skeleton className="h-96" />
+      </>
+    );
   if (!inbox.gmail)
     return (
       <>
@@ -89,12 +110,23 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[38px]">Mails</h1>
-        <Segmented label="Mails à afficher" value={filter} onChange={setFilter} options={[["all", "Tous"], ["unread", "Non lus"], ["todo", "À faire"]]} />
+        <Segmented
+          label="Mails à afficher"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            ["all", "Tous"],
+            ["unread", "Non lus"],
+            ["todo", "À faire"],
+          ]}
+        />
       </div>
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">
           {inbox.error}
-          <Button variant="secondary" onClick={() => void mail.refresh()}>Réessayer</Button>
+          <Button variant="secondary" onClick={() => void mail.refresh()}>
+            Réessayer
+          </Button>
         </div>
       )}
       {open ? (
@@ -104,27 +136,34 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
             aria-label="Liste des mails"
             className="glass flex max-h-[45vh] min-w-0 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl p-2 min-[960px]:sticky min-[960px]:top-24 min-[960px]:max-h-[calc(100vh-7.5rem)] min-[960px]:w-90"
           >
-            {mails.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={m === open}
-                onClick={() => pick(m.id)}
-                className="relative flex shrink-0 cursor-pointer gap-3 rounded-lg px-3 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                {m === open && <Glider group="mail" radius={12} className="bg-accent" />}
-                <Avatar name={m.from} className="relative" />
-                <span className="relative min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className={cn("min-w-0 flex-1 truncate", m.unread ? "font-semibold" : "text-foreground/85")}>{m.from}</span>
-                    <span className="text-[13px] whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
-                    {m.unread && <span role="img" aria-label="Non lu" className="size-2.5 shrink-0 self-center rounded-full bg-primary" />}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {mails.map((m) => (
+                <motion.button
+                  key={m.id}
+                  layout="position"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ type: "spring", bounce: 0, duration: 0.35 }}
+                  type="button"
+                  aria-pressed={m === open}
+                  onClick={() => pick(m.id)}
+                  className="relative flex shrink-0 cursor-pointer gap-3 rounded-lg px-3 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  {m === open && <Glider group="mail" radius={12} className="bg-accent" />}
+                  <Avatar name={m.from} className="relative" />
+                  <span className="relative min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className={cn("min-w-0 flex-1 truncate", m.unread ? "font-semibold" : "text-foreground/85")}>{m.from}</span>
+                      <span className="text-[13px] whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+                      {m.unread && <span role="img" aria-label="Non lu" className="size-2.5 shrink-0 self-center rounded-full bg-primary" />}
+                    </span>
+                    <span className={cn("block truncate", m.unread ? "font-medium" : "text-foreground/85")}>{m.subject}</span>
+                    <span className="line-clamp-2 text-sm text-muted-foreground">{summaries[m.id]?.summary ?? m.body.slice(0, 160)}</span>
                   </span>
-                  <span className={cn("block truncate", m.unread ? "font-medium" : "text-foreground/85")}>{m.subject}</span>
-                  <span className="line-clamp-2 text-sm text-muted-foreground">{summaries[m.id]?.summary ?? m.body.slice(0, 160)}</span>
-                </span>
-              </button>
-            ))}
+                </motion.button>
+              ))}
+            </AnimatePresence>
           </motion.section>
           <article ref={article} className="glass min-w-0 flex-1 scroll-mt-24 rounded-xl p-5 select-text sm:p-7">
             <Reader key={open.id} open={open} mail={mail} />
@@ -139,7 +178,9 @@ export function MailsTab({ mail, selected, onSelect }: { mail: MailState; select
         <AiStatus mail={mail} />
         <p className="flex items-center gap-1 text-sm">
           {inbox.gmail}
-          <Button variant="ghost" onClick={() => void mail.disconnect()}>Déconnecter</Button>
+          <Button variant="ghost" onClick={() => void mail.disconnect()}>
+            Déconnecter
+          </Button>
         </p>
       </div>
     </>

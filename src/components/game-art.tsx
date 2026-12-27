@@ -43,7 +43,7 @@ export function GameArt({ game, hero = false, className }: { game: Game; hero?: 
         alt=""
         draggable={false}
         onError={() => setImage({ id: game.id, url: null })}
-        className={cn("object-cover", className)}
+        className={cn("object-cover transition-[opacity,scale] duration-300 ease-out starting:opacity-0", className)}
       />
     );
   const { sky, sun, layers } = sceneFor(game.id);

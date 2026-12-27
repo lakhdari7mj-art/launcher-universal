@@ -14,7 +14,7 @@ function DriveBar({ drive, games }: { drive: Library["drives"][number]; games: G
   const percent = (bytes: number) => `${(bytes / drive.total) * 100}%`;
   return (
     <div className="flex flex-col gap-2">
-      <div aria-hidden className="flex h-3 overflow-hidden rounded-full bg-secondary">
+      <div aria-hidden className="flex h-3 overflow-hidden transition-[clip-path] delay-300 duration-700 ease-out [clip-path:inset(0_0_0_0_round_99px)] motion-safe:starting:[clip-path:inset(0_100%_0_0_round_99px)] rounded-full bg-secondary">
         <div className="bg-primary" style={{ width: percent(inGames) }} />
         <div className="bg-foreground/55" style={{ width: percent(used - inGames) }} />
       </div>

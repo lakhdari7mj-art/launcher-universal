@@ -1,6 +1,6 @@
 import { Gamepad2, House, Mail, RefreshCw } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
-import { motion } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { Ambiance } from "@/components/effects/ambiance";
@@ -26,6 +26,8 @@ const TABS = [
 
 export default function App() {
   const [tab, setTab] = useState("home");
+  // L'onglet arrive du côté où il se trouve dans la barre.
+  const [from, setFrom] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [openMail, setOpenMail] = useState<string | null>(null);
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
@@ -45,6 +47,8 @@ export default function App() {
   };
 
   const openTab = (next: string) => {
+    const place = (value: string) => TABS.findIndex(([v]) => v === value);
+    setFrom(Math.sign(place(next) - place(tab)) * 28);
     setTab(next);
     window.scrollTo({ top: 0 });
   };
@@ -81,39 +85,65 @@ export default function App() {
               ? "Steam est installé, mais aucun jeu Steam ou Xbox n’a été trouvé."
               : "Steam n’a pas été trouvé sur ce PC, et aucun jeu Xbox non plus.")}
         </p>
-        <Button variant="secondary" onClick={() => void refresh()}>Chercher à nouveau</Button>
+        <Button variant="secondary" onClick={() => void refresh()}>
+          Chercher à nouveau
+        </Button>
       </Card>
     ) : (
       <Skeleton className="min-h-[430px] flex-[999_1_560px]" />
     );
 
   return (
-    <Tabs value={tab} onValueChange={openTab} className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 sm:px-10">
-      <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
-      <motion.header layoutRoot className="nav-glass glass-blur sticky top-3 z-40 flex flex-wrap items-center justify-between gap-x-4 rounded-2xl p-1.5">
-        <TabsList aria-label="Onglets">
-          {TABS.map(([value, label, Icon]) => (
-            <TabsTrigger key={value} value={value}>
-              {tab === value && <Glider group="tab" radius={14} className="absolute! bg-foreground" />}
-              <Icon />
-              <span>{label}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <div className="flex items-center gap-2 pl-3 text-foreground/80">
-          <span className="hidden md:inline">{!isTauri() && "Aperçu, données fictives. "}{formatToday()}</span>
-          <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
-            <RefreshCw className={cn(loading && "animate-spin motion-reduce:animate-none")} />
-          </Button>
-        </div>
-      </motion.header>
-      <TabsContent value="home">
-        <HomeTab games={games} launch={play} empty={empty} mail={mail} deals={deals} onOpenGame={openGame} onOpenMail={showMail} onOpenTab={openTab} />
-      </TabsContent>
-      <TabsContent value="mails"><MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} /></TabsContent>
-      <TabsContent value="games">
-        <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
-      </TabsContent>
-    </Tabs>
+    <MotionConfig reducedMotion="user">
+      <Tabs
+        value={tab}
+        style={{ "--from": `${from}px` } as React.CSSProperties}
+        onValueChange={openTab}
+        className="mx-auto max-w-[1400px] px-4 pt-4 pb-10 sm:px-10"
+      >
+        <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
+        <motion.header
+          layoutRoot
+          className="nav-glass glass-blur sticky top-3 z-40 flex flex-wrap items-center justify-between gap-x-4 rounded-2xl p-1.5"
+        >
+          <TabsList aria-label="Onglets">
+            {TABS.map(([value, label, Icon]) => (
+              <TabsTrigger key={value} value={value}>
+                {tab === value && <Glider group="tab" radius={14} className="absolute! bg-foreground" />}
+                <Icon />
+                <span>{label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <div className="flex items-center gap-2 pl-3 text-foreground/80">
+            <span className="hidden md:inline">
+              {!isTauri() && "Aperçu, données fictives. "}
+              {formatToday()}
+            </span>
+            <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
+              <RefreshCw className={cn(loading && "animate-spin motion-reduce:animate-none")} />
+            </Button>
+          </div>
+        </motion.header>
+        <TabsContent value="home">
+          <HomeTab
+            games={games}
+            launch={play}
+            empty={empty}
+            mail={mail}
+            deals={deals}
+            onOpenGame={openGame}
+            onOpenMail={showMail}
+            onOpenTab={openTab}
+          />
+        </TabsContent>
+        <TabsContent value="mails">
+          <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
+        </TabsContent>
+        <TabsContent value="games">
+          <GamesTab games={games} drives={drives} deals={deals} launch={play} empty={empty} selected={selected} onSelect={setSelected} />
+        </TabsContent>
+      </Tabs>
+    </MotionConfig>
   );
 }
