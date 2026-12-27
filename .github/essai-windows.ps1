@@ -21,14 +21,26 @@ if ($app.HasExited) { throw "L'app s'est fermée, code $($app.ExitCode)" }
 # Lit le texte affiché, comme le ferait un lecteur d'écran.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
-$text = ""
-foreach ($try in 1..10) {
-  $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
-  $text = ($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n"
-  if ($text -match "Jeu Steam") { break }
-  Start-Sleep 2
+function Find-Text($expected) {
+  foreach ($try in 1..10) {
+    $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $text = ($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n"
+    if ($text -match $expected) { break }
+    Start-Sleep 2
+  }
+  $text
 }
-$text
+$homeText = Find-Text "Jeu Steam"
+$homeText
+
+# Un jeu Xbox jamais lancé n'est pas sur Home : il faut ouvrir Games.
+$tab = New-Object Windows.Automation.AndCondition(
+  (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)),
+  (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Games")))
+$root.FindFirst([Windows.Automation.TreeScope]::Descendants, $tab).SetFocus()
+$gamesText = Find-Text "Jeu Xbox"
+"--- Games ---"
+$gamesText
 
 $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
@@ -37,4 +49,5 @@ $image.Save("$PWD\essai\capture.png")
 
 Get-Process | Where-Object { $_.Id -eq $app.Id } | ForEach-Object { "Mémoire de l'app : $([math]::Round($_.WorkingSet64 / 1MB)) Mo" }
 Stop-Process $app
-if ($text -notmatch "Jeu Steam" -or $text -notmatch "Jeu Xbox") { throw "Les jeux de test ne s'affichent pas" }
+if ($homeText -notmatch "Jeu Steam") { throw "Le jeu Steam de test ne s'affiche pas" }
+if ($gamesText -notmatch "Jeu Xbox" -or $gamesText -notmatch "2 jeux install") { throw "Le jeu Xbox de test ne s'affiche pas" }
