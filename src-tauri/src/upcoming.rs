@@ -98,6 +98,10 @@ fn read(item: &Value, favourites: &[(Vec<u64>, String)], wished: bool, now: i64)
     let id = item["appid"].as_u64()?;
     let release = &item["release"];
     let date = release["steam_release_date"].as_i64().filter(|t| *t > 0);
+    // Certains studios écrivent une date fantaisiste, comme 2080.
+    if date.is_some_and(|t| t > now + 3 * 365 * 86400) {
+        return None;
+    }
     let precision = match (date, release["coming_soon_display"].as_str()) {
         (Some(_), Some("date_full")) => "day",
         (Some(_), Some("date_month")) => "month",
@@ -182,6 +186,7 @@ mod tests {
             read(item(5, &[900], 90, "date_quarter"), true),
         ];
         assert!(found[2].is_none());
+        assert!(read(item(8, &[100], 9000, "date_full"), false).is_none());
         assert!(read(item(6, &[100, 24904], 5, "date_full"), false).is_none());
         let mut described = item(7, &[100], 5, "date_full");
         described["content_descriptorids"] = json!([1, 3]);
