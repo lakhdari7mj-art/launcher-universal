@@ -227,3 +227,10 @@ export const sampleWeather: Weather = {
 };
 
 export const sampleSwitches: Switches = { sound: true, mic: false, wifi: true, bluetooth: true, dark: true, awake: false };
+
+export const sampleAnswer = `Deux mails attendent quelque chose de toi :
+
+- **Ta facture internet** : 29,99 € à régler avant le 31 décembre.
+- **Karim** propose un dîner samedi à 20 h et attend ta réponse pour réserver.
+
+Ton colis arrive aussi demain entre 9 h et 13 h, et il faudra signer.`;

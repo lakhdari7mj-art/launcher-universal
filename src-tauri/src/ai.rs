@@ -22,6 +22,8 @@ pub enum Outcome {
     Done(crate::notes::Note),
     Picked { picks: Vec<Pick> },
     Answered(crate::questions::Answer),
+    /// Le chat a fini, ou la personne l'a arrêté.
+    Said,
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,
@@ -81,15 +83,35 @@ pub fn playing(games: &[Game]) -> bool {
 
 /// Une question à l'IA, avec la forme exacte de la réponse attendue.
 pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question: &str) -> Value {
+    let mut request = talk(temperature, length, vec![json!({ "role": "system", "content": rules }), json!({ "role": "user", "content": question })]);
+    request["stream"] = json!(false);
+    request["format"] = format;
+    request
+}
+
+/// Une conversation, dont la réponse arrive ligne par ligne.
+pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
     json!({
         "model": MODEL,
-        "stream": false,
+        "stream": true,
         "think": false,
-        // Entre deux questions seulement. `release` vide la mémoire à la fin.
+        // Entre deux questions seulement. `release` vide la mémoire à la fin, et le chat laisse cette minute passer.
         "keep_alive": "1m",
         "options": { "temperature": temperature, "num_ctx": 8192, "num_predict": length },
-        "format": format,
-        "messages": [{ "role": "system", "content": rules }, { "role": "user", "content": question }]
+        "messages": messages
+    })
+}
+
+/// Envoie la demande, ou dit ce qui manque.
+pub fn send(agent: &ureq::Agent, server: &str, request: Value) -> Result<ureq::Response, Outcome> {
+    agent.post(&format!("{server}/api/chat")).send_json(request).map_err(|error| match error {
+        ureq::Error::Status(404, _) => Outcome::ModelMissing { model: MODEL },
+        ureq::Error::Status(code, response) => {
+            let text = response.into_json::<Value>().ok().and_then(|j| j["error"].as_str().map(str::to_string));
+            Outcome::Failed { reason: text.unwrap_or(format!("erreur {code}")) }
+        }
+        ureq::Error::Transport(e) if e.kind() == ureq::ErrorKind::ConnectionFailed => Outcome::OllamaClosed,
+        e => Outcome::Failed { reason: e.to_string() },
     })
 }
 
@@ -97,22 +119,9 @@ pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question:
 pub fn ask(server: &str, question: Value) -> Result<Value, Outcome> {
     // Le premier appel charge le modèle depuis le disque, ce qui peut être long.
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(180)).build();
-    Err(match agent.post(&format!("{server}/api/chat")).send_json(question) {
-        Ok(response) => match response.into_json::<Value>() {
-            Ok(json) => match json["message"]["content"].as_str().and_then(|text| serde_json::from_str(text).ok()) {
-                Some(answer) => return Ok(answer),
-                None => Outcome::Failed { reason: "réponse illisible".into() },
-            },
-            Err(e) => Outcome::Failed { reason: e.to_string() },
-        },
-        Err(ureq::Error::Status(404, _)) => Outcome::ModelMissing { model: MODEL },
-        Err(ureq::Error::Status(code, response)) => {
-            let text = response.into_json::<Value>().ok().and_then(|j| j["error"].as_str().map(str::to_string));
-            Outcome::Failed { reason: text.unwrap_or(format!("erreur {code}")) }
-        }
-        Err(ureq::Error::Transport(e)) if e.kind() == ureq::ErrorKind::ConnectionFailed => Outcome::OllamaClosed,
-        Err(e) => Outcome::Failed { reason: e.to_string() },
-    })
+    let json = send(&agent, server, question)?.into_json::<Value>().map_err(|e| Outcome::Failed { reason: e.to_string() })?;
+    let answer = json["message"]["content"].as_str().and_then(|text| serde_json::from_str(text).ok());
+    answer.ok_or(Outcome::Failed { reason: "réponse illisible".into() })
 }
 
 /// Libère tout de suite la mémoire de la carte graphique.
@@ -122,7 +131,7 @@ pub fn release() {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
@@ -132,7 +141,7 @@ mod tests {
     }
 
     /// Faux Ollama qui répond une fois, et rend la question reçue.
-    fn serve(status: &'static str, answer: String) -> (String, std::thread::JoinHandle<Value>) {
+    pub fn serve(status: &'static str, answer: String) -> (String, std::thread::JoinHandle<Value>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let thread = std::thread::spawn(move || {

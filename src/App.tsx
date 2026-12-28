@@ -1,7 +1,9 @@
-import { Gamepad2, House, Mail, Monitor, RefreshCw, Sparkles } from "lucide-react";
+import { Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { motion, MotionConfig } from "motion/react";
 import { useState } from "react";
 
+import { ChatTab } from "@/components/chat-tab";
 import { Ambiance } from "@/components/effects/ambiance";
 import { Glider } from "@/components/effects/glider";
 import { GameDetails } from "@/components/game-details";
@@ -14,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
 import { useWishlist } from "@/lib/wishlist";
 import { useLibrary, type Game } from "@/lib/library";
@@ -31,6 +34,7 @@ const TABS = [
   ["pc", "PC", Monitor],
   ["mails", "Mails", Mail],
   ["games", "Games", Gamepad2],
+  ["chat", "Chat", MessageCircle],
 ] as const;
 
 export default function App() {
@@ -52,9 +56,13 @@ export default function App() {
   const shortcuts = useShortcuts();
   const weather = useWeather();
   const timer = useTimer();
+  const chat = useChat();
 
   const play = (game: Game) => {
     mail.pause();
+    // Le modèle laisse la carte graphique au jeu.
+    if (chat.busy) chat.stop();
+    if (chat.messages.length > 0 && isTauri()) void invoke("release_ai");
     return launch(game);
   };
   const refreshAll = () => {
@@ -173,6 +181,9 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                   />
+                </TabsContent>
+                <TabsContent value="chat">
+                  <ChatTab chat={chat} facts={{ games, mail, deals: deals.deals, weather }} />
                 </TabsContent>
               </main>
             </div>

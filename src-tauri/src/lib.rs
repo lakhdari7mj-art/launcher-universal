@@ -1,5 +1,6 @@
 mod ai;
 mod alerts;
+mod chat;
 #[cfg(windows)]
 mod com;
 mod deals;
@@ -32,10 +33,11 @@ use shortcuts::{App, Kind, Shortcut};
 use stats::Journal;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
-use tauri::{ipc::Response, Manager, State};
+use tauri::{ipc::{Channel, Response}, Manager, State};
 use wishlist::{Settings, Wish};
 
 fn now() -> i64 {
@@ -407,6 +409,29 @@ fn summarize(id: String, received: String, found: State<Found>, mailbox: State<M
     Ok(notes::take(&mail, &received, &games))
 }
 
+/// Numéro de la réponse en cours. Il change à chaque nouvelle question ou à l'arrêt, et la réponse d'avant se tait.
+#[derive(Default)]
+struct Talk(AtomicU64);
+
+#[tauri::command(async)]
+fn chat(messages: Vec<chat::Message>, facts: String, pieces: Channel<String>, talk: State<Talk>, found: State<Found>) -> Result<ai::Outcome, String> {
+    let mine = talk.0.fetch_add(1, Ordering::Relaxed) + 1;
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let stopped = || talk.0.load(Ordering::Relaxed) != mine;
+    let outcome = chat::reply(ai::OLLAMA, &messages, &facts, || ai::playing(&games), stopped, |text| {
+        let _ = pieces.send(text.into());
+    });
+    if outcome == ai::Outcome::Playing {
+        ai::release();
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+fn stop_chat(talk: State<Talk>) {
+    talk.0.fetch_add(1, Ordering::Relaxed);
+}
+
 #[tauri::command(async)]
 fn release_ai() {
     ai::release();
@@ -594,6 +619,7 @@ pub fn run() {
         }))
         .manage(Found::default())
         .manage(Mailbox::default())
+        .manage(Talk::default())
         .manage(Watch::default())
         .manage(Dock::default())
         .manage(Mutex::<switches::Awake>::default())
@@ -614,6 +640,8 @@ pub fn run() {
             summarize,
             ask_mails,
             tonight,
+            chat,
+            stop_chat,
             get_stats,
             get_upcoming,
             get_times,

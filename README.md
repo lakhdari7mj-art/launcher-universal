@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.15.0
+## État de la version 0.16.0
 
 | Partie | Source |
 | --- | --- |
@@ -22,6 +22,7 @@ Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, wi
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
 | Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
 | « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
+| Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il répond sans pouvoir agir, et n'a pas accès à Internet. La conversation n'est enregistrée nulle part |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
@@ -35,7 +36,7 @@ Outlook n'est pas connecté.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
 - Le fond, presque noir et à peine teinté par l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
 - Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
-- Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
+- Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis. Pour le chat, il y reste une minute après la dernière réponse, ou part tout de suite si tu lances un jeu depuis l'app. Un jeu qui démarre coupe la réponse en cours.
 
 ### Tes données
 
@@ -51,7 +52,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), les commandes (`switches.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), les commandes (`switches.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), le chat (`chat.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 
