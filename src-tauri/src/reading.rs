@@ -70,7 +70,18 @@ fn cents(digits: &str) -> Option<i64> {
     (whole.len() <= 9).then(|| Some(whole.parse::<i64>().ok()? * 100 + rest))?
 }
 
-/// Toutes les sommes d'un texte, dans l'ordre.
+/// Au-delà, ce n'est pas une dépense de tous les jours : plutôt un numéro collé à une monnaie.
+const TOO_MUCH: i64 = 100_000 * 100;
+/// Ce qui suit ces mots est un numéro, même si une monnaie traîne à côté.
+const LABELS: [&str; 22] = ["n°", "nº", "no", "num", "numéro", "numero", "number", "adhérent", "adherent", "contrat", "dossier", "référence", "reference", "réf", "ref", "client", "assuré", "sociétaire", "identifiant", "id", "siret", "iban"];
+
+/// « N° adhérent : 1234567 » : cinq chiffres d'affilée ou plus, juste après un de ces mots.
+fn labelled(before: &str, digits: &str) -> bool {
+    let word = before.trim_end_matches(|c: char| c.is_whitespace() || [':', '.', '#', '-'].contains(&c)).rsplit(|c: char| c.is_whitespace() || c == '(').next().unwrap_or_default();
+    digits.len() >= 5 && digits.bytes().all(|b| b.is_ascii_digit()) && LABELS.contains(&word)
+}
+
+/// Toutes les sommes d'un texte, dans l'ordre. Un nombre sans monnaie à côté n'en est pas une.
 pub fn amounts(text: &str) -> Vec<Money> {
     let text = even(text);
     let mut found = Vec::new();
@@ -81,8 +92,9 @@ pub fn amounts(text: &str) -> Vec<Money> {
         let before = &text[..start];
         // « EX-204 » ou « v2.5 » ne sont pas des prix, « eur20 » en est un.
         let sign = before.trim_end();
+        // Dans « 45 € 30512 » ou « 45 €\n30512 », la monnaie est celle du premier nombre.
         let ahead = BEFORE.iter().find(|(s, _)| {
-            sign.strip_suffix(s).is_some_and(|rest| before.len() - sign.len() <= 2 && !(s.starts_with(|c: char| c.is_ascii_alphabetic()) && rest.ends_with(char::is_alphanumeric)))
+            sign.strip_suffix(s).is_some_and(|rest| before.len() - sign.len() <= 2 && !before[sign.len()..].contains('\n') && !rest.trim_end().ends_with(|c: char| c.is_ascii_digit()) && !(s.starts_with(|c: char| c.is_ascii_alphabetic()) && rest.ends_with(char::is_alphanumeric)))
         });
         let glued = before.chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '-' && before[..before.len() - 1].ends_with(char::is_alphanumeric));
         let after = text[end..].trim_start();
@@ -99,7 +111,10 @@ pub fn amounts(text: &str) -> Vec<Money> {
                 at = end;
             }
         }
-        if let Some(cents) = cents(&digits).filter(|c| *c > 0) {
+        if labelled(before, &digits) {
+            continue;
+        }
+        if let Some(cents) = cents(&digits).filter(|c| *c > 0 && *c < TOO_MUCH) {
             found.push(Money { cents, currency });
         }
     }
@@ -205,6 +220,101 @@ pub fn dated(day: &str, mail: &Mail, received: i64) -> bool {
     counted || (last && says(&["fin du mois", "fin de mois", "end of the month", "end of month"]))
 }
 
+/// Les étapes d'un colis, dans l'ordre.
+pub const STEPS: [&str; 5] = ["ordered", "shipped", "arriving", "pickup", "delivered"];
+
+/// Ce que dit un objet de mail, où un seul mot suffit : « Expédié : … ».
+const TITLES: [&[&str]; 5] = [
+    &["commandé", "commande confirmé", "commande enregistré", "commande validé", "confirmation de commande", "confirmation de votre commande", "confirmation de ta commande", "merci pour votre commande", "merci pour ta commande", "merci de votre commande", "en préparation", "order confirmation", "order confirmed", "ordered", "thanks for your order", "thank you for your order"],
+    &["expédié", "expedie", "en route", "en chemin", "en transit", "d expédition", "remis au transporteur", "shipped", "dispatched", "shipping confirmation", "on its way", "on the way", "in transit"],
+    &["en cours de livraison", "en livraison", "out for delivery"],
+    &["à retirer", "prêt à être retiré", "vous attend", "t attend", "disponible en point", "ready for pickup", "ready for collection", "ready to collect", "available for pickup"],
+    &["livré", "a ete livre", "colis livre", "livraison effectué", "delivered"],
+];
+/// Ce que dit le texte, où il faut une phrase : « Livré » seul peut n'être qu'une étape de la barre de suivi.
+const PHRASES: [&[&str]; 5] = [
+    &[],
+    &["a été expédié", "ont été expédié", "est expédié", "sont expédié", "avons expédié", "a ete expedie", "remis au transporteur", "confié au transporteur", "pris en charge par", "est parti", "a quitté", "est en route", "sont en route", "est en chemin", "est en transit", "en cours d acheminement", "has shipped", "have shipped", "has been shipped", "was shipped", "been dispatched", "is on its way", "is on the way", "is in transit"],
+    &["est en cours de livraison", "sont en cours de livraison", "est en livraison", "livreur est en route", "is out for delivery"],
+    &["colis vous attend", "commande vous attend", "colis t attend", "commande t attend", "colis est disponible", "commande est disponible en", "commande est disponible au", "est à retirer", "prêt à être retiré", "retirez le", "retire le", "ready for pickup", "ready for collection", "ready to collect", "available for pickup"],
+    &["a été livré", "ont été livré", "est livré", "sont livré", "avons livré", "a ete livre", "a été remis dans", "a été remis en main", "a été remis à", "a été déposé", "has been delivered", "have been delivered", "was delivered", "were delivered"],
+];
+/// Avant l'étape, ces mots disent qu'elle n'a pas eu lieu, ou pas forcément.
+const NOT_YET: [&str; 28] = [
+    "si", "quand", "lorsque", "lorsqu", "dès", "une fois", "après", "avant", "jusqu", "en cas", "pas", "non", "jamais", "pourra", "pourrez", "bientôt", "prochainement", "if", "when", "once", "after", "before", "until", "as soon", "not", "never", "can", "soon",
+];
+const LATER: [&str; 10] = ["sera", "seront", "va", "vont", "devrait", "doit", "will", "should", "expected", "estimated"];
+/// Après l'étape, ces mots en font une promesse : « est expédié sous 48 h », ou le nom du vendeur.
+const PROMISE: [&str; 9] = ["sous", "entre", "dans les", "dans un délai", "en moins", "d ici", "within", "in 1", "in 2"];
+const CARRIERS: [&str; 16] = ["colissimo", "laposte", "la poste", "chronopost", "dhl", "ups", "dpd", "gls", "mondial relay", "mondialrelay", "fedex", "relais colis", "relaiscolis", "colis privé", "colisprive", "vinted go"];
+
+/// Des mots séparés par une espace, au masculin singulier : « Expédiées » devient « expédié ».
+fn plain_words(text: &str) -> String {
+    let text = even(text);
+    let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && !["bien", "déjà", "désormais", "maintenant", "enfin", "already", "now", "just", "successfully"].contains(w));
+    let word = |w: &str| match w {
+        "remise" | "remises" => "remis".to_string(),
+        "partie" | "partis" | "parties" => "parti".to_string(),
+        "prête" | "prêts" | "prêtes" => "prêt".to_string(),
+        w => ["ées", "ée", "és"].iter().find_map(|end| w.strip_suffix(end)).map_or(w.to_string(), |stem| format!("{stem}é")),
+    };
+    format!(" {} ", words.map(word).collect::<Vec<_>>().join(" "))
+}
+
+/// Sans les noms de produits entre guillemets.
+fn unquoted(text: &str) -> String {
+    [('«', '»'), ('“', '”'), ('"', '"')].iter().fold(text.to_string(), |mut text, (open, close)| {
+        while let Some(start) = text.find(*open) {
+            let after = start + open.len_utf8();
+            // Un guillemet jamais refermé ne cache pas la suite du mail.
+            let end = text[after..].find(*close).filter(|n| *n <= 300).map_or(after, |n| after + n + close.len_utf8());
+            text.replace_range(start..end, " ");
+        }
+        text
+    })
+}
+
+/// Les phrases d'un texte. Une ligne coupée au milieu d'une phrase est recollée à la suivante.
+fn sentences(text: &str) -> Vec<String> {
+    let mut whole = String::new();
+    for line in unquoted(text).lines().map(str::trim) {
+        whole.push(if line.starts_with(char::is_lowercase) { ' ' } else { '\n' });
+        whole.push_str(line);
+    }
+    whole.replace(". ", "\n").split(['\n', '!', '?', ';']).map(plain_words).filter(|s| !s.trim().is_empty()).collect()
+}
+
+/// L'étape la plus avancée que cette phrase affirme.
+fn stated(sentence: &str, signs: &[&[&str]; 5], moving: bool) -> Option<usize> {
+    let has = |text: &str, list: &[&str]| list.iter().any(|w| text.contains(&format!(" {w} ")));
+    let said = |sign: &str| {
+        let sign = format!(" {sign} ");
+        sentence.match_indices(&sign).any(|(at, _)| {
+            let (before, after) = (&sentence[..=at], &sentence[at + sign.len() - 1..]);
+            let seller = after.starts_with(" par ") && before.ends_with(" vendu et ");
+            !has(before, &NOT_YET) && !has(before, &LATER) && !seller && !PROMISE.iter().any(|w| after.starts_with(&format!(" {w} ")))
+        })
+    };
+    let step = (0..STEPS.len()).rev().find(|i| signs[*i].iter().any(|s| said(s)));
+    // « Votre colis sera livré aujourd'hui » : vrai s'il est déjà parti, simple promesse sinon.
+    let today = moving && has(sentence, &["aujourd hui", "today"]) && ["livr", "arriv", "deliver"].iter().any(|w| sentence.contains(&format!(" {w}"))) && !has(sentence, &NOT_YET);
+    step.max(today.then_some(2))
+}
+
+/// Où en est un colis d'après ce que le mail affirme : son objet d'abord, son texte ensuite.
+/// Une date prévue ne prouve rien. `guess`, l'avis de l'IA, ne peut pas aller plus loin que les preuves.
+pub fn parcel_step(guess: &str, mail: &Mail, tracked: bool) -> &'static str {
+    let sender = plain_words(&format!("{} {}", mail.from, mail.address));
+    let moving = tracked || CARRIERS.iter().any(|c| sender.contains(&format!(" {c} ")));
+    let furthest = |list: Vec<String>, signs, moving| list.iter().filter_map(|s| stated(s, signs, moving)).max();
+    let step = furthest(sentences(&mail.subject), &TITLES, moving).or_else(|| {
+        let body = sentences(&mail.body);
+        let left = furthest(body.clone(), &PHRASES, false).is_some();
+        furthest(body, &PHRASES, moving || left)
+    });
+    STEPS[step.unwrap_or(usize::from(moving && guess != "ordered"))]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,5 +381,50 @@ mod tests {
         assert!(ok("sous 5 jours", "2027-01-02") && ok("within 48 hours", "2026-12-30") && ok("avant la fin du mois", "2026-12-31"));
         assert!(!ok("avant le 29/12/2026", "2026-12-22") && !ok("Merci pour ton achat", "2026-12-28") && !ok("dîner samedi", "2026-12-31") && !ok("fin du mois", "2026-12-30"));
         assert_eq!(received_day("lundi 28 décembre 2026 (2026-12-28)", &mail("")), sent);
+    }
+
+    #[test]
+    fn a_number_is_not_a_sum() {
+        for text in ["N° adhérent : 48120733 €", "Dossier 48120733\n€", "Cotisation 45,50 € 48120733", "45,50 €\n48120733", "EUR 48120733", "contrat 48120 €"] {
+            assert!(amounts(text).iter().all(|m| m.cents == 4550), "{text}");
+            assert_eq!(confirmed("48120733,00 €", &mail(text)), None, "{text}");
+        }
+        assert_eq!(amounts("Facture : 12 500 € ou $5").len(), 2);
+    }
+
+    #[test]
+    fn a_parcel_is_where_the_mail_proves_it_is() {
+        let step = |from: &str, subject: &str, body: &str| parcel_step("arriving", &Mail { from: from.into(), subject: subject.into(), body: body.into(), ..Mail::default() }, false);
+        let cases = [
+            // Une date prévue ne prouve rien, ni les étapes d'une barre de suivi.
+            ("Boutique", "Commandé : « Lampe pliante... »", "Arrive vendredi\nCommandé\nExpédié\nEn cours de livraison\nLivré", "ordered"),
+            ("Boutique", "Votre commande 88412", "Livraison prévue vendredi 1 janvier.", "ordered"),
+            ("Boutique", "Votre commande 88412", "Livraison aujourd'hui avant 22 h.", "ordered"),
+            ("Boutique", "Merci pour votre commande", "Votre colis est expédié sous 48 h.", "ordered"),
+            // Ce qui arrivera plus tard, ou peut-être.
+            ("Boutique", "Votre commande 88412", "Nous vous écrirons dès que votre colis\na été expédié. Vous recevrez un mail lorsqu'il est en cours de livraison.", "ordered"),
+            ("Boutique", "Votre commande 88412", "Vendu et expédié par Boutique. Votre colis sera livré vendredi.", "ordered"),
+            ("Shop", "Your order 88412", "We'll email you when your order has shipped. It will be delivered Friday.", "ordered"),
+            // Le nom d'un produit n'est pas une étape.
+            ("Boutique", "Commandé : « Tampon encreur Colis livré »", "", "ordered"),
+            ("Boutique", "Expédié : « Lampe pliante... »", "Arrive demain", "shipped"),
+            ("Boutique", "Votre commande 88412", "Vos chaussures ont bien été expédiées et seront livrées vendredi.", "shipped"),
+            ("Shop", "Your order is on its way", "Expected delivery: Friday", "shipped"),
+            ("Colissimo", "Votre colis arrive demain", "Il sera livré demain entre 9 h et 13 h.", "shipped"),
+            ("Chronopost", "Votre livraison", "Votre colis n'a pas été livré : vous étiez absent.", "shipped"),
+            ("Boutique", "En cours de livraison : « Lampe pliante... »", "", "arriving"),
+            ("Colissimo", "Votre livraison", "Votre colis sera livré aujourd'hui.", "arriving"),
+            ("Shop", "Your parcel", "Your parcel is out for delivery.", "arriving"),
+            ("UPS", "Package Ready for Pickup", "", "pickup"),
+            ("Mondial Relay", "Votre colis est arrivé", "Votre colis vous attend. Retirez-le avant le 4 janvier.", "pickup"),
+            ("Boutique", "Livré : « Lampe pliante... »", "", "delivered"),
+            ("Colissimo", "Votre colis", "Votre colis a été remis dans votre boîte aux lettres.", "delivered"),
+            ("Shop", "Your parcel", "Your parcel was delivered today.", "delivered"),
+        ];
+        for (from, subject, body, want) in cases {
+            assert_eq!(step(from, subject, body), want, "{subject} / {body}");
+        }
+        assert_eq!(parcel_step("ordered", &Mail { from: "Colissimo".into(), ..Mail::default() }, true), "ordered");
+        assert_eq!(parcel_step("delivered", &mail("Ihr Paket"), true), "shipped");
     }
 }

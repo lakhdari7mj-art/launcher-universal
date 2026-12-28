@@ -303,7 +303,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
         ].filter(Boolean).join("\n"),
       };
     }),
-    tool("abonnements", "outside", "Je regarde tes abonnements…", "Les abonnements en cours, leur prix et leur prochain prélèvement.", {}, [], async () => {
+    tool("abonnements", "outside", "Je regarde tes abonnements…", "Les abonnements en cours, leur prix et leur prochain prélèvement. Une assurance ou une mutuelle n’y est pas : elle est dans « depenses ».", {}, [], async () => {
       const now = world.now();
       const { mail } = world.facts();
       const subs = subscriptions(mail.ledger, mail.manual, mail.hidden, now).filter((s) => !s.silent);

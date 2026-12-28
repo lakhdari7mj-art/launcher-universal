@@ -73,6 +73,7 @@ const KINDS: [Spending, RegExp][] = [
   ["subscriptions", /\babonnements?\b/],
   ["transport", /\b(?:transports?|voyages?|deplacements?)\b/],
   ["bills", /\b(?:factures?|logement)\b/],
+  ["insurance", /\b(?:assurances?|mutuelles?|sante)\b/],
   ["leisure", /\bloisirs?\b/],
   ["shopping", /\bshopping\b/],
 ];

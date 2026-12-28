@@ -77,13 +77,12 @@ const REST_MS = 30_000;
 /** Un mail que l'IA n'arrive pas à lire n'est pas repris sans fin : chaque essai recharge le modèle. */
 const MAX_TRIES = 2;
 
-/** À augmenter quand l'IA lit mieux : les mails de la boîte et du mois sont alors relus une fois. */
-const READING = 2;
-/** Oublie ce qui empêcherait de relire. La recherche d'abonnements, sur un an, n'est pas refaite. */
+/** À augmenter quand l'IA lit mieux : les mails de la boîte, du mois et de la recherche d'abonnements sont alors relus une fois. */
+const READING = 3;
+/** Oublie ce qui empêcherait de relire, sur l'année d'abonnements aussi. */
 function readAgain() {
   if (load<number>("mail-reading", 1) === READING) return;
-  const { subs } = load<Record<string, string>>("mail-searches", {});
-  store("mail-searches", subs ? { subs } : {});
+  store("mail-searches", {});
   store("mail-older-read", {});
   store("mail-tries", {});
   store("mail-reading", READING);

@@ -1,5 +1,6 @@
 import { normalize } from "./format";
 import { localDay } from "./planning";
+import { spendingOf } from "./spending";
 import { expenses, readAmount, type Entry, type Ledger, type Period } from "./purchases";
 
 export type Rhythm = Exclude<Period, "ended">;
@@ -66,6 +67,8 @@ export function subscriptions(ledger: Ledger, manual: Manual[] = [], hidden: Rec
   const doubles = new Set(expenses(ledger).filter((e) => e.payer).flatMap((e) => [e.payer!.id]));
   for (const entry of Object.values(ledger).filter((e) => !doubles.has(e.id)).sort((a, b) => b.date - a.date)) {
     if (entry.period === "ended") ended.push(entry);
+    // Une assurance ou une mutuelle a sa propre catégorie dans les dépenses : ce n'est pas un abonnement qu'on choisit.
+    else if (spendingOf({ entry, recurring: true }) === "insurance") continue;
     else if (entry.recurring && entry.payment && entry.payment !== "refund" && entry.amount && readAmount(entry.amount)) {
       const group = groups.find((g) => same(g[0], entry));
       if (group) group.push(entry);

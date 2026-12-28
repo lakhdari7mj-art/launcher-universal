@@ -90,3 +90,13 @@ it("cherche les mails depuis le 1er du mois", () => {
   expect(wanted({ subs: "x" }, new Date(2027, 0, 5)).map((s) => s.key)).toEqual(["2027-01"]);
   expect(new Date(monthSearch(new Date(2026, 10, 1), now).to * 1000).getMonth()).toBe(11);
 });
+
+it("range une mutuelle à part, et ignore un numéro lu comme un prix", () => {
+  const all = ledger(
+    entry("mutuelle", "2026-12-20", { from: "Mutuelle Exemple", address: "a@mutuelle.example", service: "Ma santé", amount: "45,50 €" }),
+    entry("numéro", "2026-12-20", { address: "n@n.fr", service: "Numéro", amount: "48120733,00 €" }),
+    entry("musique", "2026-12-20", {}),
+  );
+  expect(subscriptions(all, [], {}, now).map((s) => s.name)).toEqual(["Musique"]);
+  expect(slices(expenses(all), "EUR").map((s) => [s.spending, s.value])).toEqual([["subscriptions", 9.99], ["insurance", 45.5]]);
+});

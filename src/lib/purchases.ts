@@ -73,6 +73,9 @@ const CURRENCIES: [RegExp, string][] = [
   [/\$|\busd\b/i, "USD"],
 ];
 
+/** Au-delà, ce n'est pas une dépense mais un numéro mal lu. La même limite que dans `reading.rs`. */
+const TOO_MUCH = 100_000;
+
 /** « 1 029,99 € », « €29.99 » ou « 1,029.99 USD ». Une monnaie inconnue n'est pas comptée. */
 export function readAmount(text: string): { value: number; currency: string } | null {
   const currency = CURRENCIES.find(([sign]) => sign.test(text))?.[1];
@@ -82,7 +85,7 @@ export function readAmount(text: string): { value: number; currency: string } | 
   const cents = /[.,](\d{1,2})$/.exec(digits);
   const whole = (cents ? digits.slice(0, cents.index) : digits).replace(/[.,]/g, "");
   const value = Number(`${whole}.${cents?.[1] ?? 0}`);
-  return Number.isFinite(value) && value > 0 ? { value, currency } : null;
+  return Number.isFinite(value) && value > 0 && value < TOO_MUCH ? { value, currency } : null;
 }
 
 const MEAL = /\b(deliveroo|uber ?eats|just ?eat|takeaway|too ?good ?to ?go|domino'?s|pizza hut|burger king|mc ?do(?:nald'?s?)?|kfc|sushi ?shop|frichti|eatsalad|o'?tacos)\b/;
@@ -213,11 +216,13 @@ function grouped(ledger: Ledger, received: Record<string, true>, now: Date): Par
       const last = g[g.length - 1];
       const shop = g.find((e) => !CARRIER.test(normalize(`${e.from} ${e.address}`))) ?? g[0];
       const day = [...g].reverse().find((e) => e.day)?.day ?? null;
-      const sure = g.some((e) => received[e.id]) || last.delivery === "delivered";
-      const presumed = !sure && last.delivery === "arriving" && (day ?? dayOf(new Date(last.date * 1000))) < before(1);
+      // Une facture ou une confirmation tardive ne ramène pas en arrière un colis déjà parti.
+      const step = [...g].reverse().find((e) => e.delivery !== "ordered") ?? last;
+      const sure = g.some((e) => received[e.id]) || step.delivery === "delivered";
+      const presumed = !sure && step.delivery === "arriving" && (day ?? dayOf(new Date(step.date * 1000))) < before(1);
       return {
         presumed, ids: g.map((e) => e.id), name: shop.from, address: shop.address, subject: shop.subject, last, day,
-        state: last.delivery!, number: [...g].reverse().find((e) => e.parcel)?.parcel ?? null,
+        state: step.delivery!, number: [...g].reverse().find((e) => e.parcel)?.parcel ?? null,
         received: sure || presumed,
       }; // prettier-ignore
     });
