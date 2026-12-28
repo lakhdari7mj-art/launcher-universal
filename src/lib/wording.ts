@@ -226,3 +226,6 @@ export function soundsLikeOrder(text: string): boolean {
   if (text.length > 400 || QUESTION.test(t)) return false;
   return /\b(?:note|previens|rappelle|reveille|plus fort|moins fort)\b/.test(t) || t.split(/[^a-z0-9]+/).some((w) => MEANING.get(known(w))?.verb);
 }
+
+/** Vrai pour une vraie question, sans ordre à la suite : rien ne doit alors bouger sur le PC. « Tu peux couper le son ? » est un ordre. */
+export const onlyAsks = (text: string): boolean => QUESTION.test(tidy(text)) && !text.split(/[,;.?!]|\bet\b/).slice(1).some((part) => part.trim() && soundsLikeOrder(part));

@@ -6,7 +6,7 @@ import type { Act } from "./chat";
 import { getClipboardHistory, recordClipboard } from "./clipboard-history";
 import { normalize } from "./format";
 import type { Game } from "./library";
-import { sound, switches, type Perf, type Program, type Sound } from "./pc";
+import { sound, switches, type Perf, type Program, type Sound, type Switches } from "./pc";
 import { withName, type Order } from "./playlists";
 import { callExtension, listExtensions } from "./mcp";
 import type { Reply as MailReply } from "./questions";
@@ -63,14 +63,15 @@ async function aimed(action: Action): Promise<Action | null> {
   return action;
 }
 
-const pcNow = async (): Promise<{ perf: Perf | null; programs: Program[] }> => {
-  if (!isTauri()) return { perf: samplePerf(), programs: samplePrograms };
+const pcNow: World["pc"] = async () => {
+  if (!isTauri()) return { perf: samplePerf(), programs: samplePrograms, switches: null, volume: null };
   const read = () => Promise.all([invoke<Perf>("get_perf").catch(() => null), invoke<Program[]>("get_programs").catch(() => [])]);
   // L'occupation se mesure entre deux lectures.
   await read();
   await new Promise((done) => setTimeout(done, 500));
-  const [perf, programs] = await read();
-  return { perf, programs };
+  const [[perf, programs], state, audio] = await Promise.all([read(), invoke<Switches>("get_switches").catch(() => null), invoke<Sound>("get_sound").catch(() => null)]);
+  // Le morceau en cours reste ici : l'IA n'a pas le droit de le lire.
+  return { perf, programs, switches: state, volume: audio?.volume ?? null };
 };
 
 /** Fait ce que la personne a demandé dans le chat, avec les mêmes commandes que les boutons de l'app. */

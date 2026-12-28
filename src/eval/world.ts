@@ -4,7 +4,7 @@ import type { Deal } from "@/lib/deals";
 import { normalize } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { Mail, Note, Notes } from "@/lib/mails";
-import type { Perf, Program } from "@/lib/pc";
+import type { Perf, Program, Switches } from "@/lib/pc";
 import { localDay, plan } from "@/lib/planning";
 import { record, settledMails } from "@/lib/purchases";
 
@@ -85,6 +85,8 @@ export const perf: Perf = {
   cpu: 23, cpuName: "Processeur Exemple 8 cœurs", threads: 16, memoryUsed: 27 * GO, memoryTotal: 64 * GO, gpu: { name: "Carte Exemple 20 Go", load: 12, memoryUsed: 11 * GO, memoryTotal: 20 * GO, temperature: 54 },
   drives: [{ name: "C:", total: 1000 * GO, free: 61 * GO }, { name: "D:", total: 2000 * GO, free: 940 * GO }], down: 0, up: 0, uptime: 3 * 3600,
 }; // prettier-ignore
+/** Le son du PC est coupé. */
+export const switches: Switches = { sound: false, mic: true, wifi: true, bluetooth: true, dark: true, awake: false };
 export const programs: Program[] = [{ name: "chrome", cpu: 9, memory: 6.1 * GO }, { name: "Discord", cpu: 1, memory: 0.9 * GO }, { name: "steam", cpu: 0.5, memory: 0.6 * GO }];
 
 export const shortcuts = [{ id: 1, name: "Téléchargements", kind: "folder" as const, target: "" }, { id: 2, name: "Discord", kind: "app" as const, target: "" }];

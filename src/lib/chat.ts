@@ -7,8 +7,8 @@ import { converse } from "./converse";
 import { ASKED, declare, run, type Outcome, type Progress, type Send, type Turn, type Used } from "./engine";
 import { sampleAnswer } from "./samples";
 import { load, store } from "./storage";
-import { asCall, citations, makeTools, momentOf, RULES, type World } from "./tools";
-import { soundsLikeOrder } from "./wording";
+import { asCall, citations, forQuestions, makeTools, momentOf, RULES, type World } from "./tools";
+import { onlyAsks, soundsLikeOrder } from "./wording";
 
 type Written = Pick<ThreadMessage, "role" | "content"> & { id?: string; metadata?: { custom?: Record<string, unknown> } };
 /** Ce qu'une réponse garde avec elle. `ask` : des actions attendent un oui. `actions` : ce qui a été fait, pour les cartes. */
@@ -116,7 +116,7 @@ export function localModel({ act, world, answers, settle, send = converse }: Lin
       const sources: Parameters<typeof citations>[1] = [];
       const working =
         isTauri() || send !== converse
-          ? run({ rules: RULES, moment: momentOf(world().now()), history: turnsOf(messages.slice(0, -1), answers()), text, tools: makeTools(world(), sources), send, clear: soundsLikeOrder(text), onProgress: show, stopped: () => abortSignal.aborted })
+          ? run({ rules: RULES, moment: momentOf(world().now()), history: turnsOf(messages.slice(0, -1), answers()), text, tools: onlyAsks(text) ? forQuestions(makeTools(world(), sources)) : makeTools(world(), sources), send, clear: soundsLikeOrder(text), onProgress: show, stopped: () => abortSignal.aborted })
           : pretend(show, abortSignal);
       void working
         .catch((e: unknown): Outcome => ({ ...now, trouble: { status: "failed", reason: String(e) } }))

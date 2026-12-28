@@ -3,10 +3,11 @@ import { expect, test } from "vitest";
 
 import { opposite, said, type Action } from "@/lib/actions";
 import { run, type Reply, type Turn, type Wire } from "@/lib/engine";
-import { citations, makeTools, momentOf, RULES } from "@/lib/tools";
+import { onlyAsks, soundsLikeOrder } from "@/lib/wording";
+import { citations, forQuestions, makeTools, momentOf, RULES } from "@/lib/tools";
 import { loadBefore } from "./before";
-import { KNOWN, NEW, type Case } from "./cases";
-import { apps, facts, NOW, perf, programs, search, shortcuts, windows } from "./world";
+import { FRESH, KNOWN, NEW, type Case } from "./cases";
+import { apps, facts, NOW, perf, programs, search, shortcuts, switches, windows } from "./world";
 
 /**
  * La même liste de demandes pour chaque moteur et chaque modèle. Demande Ollama, sans jeu en cours :
@@ -46,7 +47,7 @@ async function after(asked: string[]): Promise<Answered> {
         apps: async () => apps,
         windows: async () => open,
         running: async () => open,
-        pc: async () => ({ perf, programs }),
+        pc: async () => ({ perf, programs, switches, volume: 60 }),
         search: async (asked) => search(asked),
         act: async (action) => {
           const undone = action.type === "undo" && last ? opposite(last) : null;
@@ -60,7 +61,7 @@ async function after(asked: string[]): Promise<Answered> {
       sources,
     );
     const outcome = await run({
-      rules: RULES, moment: momentOf(NOW), history, text, tools,
+      rules: RULES, moment: momentOf(NOW), history, text, tools: onlyAsks(text) ? forQuestions(tools) : tools, clear: soundsLikeOrder(text),
       send: async (messages: Wire[], declared, say): Promise<Reply> => {
         const message = await speak({ messages, tools: declared.length ? declared : undefined, options: { temperature: 0.2, num_ctx: 16384, num_predict: 1000 } });
         if (message.content) say(message.content);
@@ -99,7 +100,7 @@ test("mesure", { timeout: 3 * 3600_000 }, async () => {
   await speak({ messages: [{ role: "user", content: "Bonjour" }], options: { num_ctx: BEFORE ? 8192 : 16384, num_predict: 1 } });
   const rows: { set: string; c: Case; seconds: number; why: string | null; got: Answered }[] = [];
   for (let round = 0; round < Number(ROUNDS); round++)
-    for (const [set, list] of [["connues", KNOWN], ["neuves", NEW]] as const)
+    for (const [set, list] of [["connues", KNOWN], ["neuves", NEW], ["fraîches", FRESH]] as const)
       for (const c of list.filter((c) => c.ask.includes(ONLY))) {
         const start = performance.now();
         const got = await answer([...(c.before ?? []), c.ask]).catch((e): Answered => ({ text: "", acts: [], used: [], trouble: String(e) }));
@@ -113,7 +114,7 @@ test("mesure", { timeout: 3 * 3600_000 }, async () => {
   console.log(
     [
       `\n${BEFORE ? "ANCIEN MOTEUR" : "NOUVEAU MOTEUR"}, ${MODEL}, réflexion ${THINK}`,
-      `Total : ${score(rows)}. Connues : ${score(rows.filter((r) => r.set === "connues"))}. Neuves : ${score(rows.filter((r) => r.set === "neuves"))}.`,
+      `Total : ${score(rows)}. Connues : ${score(rows.filter((r) => r.set === "connues"))}. Neuves : ${score(rows.filter((r) => r.set === "neuves"))}. Fraîches : ${score(rows.filter((r) => r.set === "fraîches"))}.`,
       ...[...new Set(rows.map((r) => r.c.group))].map((g) => `  ${g} : ${score(rows.filter((r) => r.c.group === g))}`),
       `Temps : moitié sous ${times[Math.floor(times.length / 2)]?.toFixed(1)} s, neuf sur dix sous ${times[Math.floor(times.length * 0.9)]?.toFixed(1)} s, le pire ${times.at(-1)?.toFixed(1)} s.`,
     ].join("\n"),

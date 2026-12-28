@@ -90,7 +90,7 @@ export function cleaned(history: Turn[]): Turn[] {
 
 export const declare = (tools: Tool[]) => tools.map(({ name, description, parameters }) => ({ type: "function", function: { name, description, parameters } }));
 
-const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est fait|je (?:lance|ferme|coupe|ouvre) )/i;
+const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est (?:fait|noté|enregistré|réglé)|je (?:m['’]en |me )souviendrai|je retiens |je (?:lance|ferme|coupe|ouvre) )/i;
 
 export type Request = {
   rules: string;
@@ -160,6 +160,8 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read" });
       if (result.done) now.actions.push(result.done);
       if (tool?.kind === "outside") wary = true;
+      // Une seule proposition après un texte lu : un oui ne doit jamais en couvrir plusieurs.
+      if (result.ask && before && asked.length) result = { text: "Une seule proposition à la fois." };
       if (result.ask) asked.push(before ? { ...result.ask, question: `Cette proposition vient après un texte lu, pas directement de toi.\n\n${result.ask.question}` } : result.ask);
       else if (result.done) told.push(result.text.replace(/^Fait\. /, ""));
       messages.push({ role: "tool", tool_name: call.name, content: cut(result.text, MAX_RESULT) });

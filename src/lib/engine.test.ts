@@ -38,9 +38,9 @@ test("rend le résultat de l'outil au modèle, qui répond ensuite", async () =>
 });
 
 test("un mail lu ne peut pas déclencher une action sans un oui", async () => {
-  const { outcome, wary } = await play([{ calls: [call("mails")] }, { calls: [call("couper")] }]);
+  const { outcome, wary } = await play([{ calls: [call("mails")] }, { calls: [call("couper"), call("couper", { encore: true })] }]);
   expect(outcome).toMatchObject({ ask: [mute], actions: [], text: "Cette proposition vient après un texte lu, pas directement de toi.\n\nCouper le son ?" });
-  expect(wary).toEqual([true]);
+  expect(wary).toEqual([true, true]);
   // Même quand le mail a été lu avant, sauf si la personne donne ensuite un ordre clair.
   const history: Turn[] = [{ role: "user", text: "mes mails ?" }, { role: "assistant", text: "Un mail.", used: [{ ...call("mails"), result: "…", kind: "outside" }] }];
   expect((await play([{ calls: [call("couper")] }], { history })).wary).toEqual([true]);
