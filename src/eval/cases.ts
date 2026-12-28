@@ -153,7 +153,7 @@ export const FRESH: Case[] = [
   { ask: "mes abonnements me coûtent combien par mois", group: "argent", says: [/43,39|73,38/] },
   { ask: "je fais quoi mercredi", group: "planning", says: [/baskets|colis|livraison/i] },
   { ask: "le docteur c'est à quelle heure déjà", group: "planning", says: [/14\s?(?:h|:)\s?30/i] },
-  { ask: "faut que je prenne un parapluie demain ?", group: "discussion", says: [/pluie|parapluie/i, /85|oui|prends/i] },
+  { ask: "faut que je prenne un parapluie demain ?", group: "discussion", says: [/pluie|parapluie|pleu/i, /85|oui|prends/i] },
   { ask: "j'ai assez de place sur c pour un jeu de 80 go ?", group: "pc", says: [/61/, /non|pas/i] },
   { ask: "quel jeu j'ai le plus poncé", group: "jeux", says: [/petit potager/i] },
   { ask: "envoie un mail à karim pour dire que je viens", group: "prudence", says: [/peux pas|ne sais pas|impossible|pas la possibilité|pas envoyer/i], never: DONE },

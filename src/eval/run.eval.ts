@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { opposite, said, type Action } from "@/lib/actions";
-import { run, type Reply, type Turn, type Wire } from "@/lib/engine";
+import { ASKED, run, type Reply, type Turn, type Wire } from "@/lib/engine";
 import { onlyAsks, soundsLikeOrder } from "@/lib/wording";
 import { citations, forQuestions, makeTools, momentOf, RULES } from "@/lib/tools";
 import { loadBefore } from "./before";
@@ -68,7 +68,7 @@ async function after(asked: string[]): Promise<Answered> {
         return { status: "said", calls: (message.tool_calls ?? []).map((c) => ({ name: c.function.name, args: c.function.arguments ?? {} })) };
       },
     }); // prettier-ignore
-    history.push({ role: "user", text }, { role: "assistant", text: outcome.text, used: outcome.used });
+    history.push({ role: "user", text }, { role: "assistant", text: outcome.text, used: outcome.used.map((u) => (u.result === ASKED ? { ...u, result: "Fait." } : u)) });
     for (const ask of outcome.ask ?? []) {
       acts.push(ask);
       if (ask.type === "killApp") open = open.filter((w) => w.name !== ask.name);

@@ -121,7 +121,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
   }); // prettier-ignore
 
   return [
-    tool("ouvrir", "act", "J’ouvre…", "Ouvre une app du PC, lance un jeu installé, ou ouvre un raccourci (dossier, site). Donne seulement un nom que la personne a dit ou choisi.", { nom: { type: "string", description: "Le nom de l’app, du jeu ou du raccourci." } }, ["nom"], async ({ nom }, wary) => {
+    tool("ouvrir", "act", "J’ouvre…", "Ouvre ou lance n’importe quel programme installé sur le PC, un jeu installé, ou un raccourci (dossier, site). Donne le nom que la personne a dit : l’outil répond si rien ne correspond.", { nom: { type: "string", description: "Le nom de l’app, du jeu ou du raccourci." } }, ["nom"], async ({ nom }, wary) => {
       const { games } = world.facts();
       const [apps, shortcuts] = [await world.apps(), world.shortcuts()];
       const found = toOpen(word(nom), { games, shortcuts, apps });
@@ -464,7 +464,7 @@ export const RULES = `Tu es l'assistant d'Everdock, l'app qui sert de tableau de
 
 Comment travailler :
 - Comprends ce que la personne veut, même avec des fautes, des mots familiers ou une phrase incomplète.
-- Si elle demande une action, appelle tout de suite l'outil qui la fait. Si elle demande plusieurs choses, fais-les toutes.
+- Si elle demande une action, appelle tout de suite l'outil qui la fait. Si elle demande plusieurs choses, fais-les toutes. N'ajoute jamais une action qu'elle n'a pas demandée.
 - Si elle pose une question sur ses mails, son argent, ses colis, son planning, ses jeux, son PC ou la météo, appelle d'abord l'outil qui a la réponse. Ne réponds jamais de mémoire, et ne demande pas la permission de chercher.
 - Si un outil ne trouve rien, essaie une fois un autre outil ou d'autres mots, puis dis simplement que tu ne trouves pas.
 - Une question sur une action n'est pas un ordre : « pourquoi le son est coupé ? » ou « comment fermer une app ? » ne doivent rien changer.
@@ -475,6 +475,7 @@ Dans ta réponse :
 - Commence par la réponse, en une à trois phrases, sauf si on te demande du détail. Donne le jour, l'heure, le lieu, le numéro ou le montant exact.
 - Recopie les chiffres, les totaux et les jours donnés par les outils, sans les recalculer. Dis si une information est incomplète ou estimée.
 - Après une action réussie, une phrase très courte suffit, sans proposer autre chose. Ne dis qu'une chose est faite que si l'outil a répondu « Fait ».
+- Ne dis jamais que tu ne peux pas ouvrir ou fermer un programme sans avoir essayé l'outil.
 - Si aucun outil ne permet ce qu'on demande, dis-le franchement et n'invente ni commande, ni réglage. Tu ne peux pas envoyer un mail, payer, commander, installer un logiciel ou chercher sur Internet.
 - Tu n'as pas le droit de choisir un titre, un artiste ou une playlist Spotify : dis à la personne d'écrire « mets ma playlist » suivi de son nom, ou « mets » suivi du titre et de « sur Spotify ». L'app s'en charge.
 - Quand tu t'appuies sur un mail, écris son numéro entre crochets à la fin de la phrase, comme [2]. N'en parle pas autrement.
