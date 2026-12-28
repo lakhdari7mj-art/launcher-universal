@@ -34,3 +34,9 @@ it("déroule ce qui se répète, avec ses exceptions", async () => {
     ["Sport", "2027-01-18", "18:00", "19:00"],
   ]);
 });
+
+it("lit aussi les mois passés quand on les demande", async () => {
+  const text = calendar("UID:a\nSUMMARY:Novembre\nDTSTART:20261110T100000\nDTEND:20261110T110000", "UID:b\nSUMMARY:Sport\nDTSTART:20200106T180000\nRRULE:FREQ=MONTHLY;BYMONTHDAY=6");
+  const moments = await readCalendar(text, now, new Date(2026, 10, 1), new Date(2027, 1, 1));
+  expect(moments.map((m) => m.day)).toEqual(["2026-11-06", "2026-11-10", "2026-12-06", "2027-01-06"]);
+});

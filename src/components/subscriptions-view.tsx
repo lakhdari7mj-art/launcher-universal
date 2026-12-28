@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { formatPrice } from "@/lib/format";
 import type { MailState } from "@/lib/mails";
+import { inMonth, monthDays, WEEK } from "@/lib/month";
 import { localDay } from "@/lib/planning";
 import { readAmount, type Entry } from "@/lib/purchases";
 import { formatDay } from "@/lib/sorting";
@@ -17,7 +18,6 @@ import { charges, monthly, next, subscriptions, type Charge, type Rhythm, type S
 import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
-const WEEK = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 const PERIODS: Record<Rhythm, string> = { week: "par semaine", month: "par mois", quarter: "par trimestre", year: "par an" };
 const STATES = {
   paid: { label: "Prélevé", Icon: CircleCheck, look: "bg-white/8 text-foreground/80" },
@@ -38,11 +38,7 @@ export function SubscriptionsView({ state, onOpen }: { state: MailState; onOpen:
   const first = new Date(now.getFullYear(), now.getMonth() + ahead, 1, 12);
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0, 12);
   const all = charges(subs, localDay(first), localDay(last), now);
-  const blanks = (first.getDay() + 6) % 7;
-  const cells = Array.from({ length: Math.ceil((blanks + last.getDate()) / 7) * 7 }, (_, i) => {
-    const date = i - blanks + 1;
-    return date > 0 && date <= last.getDate() ? localDay(new Date(first.getFullYear(), first.getMonth(), date, 12)) : null;
-  });
+  const cells = monthDays(first).map((day) => (inMonth(day, first) ? day : null));
   const title = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const active = subs.filter((s) => !s.silent);
   const costs = monthly(subs);

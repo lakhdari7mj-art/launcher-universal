@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { sampleAgenda } from "./samples";
 import { localDay } from "./planning";
@@ -17,8 +17,11 @@ export type Moment = {
 
 type Agenda = { connected: boolean; calendars: string[]; error: string | null };
 
-/** Jours lus à l'avance. */
+/** Jours montrés à l'avance dans les listes et le chat. */
 const AHEAD = 45;
+/** Mois lus avant et après celui-ci, pour la vue par mois. */
+export const MONTHS_BACK = 2;
+export const MONTHS_AHEAD = 6;
 const REFRESH_AFTER_MS = 10 * 60_000;
 const MAX_REPEATS = 5000;
 const MAX_DAYS = 60;
@@ -26,14 +29,12 @@ const MAX_DAYS = 60;
 const clock = (date: Date) => date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const after = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-/** Les événements d'un agenda au format iCal, d'aujourd'hui à dans quelques semaines, à l'heure du PC. */
-export async function readCalendar(text: string, now = new Date()): Promise<Moment[]> {
+/** Les événements d'un agenda au format iCal entre deux jours, à l'heure du PC. Sans dates : d'aujourd'hui à dans quelques semaines. */
+export async function readCalendar(text: string, now = new Date(), from = after(now, 0), to = after(now, AHEAD)): Promise<Moment[]> {
   // Chargé seulement si un agenda est connecté.
   const { default: ICAL } = await import("ical.js");
   const root = new ICAL.Component(ICAL.parse(text) as unknown[]);
   for (const zone of root.getAllSubcomponents("vtimezone")) ICAL.TimezoneService.register(zone);
-  const from = after(now, 0);
-  const to = after(now, AHEAD);
   const moments: Moment[] = [];
 
   const add = (event: InstanceType<typeof ICAL.Event>, start: InstanceType<typeof ICAL.Time>, end: InstanceType<typeof ICAL.Time> | null) => {
@@ -84,23 +85,27 @@ export async function readCalendar(text: string, now = new Date()): Promise<Mome
 const order = (moments: Moment[]) => moments.sort((a, b) => `${a.day} ${a.time ?? ""}`.localeCompare(`${b.day} ${b.time ?? ""}`) || a.title.localeCompare(b.title, "fr"));
 
 export function useAgenda(ready: boolean) {
-  const [state, setState] = useState<{ connected: boolean; moments: Moment[]; error: string | null } | null>(null);
+  /** `all` : tous les mois lus. */
+  const [state, setState] = useState<{ connected: boolean; all: Moment[]; error: string | null } | null>(null);
   const lastRead = useRef(0);
 
   const refresh = useCallback(async () => {
     lastRead.current = Date.now();
-    if (!isTauri()) return setState({ connected: true, moments: order(sampleAgenda()), error: null });
+    if (!isTauri()) return setState({ connected: true, all: order(sampleAgenda()), error: null });
     const now = new Date();
+    // Une semaine de plus de chaque côté : un mois affiché déborde sur ses voisins.
+    const from = new Date(now.getFullYear(), now.getMonth() - MONTHS_BACK, -6);
+    const to = new Date(now.getFullYear(), now.getMonth() + MONTHS_AHEAD + 1, 8);
     const plain = (date: Date) => localDay(date).replaceAll("-", "");
     try {
-      const { connected, calendars, error } = await invoke<Agenda>("get_agenda", { from: plain(after(now, -1)), to: plain(after(now, AHEAD)) });
-      const read = await Promise.all(calendars.map((c) => readCalendar(c, now).catch(() => null)));
-      const moments = order(read.flatMap((m) => m ?? []));
+      const { connected, calendars, error } = await invoke<Agenda>("get_agenda", { from: plain(from), to: plain(to) });
+      const read = await Promise.all(calendars.map((c) => readCalendar(c, now, from, to).catch(() => null)));
+      const all = order(read.flatMap((m) => m ?? []));
       const trouble = error ?? (read.includes(null) ? "Un agenda n’a pas pu être lu en entier." : null);
       // En cas de panne, les événements déjà affichés restent là.
-      setState((old) => ({ connected, moments: trouble && moments.length === 0 ? (old?.moments ?? []) : moments, error: trouble }));
+      setState((old) => ({ connected, all: trouble && all.length === 0 ? (old?.all ?? []) : all, error: trouble }));
     } catch (e) {
-      setState((old) => ({ connected: old?.connected ?? false, moments: old?.moments ?? [], error: String(e) }));
+      setState((old) => ({ connected: old?.connected ?? false, all: old?.all ?? [], error: String(e) }));
     }
   }, []);
 
@@ -121,10 +126,16 @@ export function useAgenda(ready: boolean) {
   );
   const disconnect = useCallback(async () => {
     if (isTauri()) await invoke("disconnect_agenda");
-    setState({ connected: false, moments: [], error: null });
+    setState({ connected: false, all: [], error: null });
   }, []);
 
-  return { ...(state ?? { connected: false, moments: [], error: null }), loaded: state !== null, refresh, connect, disconnect };
+  // Le chat et les listes ne regardent que les prochaines semaines.
+  const moments = useMemo(() => {
+    const now = new Date();
+    const [first, end] = [localDay(now), localDay(after(now, AHEAD))];
+    return (state?.all ?? []).filter((m) => m.day >= first && m.day < end);
+  }, [state]);
+  return { ...(state ?? { connected: false, all: [], error: null }), moments, loaded: state !== null, refresh, connect, disconnect };
 }
 
 export type AgendaState = ReturnType<typeof useAgenda>;
