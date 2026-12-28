@@ -14,7 +14,7 @@ import { sky, type WeatherState } from "./weather";
 export type Facts = {
   now: Date;
   games: Game[];
-  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done">;
+  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks">;
   deals: Deal[] | null;
   weather: Pick<WeatherState, "city" | "weather">;
   perf: Perf | null;
@@ -23,6 +23,7 @@ export type Facts = {
 
 const MAX_GAMES = 60;
 const MAX_MAILS = 25;
+const MAX_TASKS = 25;
 const MAX_DEALS = 8;
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -51,8 +52,16 @@ export function describe({ now, games, mail, deals, weather, perf, programs }: F
   }
   if (programs?.length) section("Programmes les plus gourmands", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), "");
 
-  const { inbox, useful, todo, notes, done } = mail;
+  const { inbox, useful, todo, notes, done, tasks } = mail;
   if (inbox?.gmail) {
+    section(
+      "Planning, ce qui reste à faire d’après les mails",
+      tasks
+        .filter((t) => !t.done)
+        .slice(0, MAX_TASKS)
+        .map((t) => oneLine(`${t.day ?? "sans date"}${t.time ? ` à ${t.time}` : ""} : ${t.title}${t.amount ? `, ${t.amount}` : ""}${t.late ? " (en retard)" : ""}, d’après un mail de ${t.mail.from}`)),
+      "Rien à faire.",
+    );
     const recent = [...todo, ...useful.filter((m) => !todo.includes(m))];
     section(
       "Derniers mails, ceux qui attendent une action d’abord",

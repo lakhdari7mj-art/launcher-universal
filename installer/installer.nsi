@@ -3,7 +3,7 @@
 Unicode true
 !include "MUI2.nsh"
 
-!define NAME "Desktop Launcher"
+!define NAME "Everdock"
 !define VERSION "0.13.0"
 !define EXE "desktop-launcher.exe"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\DesktopLauncher"

@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory essai | Out-Null
-Copy-Item "release/Desktop Launcher.exe" essai
+Copy-Item "release/Everdock.exe" essai
 
 # Un faux Steam et un faux dossier Xbox, seulement sur cette machine de test.
 $steam = "$env:RUNNER_TEMP\steam"
@@ -15,7 +15,7 @@ Set-Content "$steam\userdata\169802\config\localconfig.vdf" '"UserLocalConfigSto
 [IO.File]::WriteAllBytes("C:\.GamingRoot", [byte[]](0x52, 0x47, 0x42, 0x58, 1, 0, 0, 0) + [Text.Encoding]::Unicode.GetBytes("XboxGames`0"))
 Set-Content "C:\XboxGames\Jeu Xbox\Content\MicrosoftGame.config" '<?xml version="1.0"?><Game><Identity Name="Test.Jeu" Publisher="CN=Test"/><ExecutableList><Executable Name="a.exe" Id="Game"/></ExecutableList><ShellVisuals DefaultDisplayName="Jeu Xbox"/></Game>'
 
-$app = Start-Process (Resolve-Path "essai/Desktop Launcher.exe") -PassThru
+$app = Start-Process (Resolve-Path "essai/Everdock.exe") -PassThru
 Start-Sleep 20
 $app.Refresh()
 if ($app.HasExited) { throw "L'app s'est fermée, code $($app.ExitCode)" }
@@ -118,7 +118,7 @@ if ($gamesText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas"
 $wishes = "$env:LOCALAPPDATA\app.desktoplauncher.dashboard\souhaits.json"
 Set-Content $wishes '{"alerts":true}'
 $watch = [Diagnostics.Stopwatch]::StartNew()
-$check = Start-Process (Resolve-Path "essai/Desktop Launcher.exe") "--verifier-souhaits" -PassThru
+$check = Start-Process (Resolve-Path "essai/Everdock.exe") "--verifier-souhaits" -PassThru
 $handle = $check.Handle
 if (-not $check.WaitForExit(60000)) { throw "La vérification des souhaits ne se termine pas" }
 "Vérification des souhaits : code $($check.ExitCode), $([math]::Round($watch.Elapsed.TotalSeconds, 1)) s, pic de mémoire $([math]::Round($check.PeakWorkingSet64 / 1MB)) Mo"

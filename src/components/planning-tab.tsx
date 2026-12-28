@@ -1,0 +1,193 @@
+import { CalendarClock, Check, CircleCheck, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+
+import { AiStatus } from "@/components/ai-status";
+import { ConnectGmail } from "@/components/connect-gmail";
+import { Button } from "@/components/ui/button";
+import { Card, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { openLink } from "@/lib/deals";
+import type { MailState } from "@/lib/mails";
+import { split, type Kind, type Task } from "@/lib/planning";
+import { formatDay } from "@/lib/sorting";
+import { cn } from "@/lib/utils";
+
+const KINDS: Record<Kind, { label: string; Icon: LucideIcon; color: string }> = {
+  appointment: { label: "Rendez-vous", Icon: CalendarClock, color: "#b9b6ff" },
+  payment: { label: "Paiement", Icon: ReceiptEuro, color: "#9fe0b4" },
+  parcel: { label: "Colis", Icon: Package, color: "#ffd98a" },
+  reply: { label: "Réponse", Icon: Reply, color: "#f5a9d0" },
+  paperwork: { label: "Démarche", Icon: FileText, color: "#8fd3f0" },
+  other: { label: "À faire", Icon: ListTodo, color: "#d5dde3" },
+};
+
+const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
+
+type Props = { state: MailState; onOpenMail: (id: string) => void };
+
+const clock = (time: string) => time.replace(/^0/, "").replace(":", " h ").replace(/ 00$/, "");
+
+/** Une tâche. Le rond la coche, le reste ouvre son mail. */
+function Item({ task, state, onOpenMail, dated = false }: Props & { task: Task; dated?: boolean }) {
+  const { label, Icon, color } = KINDS[task.kind];
+  const here = state.inbox?.mails.some((m) => m.id === task.mail.id);
+  const when = task.late ? "En retard" : [dated && task.day ? sentence(formatDay(task.day).text) : null, task.time && clock(task.time)].filter(Boolean).join(", ");
+  return (
+    <li className="tile press relative rounded-xl p-3 hover:bg-[#1a242b]">
+      <div className="flex min-h-6 items-center gap-2.5">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={task.done}
+          aria-label={`Fait : ${task.title}`}
+          title={task.done ? "Remettre à faire" : "Cocher, dans l’app seulement"}
+          onClick={() => state.tick(task, !task.done)}
+          className={cn("group/check relative z-10 -m-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full", FOCUS)}
+        >
+          <span
+            className={cn(
+              "grid size-6 place-items-center rounded-full border-[1.5px] border-white/35 group-hover/check:border-ring",
+              task.done && "border-transparent bg-primary text-primary-foreground",
+            )}
+          >
+            <Check aria-hidden strokeWidth={2.6} className={cn("size-3.5 opacity-0 group-hover/check:opacity-60", task.done && "opacity-100 group-hover/check:opacity-100")} />
+          </span>
+        </button>
+        <span className={cn("min-w-0 flex-1 truncate text-sm tabular-nums", task.late ? "text-[#ffe3a8]" : when ? "font-medium" : "text-foreground/75")}>{when || label}</span>
+        <Icon aria-label={label} strokeWidth={1.7} className={cn("size-4.5 shrink-0", (task.late || !when) && "xl:max-[1500px]:hidden")} style={{ color }} />
+      </div>
+      <button
+        type="button"
+        onClick={() => (here ? onOpenMail(task.mail.id) : openLink(task.mail.link))}
+        className={cn(
+          "mt-2.5 block cursor-pointer rounded-sm text-left leading-snug font-medium break-words after:absolute after:inset-0 after:rounded-xl",
+          FOCUS,
+          task.done && "text-muted-foreground line-through",
+        )}
+      >
+        {task.title}
+        <span className="sr-only">. {here ? "Ouvrir le mail" : "Ouvrir dans Gmail"}</span>
+      </button>
+      <p className="mt-1 flex items-center gap-1.5 text-sm text-foreground/75">
+        {task.amount && <span className="shrink-0 font-medium text-foreground tabular-nums">{task.amount}</span>}
+        <span className="truncate">{task.mail.from}</span>
+        {!here && <ExternalLink aria-hidden className="size-3.5 shrink-0" />}
+      </p>
+    </li>
+  );
+}
+
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** Un groupe hors de la semaine. */
+function Group({ title, tasks, empty, dated, ...rest }: Props & { title: string; tasks: Task[]; empty: string; dated?: boolean }) {
+  return (
+    <Card className="gap-3 rounded-xl p-3 xl:min-h-0 xl:flex-1">
+      <h2 className="flex items-baseline justify-between gap-3 px-2 pt-1 text-lg">
+        {title}
+        {tasks.length > 0 && <span className="text-base text-foreground/75 tabular-nums">{tasks.length}</span>}
+      </h2>
+      {tasks.length > 0 ? (
+        <ul className="grid content-start gap-2 rounded-xl sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] overflow-x-hidden xl:scroll-area xl:min-h-0">
+          {tasks.map((t) => (
+            <Item key={t.keys[0]} task={t} dated={dated} {...rest} />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-2 pb-2 text-foreground/75">{empty}</p>
+      )}
+    </Card>
+  );
+}
+
+export function PlanningTab({ state, onOpenMail }: Props) {
+  const [showDone, setShowDone] = useState(false);
+  const { inbox, tasks } = state;
+  const { days, late, later, undated, done } = split(tasks);
+  const rest = { state, onOpenMail };
+  const left = tasks.length - done.length;
+
+  if (inbox && !inbox.gmail)
+    return (
+      <div className="flex flex-col gap-5 pr-6 pl-2">
+        <h1 className="text-[28px]">Planning</h1>
+        <Card className="items-start gap-5 py-10">
+          <CardTitle>Connecte ta boîte Gmail</CardTitle>
+          <p className="max-w-[60ch] text-muted-foreground">
+            L’IA de ton PC y trouvera tes rendez-vous, tes factures, tes colis et le reste, et les rangera ici jour par jour.
+          </p>
+          <ConnectGmail connect={state.connect} />
+        </Card>
+      </div>
+    );
+
+  return (
+    <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[28px]">
+          Planning
+          {inbox && (
+            <span className="ml-3 text-base font-normal tracking-normal text-muted-foreground">
+              {left === 0 ? "Rien à faire" : left === 1 ? "1 chose à faire" : `${left} choses à faire`}
+            </span>
+          )}
+        </h1>
+        {done.length > 0 && (
+          <Button variant="secondary" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+            <Check /> {showDone ? "Masquer ce qui est fait" : done.length === 1 ? "Voir la tâche faite" : `Voir les ${done.length} tâches faites`}
+          </Button>
+        )}
+      </header>
+      {!inbox ? (
+        <Skeleton className="h-96" />
+      ) : tasks.length === 0 ? (
+        <Card className="items-center gap-3 py-16 text-center">
+          <CircleCheck aria-hidden strokeWidth={1.3} className="size-12 text-[#9fe0b4]" />
+          <p className="max-w-[48ch] text-lg text-balance">
+            {state.ai.status === "idle" ? "Tes mails des deux dernières semaines n’attendent rien de toi." : "Rien pour l’instant. Les tâches arrivent ici quand l’IA a lu tes mails."}
+          </p>
+        </Card>
+      ) : (
+        <>
+          <section aria-label="Les sept prochains jours" className="flex flex-col gap-3 xl:grid xl:min-h-0 xl:flex-[1.35] xl:grid-cols-7">
+            {days.map(({ day, name, date, tasks }, i) => {
+              const all = i === 0 ? [...late, ...tasks] : tasks;
+              return (
+                <section
+                  key={day}
+                  aria-label={`${name} ${date}`}
+                  className={cn("glass flex min-w-0 flex-col gap-3 rounded-xl p-3 xl:min-h-0", i === 0 && "shadow-[inset_0_0_0_1px_rgb(140_208_250/0.38)]", all.length === 0 && i > 0 && "max-xl:hidden")}
+                >
+                  <h2 className="px-1.5 pt-1">
+                    <span className={cn("block text-lg leading-tight", all.length === 0 && "text-foreground/75")}>{name}</span>
+                    <span className="text-sm font-normal text-foreground/75">{date}</span>
+                  </h2>
+                  {all.length > 0 ? (
+                    <ul className="flex flex-col gap-2 rounded-xl overflow-x-hidden xl:scroll-area xl:min-h-0">
+                      {all.map((t) => (
+                        <Item key={t.keys[0]} task={t} dated={t.late} {...rest} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-1.5 text-sm text-foreground/75">Rien de prévu</p>
+                  )}
+                </section>
+              );
+            })}
+          </section>
+          <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1 xl:flex-row">
+            {showDone && done.length > 0 ? (
+              <Group title="Fait" tasks={done} empty="" {...rest} />
+            ) : (
+              <>
+                <Group title="Plus tard" tasks={later} empty="Rien au-delà de sept jours." dated {...rest} />
+                <Group title="Sans date" tasks={undated} empty="Tout a une date." {...rest} />
+              </>
+            )}
+          </div>
+        </>
+      )}
+      <AiStatus mail={state} className="text-muted-foreground" />
+    </div>
+  );
+}

@@ -8,6 +8,6 @@ pub fn agent(timeout: Duration) -> Result<ureq::Agent, String> {
         .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(8))
         .timeout(timeout)
-        .user_agent("DesktopLauncher/0.2")
+        .user_agent("Everdock")
         .build())
 }

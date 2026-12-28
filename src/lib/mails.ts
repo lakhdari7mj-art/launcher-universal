@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { plan, taskIsOver, tasksOf, toKeep, type NoteTask, type Origin, type Task } from "./planning";
 import { sampleMails, sampleNotes } from "./samples";
 import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
@@ -37,6 +38,8 @@ export type Note = {
   order: string | null;
   parcel: string | null;
   date: string | null;
+  /** Absent des notes d'avant la version 0.18 : le mail est alors relu. */
+  tasks?: NoteTask[];
 };
 export type Notes = Record<string, Note>;
 
@@ -59,8 +62,9 @@ const BATCH = 25;
 const MAX_TRIES = 2;
 
 /** Retire de la mémoire ce qui concerne des mails qui ne sont plus affichés. */
-function keep<T>(all: Record<string, T>, mails: Mail[]): Record<string, T> {
-  return Object.fromEntries(mails.filter((m) => m.id in all).map((m) => [m.id, all[m.id]]));
+function keep<T>(all: Record<string, T>, ids: Set<string>): Record<string, T> {
+  // Une tâche s'appelle « mail:rang » : elle suit son mail.
+  return Object.fromEntries(Object.entries(all).filter(([key]) => ids.has(key.replace(/:\d+$/, "")) || ids.has(key)));
 }
 
 /** Le choix fait à la main pour cet expéditeur, sinon une règle, sinon l'IA. `null` : pas encore trié. */
@@ -73,6 +77,8 @@ export function categoryOf(mail: Mail, senders: Record<string, Category>, notes:
 /** Un rendez-vous passé n'attend plus rien. Une somme due reste à payer, même en retard. */
 export function isOver(mail: Mail, note: Note, now = new Date()): boolean {
   if (note.amount && note.deadline) return false;
+  const dated = (note.tasks ?? []).filter((t) => t.day);
+  if (dated.length > 0) return dated.every((t) => taskIsOver(t, now));
   const known = [note.date, note.deadline].filter((d) => d !== null).sort().at(-1);
   // L'IA écrit parfois le jour dans une phrase sans le ranger à part.
   const day = known ?? writtenDay([mail.subject, note.action, note.reason, note.summary].join(" "), new Date(mail.date * 1000));
@@ -91,12 +97,24 @@ export function useMails(gamesReady: boolean) {
   /** Catégorie choisie à la main, par adresse d'expéditeur. */
   const [senders, setSenders] = useState<Record<string, Category>>(() => load("mail-senders", {}));
   const [done, setDone] = useState<Record<string, true>>(() => load("mail-done", {}));
+  /** Tâches du planning cochées une à une, « mail:rang ». */
+  const [ticked, setTicked] = useState<Record<string, true>>(() => load("task-done", {}));
+  /** Mails trop vieux pour Gmail, dont une date est encore à venir. */
+  const [kept, setKept] = useState<Record<string, Origin>>(() => load("mail-kept", {}));
   const [ai, setAi] = useState<AiState>({ status: "idle" });
   const lastRead = useRef(0);
   const reading = useRef(false);
   const working = useRef(false);
   const pausedUntil = useRef(0);
   const mails = useRef<Mail[]>([]);
+
+  const remember = useCallback((known: Notes) => {
+    const useful = mails.current.filter((m) => categoryOf(m, load("mail-senders", {}), known) !== "news");
+    const next = toKeep([...Object.values(load<Record<string, Origin>>("mail-kept", {})).filter((o) => !mails.current.some((m) => m.id === o.id)), ...useful], known);
+    store("mail-kept", next);
+    setKept(next);
+    return next;
+  }, []);
 
   /** `again` : la personne le demande, donc les mails en échec sont repris aussi. */
   const summarize = useCallback(async (again = false) => {
@@ -106,7 +124,7 @@ export function useMails(gamesReady: boolean) {
     const chosen = load<Record<string, Category>>("mail-senders", {});
     // Une pub reconnue n'est pas lue par l'IA : elle n'a rien à y apprendre.
     const todo = mails.current
-      .filter((m) => !known[m.id] && (tries[m.id] ?? 0) < MAX_TRIES && categoryOf(m, chosen, known) !== "news")
+      .filter((m) => !known[m.id]?.tasks && (tries[m.id] ?? 0) < MAX_TRIES && categoryOf(m, chosen, known) !== "news")
       .slice(0, BATCH);
     if (todo.length === 0) return setAi({ status: "idle" });
     working.current = true;
@@ -135,11 +153,12 @@ export function useMails(gamesReady: boolean) {
     } catch (e) {
       end = { status: "failed", reason: String(e) };
     } finally {
+      remember(known);
       if (end.status !== "ollamaClosed") void invoke("release_ai");
       working.current = false;
       setAi(end);
     }
-  }, []);
+  }, [remember]);
 
   const refresh = useCallback(async () => {
     if (reading.current) return;
@@ -151,7 +170,8 @@ export function useMails(gamesReady: boolean) {
       if (!next.error) {
         mails.current = next.mails;
         if (isTauri()) {
-          for (const name of ["notes", "mail-tries", "mail-done"]) store(name, keep(load(name, {}), next.mails));
+          const ids = new Set([...next.mails.map((m) => m.id), ...Object.keys(remember(load("notes", {})))]);
+          for (const name of ["notes", "mail-tries", "mail-done", "task-done"]) store(name, keep(load(name, {}), ids));
           // Les résumés d'avant la version 0.13, remplacés par les notes.
           localStorage.removeItem("summaries");
         }
@@ -163,7 +183,7 @@ export function useMails(gamesReady: boolean) {
       reading.current = false;
     }
     void summarize();
-  }, [summarize]);
+  }, [remember, summarize]);
 
   useEffect(() => {
     // Les jeux d'abord : il faut les connaître pour savoir si l'un d'eux tourne.
@@ -190,10 +210,12 @@ export function useMails(gamesReady: boolean) {
 
   const disconnect = useCallback(async () => {
     await invoke("disconnect_gmail");
-    for (const name of ["notes", "mail-tries", "mail-done", "mail-senders"]) store(name, {});
+    for (const name of ["notes", "mail-tries", "mail-done", "mail-senders", "task-done", "mail-kept"]) store(name, {});
     mails.current = [];
     setNotes({});
     setDone({});
+    setTicked({});
+    setKept({});
     setSenders({});
     setInbox({ gmail: null, mails: [], error: null });
   }, []);
@@ -217,7 +239,38 @@ export function useMails(gamesReady: boolean) {
       store("mail-done", next);
       return next;
     });
+    // Remettre un mail à traiter remet aussi ses tâches.
+    if (!isDone)
+      setTicked((old) => {
+        const next = Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith(`${id}:`)));
+        store("task-done", next);
+        return next;
+      });
   }, []);
+
+  /** Coche une tâche du planning. Un mail dont tout est coché est traité. */
+  const tick = useCallback(
+    (task: Task, isDone: boolean) => {
+      const nextTicked = { ...ticked };
+      const nextDone = { ...done };
+      for (const key of task.keys) {
+        const id = key.replace(/:\d+$/, "");
+        const origin = mails.current.find((m) => m.id === id) ?? kept[id] ?? task.mail;
+        const all = notes[id] ? tasksOf(origin, notes[id]).map((_, i) => `${id}:${i}`) : [key];
+        // Le mail était traité d'un bloc : ses autres tâches restent cochées.
+        if (nextDone[id]) for (const k of all) nextTicked[k] = true;
+        if (isDone) nextTicked[key] = true;
+        else delete nextTicked[key];
+        if (all.every((k) => nextTicked[k])) nextDone[id] = true;
+        else delete nextDone[id];
+      }
+      store("task-done", nextTicked);
+      store("mail-done", nextDone);
+      setTicked(nextTicked);
+      setDone(nextDone);
+    },
+    [ticked, done, notes, kept],
+  );
 
   const sorted = useMemo(() => {
     const all = inbox?.mails ?? [];
@@ -225,6 +278,7 @@ export function useMails(gamesReady: boolean) {
     const useful = all.filter((m) => categories.get(m.id) !== "news");
     return {
       categories,
+      tasks: plan([...useful, ...Object.values(kept).filter((o) => !categories.has(o.id))], notes, done, ticked),
       /** Tout sauf les newsletters et les pubs. */
       useful,
       news: all.filter((m) => categories.get(m.id) === "news"),
@@ -233,9 +287,9 @@ export function useMails(gamesReady: boolean) {
         notes,
       ),
     };
-  }, [inbox, senders, notes, done]);
+  }, [inbox, senders, notes, done, ticked, kept]);
 
-  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone };
+  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick };
 }
 
 export type MailState = ReturnType<typeof useMails>;

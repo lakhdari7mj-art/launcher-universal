@@ -79,7 +79,7 @@ mod desktop {
             unsafe {
                 match (on, self.0) {
                     (true, None) => {
-                        let reason = HSTRING::from("Desktop Launcher garde le PC allumé");
+                        let reason = HSTRING::from("Everdock garde le PC allumé");
                         let context =
                             REASON_CONTEXT { Version: 0, Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING, Reason: REASON_CONTEXT_0 { SimpleReasonString: PWSTR(reason.as_ptr() as *mut _) } };
                         let request = PowerCreateRequest(&context).map_err(|e| e.message().to_string())?;

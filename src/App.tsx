@@ -1,5 +1,5 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { useState } from "react";
 
@@ -11,6 +11,7 @@ import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
 import { PcTab } from "@/components/pc-tab";
+import { PlanningTab } from "@/components/planning-tab";
 import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -27,12 +28,13 @@ import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
-import icon from "../src-tauri/icons/64x64.png";
+import logo from "./everdock.svg";
 
 const TABS = [
   ["home", "Home", House],
   ["pc", "PC", Monitor],
   ["mails", "Mails", Mail],
+  ["planning", "Planning", CalendarDays],
   ["games", "Games", Gamepad2],
   ["chat", "Chat", MessageCircle],
 ] as const;
@@ -115,7 +117,7 @@ export default function App() {
               <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
               <div className="flex min-h-0 flex-1">
                 <motion.nav layoutRoot aria-label="Navigation" className="glass mr-4 mb-5 ml-4 flex w-16 shrink-0 flex-col items-center justify-between overflow-hidden rounded-2xl py-4 [--glow:50%_40%]">
-                  <img src={icon} alt="" draggable={false} className="mb-6 size-9" />
+                  <img src={logo} alt="" draggable={false} className="mb-6 size-9" />
                   <TabsList aria-label="Onglets" className="mb-auto">
                     {TABS.map(([value, label, Icon]) => (
                       <TabsTrigger key={value} value={value} aria-label={label} title={label}>
@@ -180,6 +182,9 @@ export default function App() {
                       selected={selected}
                       onSelect={setSelected}
                     />
+                  </TabsContent>
+                  <TabsContent value="planning">
+                    <PlanningTab state={mail} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
                     <ChatTab chat={chat} facts={{ games, mail, deals: deals.deals, weather }} />

@@ -51,7 +51,7 @@ export function ConnectGmail({ connect }: { connect: MailState["connect"] }) {
             >
               Crée un mot de passe d’application
             </a>
-            , par exemple « Desktop Launcher ».
+            , par exemple « Everdock ».
           </li>
           <li>Colle ici les 16 lettres que Google affiche.</li>
         </ol>
