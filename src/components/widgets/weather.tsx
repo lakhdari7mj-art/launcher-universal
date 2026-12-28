@@ -90,10 +90,10 @@ function Week({ days }: { days: Weather["days"] }) {
     <div className="tile rounded-xl px-2 py-4">
       <div aria-hidden className="relative mb-3 h-11">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-          <path d={line.join("")} fill="none" stroke="#8ed8f5" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+          <path d={line.join("")} fill="none" stroke="var(--accent-color)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
         </svg>
         {points.map((p) => (
-          <span key={p.x} className="absolute -m-1 size-2 rounded-full bg-[#d8f3ff]" style={{ left: `${p.x}%`, top: `${p.y}%` }} />
+          <span key={p.x} className="absolute -m-1 size-2 rounded-full bg-(--accent-strong)" style={{ left: `${p.x}%`, top: `${p.y}%` }} />
         ))}
       </div>
       <ul className="flex text-center">

@@ -1,11 +1,11 @@
-import { CalendarClock, Check, CircleCheck, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, CircleCheck, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { AgendaMenu } from "@/components/connect-agenda";
 import { ConnectGmail } from "@/components/connect-gmail";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgendaState, Moment } from "@/lib/agenda";
 import { openLink } from "@/lib/deals";
@@ -155,13 +155,16 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
       <header className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px]">
-          Planning
-          {inbox && (
-            <span className="ml-3 text-base font-normal tracking-normal text-muted-foreground">
-              {left === 0 ? "Rien à faire" : left === 1 ? "1 chose à faire" : `${left} choses à faire`}
-            </span>
-          )}
+        <h1 className="flex items-center gap-3 text-[26px]">
+          <TitleIcon icon={CalendarDays} />
+          <span>
+            Planning
+            {inbox && (
+              <span className="ml-3 text-base font-normal tracking-normal text-muted-foreground">
+                {left === 0 ? "Rien à faire" : left === 1 ? "1 chose à faire" : `${left} choses à faire`}
+              </span>
+            )}
+          </span>
         </h1>
         <div className="flex flex-wrap gap-3">
         {done.length > 0 && (

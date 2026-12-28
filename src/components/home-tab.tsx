@@ -1,4 +1,4 @@
-import { Gamepad2, Mail } from "lucide-react";
+import { Gamepad2, Mail, Sparkles } from "lucide-react";
 
 import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
@@ -13,6 +13,7 @@ import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
 import type { Shortcuts } from "@/lib/shortcuts";
+import { SECTION_THEMES } from "@/lib/theme";
 import { sky, type WeatherState } from "@/lib/weather";
 
 export function HomeTab({
@@ -26,6 +27,8 @@ export function HomeTab({
   onOpenGame,
   onOpenMail,
   onOpenTab,
+  onOpenPalette,
+  onToggleChat,
 }: {
   games: Game[];
   launch: Launch;
@@ -37,6 +40,8 @@ export function HomeTab({
   onOpenGame: (game: Game) => void;
   onOpenMail: (id: string) => void;
   onOpenTab: (tab: "pc" | "mails" | "games") => void;
+  onOpenPalette?: () => void;
+  onToggleChat?: () => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
   const { inbox, notes, todo, useful } = mail;
@@ -45,28 +50,53 @@ export function HomeTab({
     3,
   );
   const now = weather.weather && sky(weather.weather.code, weather.weather.daylight);
+
   return (
     <>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
-        <h1 className="text-[28px]">Bonjour Abder</h1>
-        <p className="flex items-center gap-4 text-foreground/75">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pr-6 pl-2">
+        <div>
+          <h1 className="text-[26px]">Bonjour Abder</h1>
+          <p className="text-sm text-muted-foreground first-letter:uppercase">{formatToday()}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {weather.weather && weather.city && now && (
             <button
               type="button"
               onClick={() => onOpenTab("pc")}
               aria-label={`${Math.round(weather.weather.temperature)} degrés à ${weather.city.name}, ${now.label}`}
-              className="press flex cursor-pointer items-center gap-2 rounded-md px-2 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+              className="press flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-white/[0.05] px-3 text-sm text-foreground/85 ring-1 ring-inset ring-white/8 outline-none hover:bg-white/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <now.Icon aria-hidden strokeWidth={1.6} className="size-5" />
-              {Math.round(weather.weather.temperature)}° à {weather.city.name}
+              <now.Icon aria-hidden strokeWidth={1.65} className="size-4.5 text-[#7cc4ff]" />
+              <span className="font-medium tabular-nums">{Math.round(weather.weather.temperature)}°</span>
+              <span className="text-muted-foreground">{weather.city.name}</span>
             </button>
           )}
-          {formatToday()}
-        </p>
+          {onToggleChat && (
+            <button
+              type="button"
+              onClick={onToggleChat}
+              className="press flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-[rgb(144_156_255/0.14)] px-3 text-sm font-medium text-[#cbd1ff] ring-1 ring-inset ring-[rgb(144_156_255/0.28)] outline-none hover:bg-[rgb(144_156_255/0.22)] focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Sparkles aria-hidden strokeWidth={1.75} className="size-4" />
+              <span>Demander à l’IA</span>
+            </button>
+          )}
+          {onOpenPalette && (
+            <button
+              type="button"
+              onClick={onOpenPalette}
+              className="press hidden h-9 cursor-pointer items-center gap-2 rounded-xl bg-white/[0.045] px-3 text-sm text-muted-foreground ring-1 ring-inset ring-white/8 outline-none hover:bg-white/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:flex"
+            >
+              <span>Commandes</span>
+              <kbd className="kbd">Ctrl K</kbd>
+            </button>
+          )}
+        </div>
       </header>
+
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
         <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(400px,54vh,640px)]" /> : empty}
+          {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(380px,52vh,600px)]" /> : empty}
           <Brief mail={mail} deals={deals} onOpenMail={onOpenMail} />
         </div>
         <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -75,9 +105,9 @@ export function HomeTab({
         </div>
         {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
-          <section className="flex flex-col gap-4.5">
+          <section className="flex flex-col gap-4">
             <h2 className="flex items-center gap-3 text-lg">
-              <TitleIcon icon={Gamepad2} />
+              <TitleIcon icon={Gamepad2} tint={SECTION_THEMES.games.accent} />
               Derniers jeux joués
             </h2>
             <GameGrid games={recent} info="last" onPick={onOpenGame} />
@@ -87,11 +117,11 @@ export function HomeTab({
           <Card className="flex-[1_1_460px]">
             <CardHeader>
               <CardTitle>
-                <TitleIcon icon={Mail} />
+                <TitleIcon icon={Mail} tint={SECTION_THEMES.mails.accent} />
                 Mails importants
               </CardTitle>
               {inbox?.gmail && (
-                <Button variant="secondary" onClick={() => onOpenTab("mails")}>
+                <Button variant="secondary" className="h-9.5 px-3.5 text-sm" onClick={() => onOpenTab("mails")}>
                   Voir tous les mails
                 </Button>
               )}
@@ -104,20 +134,19 @@ export function HomeTab({
               </p>
             )}
             {inbox?.gmail && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
-            <div className="-mx-2 flex flex-col">
-              {important.map((m, i) => (
+            <div className="-mx-2 flex flex-col gap-0.5">
+              {important.map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => onOpenMail(m.id)}
-                  style={{ "--i": i } as React.CSSProperties}
-                  className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
+                  className="press cursor-pointer rounded-xl px-3 py-2.5 text-left outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="flex justify-between gap-3">
-                    <strong className="truncate text-lg leading-tight font-medium">{m.from}</strong>
-                    <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+                  <span className="flex items-baseline justify-between gap-3">
+                    <strong className="truncate text-[16px] leading-tight font-medium">{m.from}</strong>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
                   </span>
-                  <span className="line-clamp-2 text-foreground/85">{notes[m.id]?.summary ?? m.subject}</span>
+                  <span className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{notes[m.id]?.summary ?? m.subject}</span>
                 </button>
               ))}
             </div>
@@ -126,9 +155,10 @@ export function HomeTab({
             state={deals}
             title="Promos pour toi"
             limit={3}
+            tint={SECTION_THEMES.purchases.accent}
             className="flex-[1_1_460px]"
             action={
-              <Button variant="secondary" onClick={() => onOpenTab("games")}>
+              <Button variant="secondary" className="h-9.5 px-3.5 text-sm" onClick={() => onOpenTab("games")}>
                 Voir toutes les promos
               </Button>
             }

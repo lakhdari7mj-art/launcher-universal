@@ -1,16 +1,17 @@
-import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, PackageOpen, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, PackageOpen, ShoppingBag, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { ConnectGmail } from "@/components/connect-gmail";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
 import { formatMailDate, formatPrice } from "@/lib/format";
 import type { MailState } from "@/lib/mails";
 import { expenses, month, parcels, STEPS, subscriptions, type Entry, type Parcel } from "@/lib/purchases";
 import { formatDay } from "@/lib/sorting";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const STATES = { ordered: "Commandé", shipped: "Expédié", arriving: "En livraison", pickup: "À retirer", delivered: "Livré" };
@@ -63,7 +64,15 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
       {parcel.number && (
         <button
           type="button"
-          onClick={() => void navigator.clipboard.writeText(parcel.number!).then(() => setCopied(true), () => {})}
+          onClick={() =>
+            void navigator.clipboard.writeText(parcel.number!).then(
+              () => {
+                setCopied(true);
+                toast("Numéro de suivi copié", { detail: parcel.number ?? undefined, tone: "success", duration: 2200 });
+              },
+              () => {},
+            )
+          }
           aria-label={copied ? "Copié" : `Copier le numéro de suivi ${parcel.number}`}
           className={cn("relative z-10 -my-1 flex min-w-0 cursor-pointer items-center gap-2 self-start rounded-sm py-1 text-sm text-foreground/75 tabular-nums hover:text-foreground", FOCUS)}
         >
@@ -90,7 +99,10 @@ export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMa
   if (inbox && !inbox.gmail)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[28px]">Achats</h1>
+        <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={ShoppingBag} />
+        Achats
+      </h1>
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte Gmail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">L’IA de ton PC y trouvera tes colis, tes dépenses et tes abonnements.</p>
@@ -112,7 +124,10 @@ export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMa
 
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
-      <h1 className="text-[28px]">Achats</h1>
+      <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={ShoppingBag} />
+        Achats
+      </h1>
       {!inbox ? (
         <Skeleton className="h-96" />
       ) : (

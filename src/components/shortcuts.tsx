@@ -65,7 +65,7 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
       </CardHeader>
       {!list && <Skeleton className="h-26 bg-secondary" />}
       {list && (
-        <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-x-1 gap-y-2">
+        <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-x-1 gap-y-2">
           {list.map((s, i) => (
             <li key={s.id} className="relative">
               <button

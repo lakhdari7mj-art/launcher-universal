@@ -53,7 +53,7 @@ export function Commands({ animations }: { animations: Animations }) {
       {!value && !failed && <Skeleton className="h-30" />}
       {failed && !value && <p className="text-destructive">Windows n’a pas donné l’état des commandes. Nouvel essai dans quelques secondes.</p>}
       {value && (
-        <div className="flex flex-wrap gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3.5">
           {COMMANDS.map(([name, title, on, off, On, Off]) => {
             const state = value[name];
             if (state === null) return null;
@@ -104,7 +104,7 @@ function Command({ title, status, on, Icon, onClick }: { title: string; status: 
       aria-checked={on}
       aria-label={title}
       onClick={onClick}
-      className="press relative flex h-34 flex-[1_1_160px] cursor-pointer flex-col justify-between rounded-2xl switch-card p-5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+      className="press relative flex h-34 cursor-pointer flex-col justify-between rounded-2xl switch-card p-5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
     >
       <Icon aria-hidden strokeWidth={1.25} className={cn("size-9 shrink-0", !on && "text-foreground/60")} />
       <span className="w-full min-w-0">

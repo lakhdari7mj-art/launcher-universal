@@ -20,25 +20,76 @@
 :root {
   color-scheme: dark;
   --radius: 1.125rem;
-  --background: #07090b;
-  --foreground: #f4f7f8;
-  --card: rgb(255 255 255 / 0.08);
-  --card-foreground: #f4f7f8;
-  --popover: #151c22;
-  --primary: #9accff;
-  --primary-foreground: #06131f;
-  --secondary: rgb(255 255 255 / 0.1);
-  --secondary-foreground: #f4f7f8;
-  --muted: rgb(255 255 255 / 0.1);
-  --muted-foreground: rgb(244 247 248 / 0.74);
-  --accent: rgb(255 255 255 / 0.17);
-  --accent-foreground: #f4f7f8;
-  --destructive: #ff9eae;
-  --border: rgb(255 255 255 / 0.12);
-  --input: rgb(255 255 255 / 0.1);
-  --ring: #b8dbff;
-  /* Ce qui est allumé : interrupteurs et état des commandes. */
-  --live: #57adff;
+  --background: #090b10;
+  --foreground: #f2f5fa;
+  --card: rgb(255 255 255 / 0.06);
+  --card-foreground: #f2f5fa;
+  --popover: #141821;
+  --secondary: rgb(255 255 255 / 0.075);
+  --secondary-foreground: #f2f5fa;
+  --muted: rgb(255 255 255 / 0.075);
+  --muted-foreground: rgb(232 238 248 / 0.64);
+  --accent: rgb(255 255 255 / 0.13);
+  --accent-foreground: #f2f5fa;
+  --destructive: #ff8ea1;
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.08);
+
+  /* Accent dynamique par univers (défaut : Accueil / Ciel). */
+  --accent-color: #7cc4ff;
+  --accent-strong: #b4e2ff;
+  --accent-rgb: 96 184 255;
+  --primary: var(--accent-color);
+  --primary-foreground: #071019;
+  --ring: var(--accent-color);
+  --live: var(--accent-color);
+
+  /* Courbes d'animation partagées (emil-design-eng). */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Signatures couleur sobres par univers. */
+[data-section] {
+  --primary: var(--accent-color);
+  --ring: var(--accent-color);
+  --live: var(--accent-color);
+}
+[data-section="home"] {
+  --accent-color: #7cc4ff;
+  --accent-strong: #bae4ff;
+  --accent-rgb: 96 184 255;
+}
+[data-section="pc"] {
+  --accent-color: #5ce0b8;
+  --accent-strong: #a7f3dc;
+  --accent-rgb: 76 214 174;
+}
+[data-section="mails"] {
+  --accent-color: #7ab5ff;
+  --accent-strong: #b6d6ff;
+  --accent-rgb: 106 168 255;
+}
+[data-section="planning"] {
+  --accent-color: #f8c96b;
+  --accent-strong: #fde4ab;
+  --accent-rgb: 245 190 88;
+}
+[data-section="purchases"] {
+  --accent-color: #f78ea6;
+  --accent-strong: #fec2d0;
+  --accent-rgb: 244 128 156;
+}
+[data-section="games"] {
+  --accent-color: #b59dff;
+  --accent-strong: #d9ccff;
+  --accent-rgb: 168 142 255;
+}
+[data-section="chat"] {
+  --accent-color: #9da8ff;
+  --accent-strong: #cbd1ff;
+  --accent-rgb: 144 156 255;
 }
 
 @theme inline {
@@ -74,29 +125,29 @@
 @layer base {
   * { @apply border-border outline-ring/60; }
   body { @apply font-sans text-foreground antialiased; user-select: none; }
-  h1, h2, h3 { @apply font-medium leading-tight; }
-  h1 { @apply font-normal; }
+  h1, h2, h3 { @apply font-medium leading-tight tracking-[-0.015em]; }
+  h1 { @apply font-medium tracking-[-0.025em]; }
 }
 
-/* Arrivée en douceur, chaque élément un peu après le précédent (--i). */
+/* Arrivée rapide et propre : sous 240ms, sans bloquer l'interaction. */
 @utility rise {
-  transition: opacity 340ms var(--ease-out), translate 340ms var(--ease-out);
-  transition-delay: calc(var(--i, 0) * 45ms);
-  @starting-style { opacity: 0; translate: 0 var(--from, 10px); }
-  html.still & { @starting-style { translate: none; } }
+  transition: opacity 220ms var(--ease-out), translate 220ms var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 32ms);
+  @starting-style { opacity: 0; translate: 0 var(--from, 8px); }
+  html.still & { transition-delay: 0ms; @starting-style { translate: none; } }
 }
+
 /* La fenêtre Windows est transparente : l'app dessine elle-même ses coins et son contour. */
 html, body { height: 100%; overflow: hidden; background: transparent; }
 body {
-  /* Retient aussi les éléments fixes, comme le voile des boîtes de dialogue. */
   contain: paint;
-  border-radius: 24px;
+  border-radius: 22px;
   &::after {
     content: "";
     position: fixed;
     inset: 0;
     z-index: 100;
-    border: 1px solid rgb(255 255 255 / 0.16);
+    border: 1px solid rgb(255 255 255 / 0.13);
     border-radius: inherit;
     pointer-events: none;
   }
@@ -105,132 +156,297 @@ body {
 html.maximized body { border-radius: 0; }
 html.maximized body::after { display: none; }
 
-/* Barre de défilement : un trait fin, sans flèches, plus clair sous la souris. */
-::-webkit-scrollbar { width: 12px; height: 12px; }
+/* Barre de défilement : fine, discrète, lumineuse au survol. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none; }
-::-webkit-scrollbar-track { background: transparent; margin-block: 14px; }
+::-webkit-scrollbar-track { background: transparent; margin-block: 12px; }
 ::-webkit-scrollbar-thumb {
-  border: 4px solid transparent;
+  border: 3px solid transparent;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.14) padding-box;
-  &:hover, &:active { background-color: rgb(255 255 255 / 0.36); }
+  background: rgb(255 255 255 / 0.12) padding-box;
+  &:hover, &:active { background-color: rgb(255 255 255 / 0.3); }
 }
 
-/* Une zone qui défile seule, sans entraîner le reste. Ses bords s'estompent. */
 @utility scroll-area {
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
-/* En haut, le fondu grandit avec le défilement : rien d'estompé à l'arrivée, pas de coupure nette ensuite. */
+
 @property --fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes fade-top { to { --fade: 72px; } }
+@keyframes fade-top { to { --fade: 56px; } }
 @utility scroll-fade {
-  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.12) calc(var(--fade) * 0.25), rgb(0 0 0 / 0.5) calc(var(--fade) * 0.55), rgb(0 0 0 / 0.88) calc(var(--fade) * 0.82), #000 var(--fade), #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.14) calc(var(--fade) * 0.28), rgb(0 0 0 / 0.55) calc(var(--fade) * 0.6), #000 var(--fade), #000 calc(100% - 18px), transparent);
   animation: fade-top linear both;
   animation-timeline: scroll(self);
-  animation-range: 0 96px;
+  animation-range: 0 80px;
 }
 
-/* Retour au clic, et moins de mouvement si Windows le demande. */
+/* Retour tactile au clic (150ms, explicit properties). */
 @utility press {
-  transition: transform 160ms var(--ease-out), background-color 160ms ease, color 160ms ease;
-  &:active { transform: scale(0.97); }
+  transition: transform 150ms var(--ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 180ms ease;
+  &:active { transform: scale(0.975); }
   html.still &:active { transform: none; }
 }
 
-/* Une carte presque noire, avec une lueur bleu-vert dans un coin. Opaque : les particules passent derrière. */
+/* Carte anthracite sobre, bord spéculaire fin en haut, lueur discrète dans la couleur de l'onglet. */
 @utility glass {
-  background-color: #11161a;
-  background-image: radial-gradient(90% 110% at var(--glow, 88% 112%), rgb(38 112 142 / 0.42), rgb(28 82 110 / 0.16) 45%, transparent 72%), linear-gradient(160deg, #1b2126, #11161a 65%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055), 0 18px 36px -24px rgb(0 0 0 / 0.8);
-  /* La lueur change de coin d'une carte à l'autre. */
+  background-color: #10131a;
+  background-image:
+    radial-gradient(95% 115% at var(--glow, 90% 112%), rgb(var(--accent-rgb) / 0.13), rgb(var(--accent-rgb) / 0.04) 48%, transparent 74%),
+    linear-gradient(165deg, #171b24, #10131a 62%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.075),
+    inset 0 0 0 1px rgb(255 255 255 / 0.055),
+    0 20px 40px -26px rgb(0 0 0 / 0.85);
   &:nth-child(even) { --glow: 8% 108%; }
-  /* Un panneau posé sur un autre n'a pas besoin de son propre fond. */
-  .glass & { background-color: transparent; background-image: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)); }
-}
-/* Une case de mesure dans une carte : la lueur vient d'en haut, derrière le dessin. */
-@utility tile {
-  background-color: #12191e;
-  background-image: radial-gradient(85% 75% at 50% 12%, rgb(44 124 158 / 0.36), transparent 78%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  .glass & {
+    background-color: rgb(255 255 255 / 0.035);
+    background-image: none;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055);
+  }
 }
 
-/* Commandes : un voile clair et un bord fin, sans relief. */
+/* Case intérieure (mesures, tâches, colis, suggestions) : propre, lisible, teintée avec retenue. */
+@utility tile {
+  background-color: #131720;
+  background-image: radial-gradient(90% 80% at 50% 0%, rgb(var(--accent-rgb) / 0.12), transparent 76%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    inset 0 0 0 1px rgb(255 255 255 / 0.055);
+}
+
+/* Commandes secondaires : surface nette et lisible. */
 @utility control {
-  background-color: rgb(255 255 255 / 0.075);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
-  &:hover { background-color: rgb(255 255 255 / 0.13); }
+  background-color: rgb(255 255 255 / 0.065);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: rgb(255 255 255 / 0.115);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 255 255 / 0.11);
+    }
+  }
 }
-/* L'action principale : le bleu des jauges. */
+
+/* Action principale : gradient lumineux dans la couleur de l'univers actif. */
 @utility control-primary {
-  background-image: linear-gradient(120deg, #63b7ff, #9fe2f5);
-  box-shadow: 0 8px 26px -10px rgb(80 176 240 / 0.65);
-  &:hover { filter: brightness(1.08); }
+  background-image: linear-gradient(125deg, var(--accent-color), var(--accent-strong));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 10px 26px -12px rgb(var(--accent-rgb) / 0.6);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover { filter: brightness(1.06); }
+  }
 }
-/* Le choix actif. */
+
+/* Choix actif : teinte douce et contour précis. */
 @utility control-on {
-  background-image: linear-gradient(120deg, rgb(72 158 226 / 0.42), rgb(74 170 190 / 0.3));
-  box-shadow: inset 0 0 0 1px rgb(140 208 250 / 0.38);
+  background-image: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.12));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(var(--accent-rgb) / 0.36);
 }
-/* Une carte de commande. Allumée, elle s'éclaire. */
+
+/* Carte de commande système : s'éclaire sobrement dans la couleur active. */
 @utility switch-card {
-  background-color: #11161a;
-  background-image: linear-gradient(160deg, #1b2126, #11161a 65%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055), 0 18px 36px -24px rgb(0 0 0 / 0.8);
-  &:hover { background-color: #171e23; background-image: linear-gradient(160deg, #232b31, #171e23 65%); }
-  &[aria-checked="true"] { background-image: radial-gradient(110% 120% at 0% 0%, rgb(54 132 184 / 0.55), rgb(36 96 130 / 0.2) 50%, transparent 80%), linear-gradient(160deg, #1b2126, #11161a 65%); }
+  background-color: #11151d;
+  background-image: linear-gradient(165deg, #181d27, #11151d 65%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.065),
+    inset 0 0 0 1px rgb(255 255 255 / 0.055),
+    0 18px 34px -24px rgb(0 0 0 / 0.85);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: #161b25;
+      background-image: linear-gradient(165deg, #1f2532, #161b25 65%);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.09),
+        inset 0 0 0 1px rgb(255 255 255 / 0.09),
+        0 18px 34px -24px rgb(0 0 0 / 0.85);
+    }
+  }
+  &[aria-checked="true"] {
+    background-image:
+      radial-gradient(110% 115% at 0% 0%, rgb(var(--accent-rgb) / 0.24), rgb(var(--accent-rgb) / 0.07) 52%, transparent 82%),
+      linear-gradient(165deg, #181d27, #11151d 65%);
+    box-shadow:
+      inset 0 1px 0 rgb(var(--accent-rgb) / 0.28),
+      inset 0 0 0 1px rgb(var(--accent-rgb) / 0.28),
+      0 18px 34px -24px rgb(0 0 0 / 0.85);
+  }
 }
-/* Un champ : du verre creusé. */
+
+/* Champ de saisie creusé et net. */
 @utility field {
-  background-color: rgb(0 0 0 / 0.3);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  background-color: rgb(6 8 13 / 0.52);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.09);
+}
+
+/* Badge raccourci clavier discret (Ctrl K, Ctrl J). */
+@utility kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: rgb(232 238 248 / 0.7);
+  background-color: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 1px 0 rgb(0 0 0 / 0.4);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .glass { background-image: none; }
 }
 
-/* Les boucles seulement : une fenêtre dont la sortie serait figée ne se fermerait plus. */
-.asleep :is(.animate-beam, .animate-pulse, .animate-spin) { animation-play-state: paused !important; }
+/* Animations officielles prompt-kit (Loader, TextShimmer, ThinkingBar). */
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes typing {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-2px); opacity: 1; }
+}
+@keyframes bounce-dots {
+  0%, 100% { transform: scale(0.8); opacity: 0.5; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+@keyframes wave {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.45); }
+}
+@keyframes wave-bars {
+  0%, 100% { transform: scaleY(1); opacity: 0.5; }
+  50% { transform: scaleY(0.55); opacity: 1; }
+}
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.5); opacity: 1; }
+}
+@keyframes thin-pulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.05); opacity: 0.4; }
+}
+@keyframes spinner-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@keyframes text-blink {
+  0%, 100% { color: var(--foreground); }
+  50% { color: var(--muted-foreground); }
+}
+@keyframes loading-dots {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+@keyframes voice-pulse-ring {
+  0% { transform: scale(0.92); opacity: 0.75; }
+  70% { transform: scale(1.24); opacity: 0; }
+  100% { transform: scale(1.24); opacity: 0; }
+}
+.voice-ring {
+  animation: voice-pulse-ring 1.6s var(--ease-out) infinite;
+}
+@keyframes eq-dance {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar {
+  animation: eq-dance 900ms var(--ease-in-out) infinite;
+}
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.vinyl-spin {
+  animation: vinyl-spin 6s linear infinite;
+}
 
-/* Un jeu tourne : la carte graphique est à lui. Plus de fondu, ni de glissement. */
-.light *, .light *::before, .light *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0.01s !important; animation-iteration-count: 1 !important; }
+.asleep :is(.animate-beam, .animate-pulse, .animate-spin, .ai-dot, .voice-ring, .eq-bar, .vinyl-spin, [class*="animate-["]) { animation-play-state: paused !important; }
+html.still :is(.voice-ring, .eq-bar, .vinyl-spin, [class*="animate-["]) { animation: none !important; }
 
-/* Une réponse du chat, mise en forme par assistant-ui. */
+/* Un jeu tourne : zéro surcharge GPU. */
+.light *, .light *::before, .light *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0.01s !important;
+  animation-iteration-count: 1 !important;
+}
+
+/* Animation des 3 points de réflexion de l'IA. */
+@keyframes ai-bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+  40% { transform: translateY(-3px); opacity: 1; }
+}
+.ai-dot {
+  animation: ai-bounce 1.2s var(--ease-in-out) infinite;
+}
+html.still .ai-dot {
+  animation: none;
+  opacity: 0.65;
+}
+
+/* Mise en forme Markdown des réponses du chat IA. */
 .answer {
-  > * + * { margin-top: 0.8em; }
-  ul, ol { padding-left: 1.5em; }
+  > * + * { margin-top: 0.75em; }
+  ul, ol { padding-left: 1.4em; }
   ul { list-style: disc; }
   ol { list-style: decimal; }
-  li + li, li > :is(ul, ol) { margin-top: 0.35em; }
-  li::marker { color: var(--live); }
-  strong { font-weight: 600; }
-  :is(h1, h2, h3, h4) { font-size: 1.1em; font-weight: 600; }
-  code { border-radius: 6px; background: rgb(255 255 255 / 0.1); padding: 0.1em 0.4em; font-size: 0.9em; }
-  pre { overflow-x: auto; border-radius: var(--radius-lg); background: rgb(0 0 0 / 0.3); padding: 1em; }
-  pre code { background: none; padding: 0; }
-  blockquote { border-left: 2px solid var(--live); padding-left: 1em; color: var(--muted-foreground); }
+  li + li, li > :is(ul, ol) { margin-top: 0.3em; }
+  li::marker { color: var(--accent-color); }
+  strong { font-weight: 600; color: var(--foreground); }
+  :is(h1, h2, h3, h4) { font-size: 1.05em; font-weight: 600; color: var(--foreground); letter-spacing: -0.01em; }
+  code {
+    border-radius: 6px;
+    background: rgb(var(--accent-rgb) / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.16);
+    padding: 0.12em 0.42em;
+    font-size: 0.88em;
+    color: var(--accent-strong);
+  }
+  pre {
+    overflow-x: auto;
+    border-radius: 12px;
+    background: rgb(5 7 11 / 0.7);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    padding: 0.9em 1.05em;
+  }
+  pre code { background: none; box-shadow: none; padding: 0; color: var(--foreground); }
+  blockquote {
+    border-left: 2px solid var(--accent-color);
+    background: rgb(var(--accent-rgb) / 0.06);
+    border-radius: 0 8px 8px 0;
+    padding: 0.45em 0.9em;
+    color: var(--muted-foreground);
+  }
   table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.5em 1.2em 0.5em 0; text-align: left; }
+  :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.45em 1.1em 0.45em 0; text-align: left; }
   th { font-weight: 500; color: var(--muted-foreground); }
 }
 
-/* Le curseur du minuteur : une barre épaisse, remplie jusqu'au bouton. */
+/* Curseur du minuteur : reprend la couleur active de l'onglet PC (menthe). */
 .dial {
   appearance: none;
   background: none;
 }
 .dial::-webkit-slider-runnable-track {
   height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #2f6f97, #8ed8f5 var(--at), rgb(255 255 255 / 0.12) var(--at));
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.55), var(--accent-color) var(--at), rgb(255 255 255 / 0.12) var(--at));
 }
 .dial::-webkit-slider-thumb {
   appearance: none;
-  width: 24px;
-  height: 24px;
-  margin-top: -8px;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;
   border-radius: 50%;
-  background: #f2fbff;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5), 0 0 0 5px rgb(142 216 245 / 0.22);
+  background: #f5fbff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.55), 0 0 0 5px rgb(var(--accent-rgb) / 0.24);
 }

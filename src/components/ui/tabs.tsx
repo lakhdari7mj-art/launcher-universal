@@ -22,7 +22,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative flex h-13 w-full short:h-9.5 cursor-pointer items-center justify-center text-foreground/55 transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5.5",
+        "group/nav press relative flex h-11 w-full short:h-9 cursor-pointer items-center justify-center rounded-xl text-foreground/55 outline-none hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5",
         className,
       )}
       {...props}
@@ -34,7 +34,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("mx-auto flex h-full w-full max-w-[2000px] flex-col gap-5 outline-none data-[state=inactive]:hidden *:rise [&>:nth-child(2)]:[--i:1] [&>:nth-child(3)]:[--i:2] [&>:nth-child(n+4)]:[--i:3]", className)}
+      className={cn("rise mx-auto flex h-full w-full max-w-[2000px] flex-col gap-5 outline-none data-[state=inactive]:hidden", className)}
       {...props}
     />
   );

@@ -11,6 +11,7 @@ import { Tilt } from "@/components/effects/tilt";
 import { Button } from "@/components/ui/button";
 import { formatLastPlayed, formatPlaytime, formatSize } from "@/lib/format";
 import type { Game } from "@/lib/library";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export type Launch = (game: Game) => Promise<void>;
@@ -30,7 +31,11 @@ export function PlayButton({ game, launch, size = "lg" }: { game: Game; launch: 
         disabled={status === "starting"}
         onClick={() => {
           setStatus("starting");
-          launch(game).catch(() => setStatus("failed"));
+          toast(`Lancement de ${game.name}`, { detail: `Via ${game.store}`, tone: "accent" });
+          launch(game).catch(() => {
+            setStatus("failed");
+            toast(`Impossible de lancer ${game.name}`, { tone: "error" });
+          });
         }}
       >
         <Play className={cn("fill-current transition-[translate] duration-200 ease-out", status === "starting" && "translate-x-1")} />
@@ -134,7 +139,7 @@ export function GameGrid({
                 >
                   <GameArt
                     game={game}
-                    className="absolute inset-0 size-full transition-[opacity,scale] duration-500 ease-out motion-safe:group-hover:scale-106"
+                    className="absolute inset-0 size-full transition-[opacity,scale] duration-400 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-105"
                   />
                   <span
                     aria-hidden

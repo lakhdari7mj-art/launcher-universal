@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Inbox, ListTodo, Newspaper, type LucideIcon } from "lucide-react";
+import { ChevronRight, CircleCheck, Inbox, ListTodo, Mail as MailIcon, Newspaper, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
@@ -9,7 +9,7 @@ import { Glider } from "@/components/effects/glider";
 import { CATEGORIES, ORDER } from "@/components/mail-category";
 import { Deadline, MailReader } from "@/components/mail-reader";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate } from "@/lib/format";
 import type { Mail, MailState } from "@/lib/mails";
@@ -110,14 +110,20 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
   if (!inbox)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[28px]">Mails</h1>
+        <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={MailIcon} />
+        Mails
+      </h1>
         <Skeleton className="h-96" />
       </div>
     );
   if (!inbox.gmail)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[28px]">Mails</h1>
+        <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={MailIcon} />
+        Mails
+      </h1>
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte Gmail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">
@@ -149,7 +155,10 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
 
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 panes:overflow-visible">
-      <h1 className="text-[28px]">Mails</h1>
+      <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={MailIcon} />
+        Mails
+      </h1>
       <AskMails />
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">

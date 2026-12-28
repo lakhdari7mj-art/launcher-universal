@@ -16,19 +16,21 @@ export function DealsCard({
   title,
   limit,
   action,
+  tint,
   className,
 }: {
   state: DealsState;
   title: string;
   limit?: number;
   action?: React.ReactNode;
+  tint?: string;
   className?: string;
 }) {
   return (
     <Card className={className}>
       <CardHeader>
         <CardTitle>
-          <TitleIcon icon={Tag} />
+          <TitleIcon icon={Tag} tint={tint} />
           {title}
         </CardTitle>
         {action}
@@ -82,7 +84,7 @@ export function DealList({ state: { deals, failed, refresh }, limit }: { state: 
                   <span className="block truncate text-[15px] text-muted-foreground">{formatDealEnd(deal.ends)}</span>
                 </span>
                 <span className="text-right whitespace-nowrap">
-                  <strong className="inline-block rounded-md bg-linear-to-br from-[#cfe6ff] to-primary px-2 py-0.5 text-[15px] font-semibold text-primary-foreground">
+                  <strong className="inline-block rounded-lg bg-linear-to-br from-(--accent-strong) to-(--accent-color) px-2 py-0.5 text-[14px] font-semibold text-primary-foreground">
                     {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
                   </strong>
                   <span className="mt-1 block text-[15px]">

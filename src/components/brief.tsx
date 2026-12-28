@@ -64,10 +64,10 @@ export function Brief({
       />
       <header className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-3 text-lg">
-          <TitleIcon icon={Sunrise} />
+          <TitleIcon icon={Sunrise} tint={`rgb(${glow})`} />
           Ton point du jour
         </h2>
-        <Icon aria-hidden strokeWidth={1.6} className="size-8" style={{ color: `rgb(${glow})` }} />
+        <Icon aria-hidden strokeWidth={1.6} className="size-7" style={{ color: `rgb(${glow})` }} />
       </header>
       {!connected ? (
         <>

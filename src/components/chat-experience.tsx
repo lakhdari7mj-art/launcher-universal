@@ -1,0 +1,956 @@
+import { useAuiState, type ThreadMessage } from "@assistant-ui/react";
+import {
+  ArrowUp,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  CloudSun,
+  Copy,
+  Cpu,
+  Gamepad2,
+  ListTodo,
+  Lock,
+  Mail,
+  Mic,
+  MicOff,
+  Monitor,
+  Pause,
+  Pencil,
+  Play,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Timer,
+  VolumeX,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStickToBottomContext } from "use-stick-to-bottom";
+
+import { ActionCards, type ActionCardContext } from "@/components/action-cards";
+import { AiTrouble } from "@/components/ai-trouble";
+import { ChatContainerContent, ChatContainerRoot, ChatContainerScrollAnchor } from "@/components/prompt-kit/chat-container";
+import { Loader } from "@/components/prompt-kit/loader";
+import { Message, MessageAction, MessageActions, MessageContent } from "@/components/prompt-kit/message";
+import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea } from "@/components/prompt-kit/prompt-input";
+import { PromptSuggestion } from "@/components/prompt-kit/prompt-suggestion";
+import { ScrollButton } from "@/components/prompt-kit/scroll-button";
+import { SystemMessage } from "@/components/prompt-kit/system-message";
+import { ThinkingBar } from "@/components/prompt-kit/thinking-bar";
+import { Button } from "@/components/ui/button";
+import { confirmation, said, type Action } from "@/lib/actions";
+import { describe, type ChatState, type Facts } from "@/lib/chat";
+import type { Game } from "@/lib/library";
+import { perf, programs, share } from "@/lib/pc";
+import { SECTION_THEMES, type SectionId } from "@/lib/theme";
+import type { TimerState } from "@/lib/timer";
+import { toast } from "@/lib/toast";
+import type { AiTrouble as Trouble } from "@/lib/tonight";
+import { cn } from "@/lib/utils";
+import { joinTranscript, useVoice } from "@/lib/voice";
+
+export type ChatFactsInput = Omit<Facts, "now" | "perf" | "programs">;
+export type ChatHands = {
+  chat: ChatState;
+  run: (action: Action) => Promise<string>;
+  timer: TimerState;
+  onOpenGame: (game: Game) => void;
+  onOpenTab: (tab: SectionId) => void;
+};
+
+type CategorySpec = {
+  id: string;
+  label: string;
+  Icon: LucideIcon;
+  tint: string;
+  highlight: string;
+  items: string[];
+};
+
+const messageText = (msg: ThreadMessage) =>
+  msg.content
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("")
+    .trim();
+
+/**
+ * Expérience de chat IA propulsée par prompt-kit (ChatContainer, PromptInput,
+ * Message, Markdown + CodeBlock Shiki, PromptSuggestion, Tool, ThinkingBar,
+ * Loader, SystemMessage, ScrollButton) et reliée au runtime local Ollama.
+ */
+export function ChatExperience({
+  mode,
+  chat,
+  run,
+  timer,
+  onOpenGame,
+  onOpenTab,
+  facts,
+}: ChatHands & { mode: "page" | "drawer"; facts: ChatFactsInput }) {
+  const nowPerf = perf.use().value?.at(-1) ?? null;
+  const runningPrograms = programs.use().value;
+  const messages = useAuiState((s) => s.thread.messages);
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const [input, setInput] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const compact = mode === "drawer";
+  const prefixRef = useRef("");
+
+  const inlineVoice = useVoice({
+    onComplete: (spoken) => {
+      setInput(joinTranscript(prefixRef.current, spoken));
+    },
+  });
+
+  useEffect(() => {
+    if (inlineVoice.listening && inlineVoice.transcript) {
+      setInput(joinTranscript(prefixRef.current, inlineVoice.transcript));
+    }
+  }, [inlineVoice.listening, inlineVoice.transcript]);
+
+  useEffect(() => {
+    if (inlineVoice.error) {
+      toast(inlineVoice.error, { tone: "warning" });
+    }
+  }, [inlineVoice.error]);
+
+  const toggleInlineVoice = () => {
+    if (inlineVoice.listening) {
+      inlineVoice.stop();
+    } else {
+      prefixRef.current = input.trim();
+      inlineVoice.start();
+    }
+  };
+
+  // Synchronise les faits temps réel uniquement tant que le chat (onglet ou tiroir) est affiché.
+  useEffect(() => {
+    chat.facts.current = () => describe({ ...facts, now: new Date(), perf: nowPerf, programs: runningPrograms });
+  });
+
+  const sendPrompt = (text: string) => {
+    const clean = text.trim();
+    if (!clean || isRunning) return;
+    if (inlineVoice.listening) inlineVoice.cancel();
+    setInput("");
+    chat.runtime.thread.append({ role: "user", content: [{ type: "text", text: clean }] });
+  };
+
+  const handleSubmit = () => {
+    if (isRunning) return;
+    sendPrompt(input);
+  };
+
+  const handleStop = () => {
+    chat.runtime.thread.cancelRun();
+  };
+
+  const handleReload = (index: number) => {
+    if (isRunning) return;
+    const parentId = index > 0 ? messages[index - 1].id : null;
+    chat.runtime.thread.startRun({ parentId });
+  };
+
+  const handleSaveEdit = (index: number, nextText: string) => {
+    const clean = nextText.trim();
+    setEditingId(null);
+    if (!clean) return;
+    const parentId = index > 0 ? messages[index - 1].id : null;
+    chat.runtime.thread.append({ parentId, role: "user", content: [{ type: "text", text: clean }] });
+  };
+
+  return (
+    <div data-section="chat" className="relative flex min-h-0 flex-1 flex-col">
+      <ContextStrip facts={facts} nowPerf={nowPerf} compact={compact} onSelectPrompt={sendPrompt} disabled={isRunning} />
+
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {messages.length === 0 ? (
+          <div className="scroll-area flex min-h-0 flex-1 flex-col">
+            <div className={cn("mx-auto flex w-full flex-1 flex-col", compact ? "max-w-full px-4 pt-4 pb-6" : "max-w-3xl justify-center px-6 pt-6 pb-8")}>
+              <Welcome facts={facts} compact={compact} onSelectPrompt={sendPrompt} />
+            </div>
+          </div>
+        ) : (
+          <ChatContainerRoot className="scroll-area flex-1">
+            <AutoScrollOnNewMessage count={messages.length} />
+            <ChatContainerContent
+              className={cn(
+                "mx-auto w-full gap-5",
+                compact ? "max-w-full px-4 pt-4 pb-6" : "max-w-3xl px-6 pt-6 pb-8",
+              )}
+            >
+              {messages.map((msg, index) => {
+                const isLast = index === messages.length - 1;
+                if (msg.role === "user") {
+                  if (editingId === msg.id) {
+                    return (
+                      <EditUserMessage
+                        key={msg.id}
+                        initialValue={messageText(msg)}
+                        onCancel={() => setEditingId(null)}
+                        onSave={(next) => handleSaveEdit(index, next)}
+                      />
+                    );
+                  }
+                  return (
+                    <UserRow
+                      key={msg.id}
+                      text={messageText(msg)}
+                      compact={compact}
+                      disabled={isRunning}
+                      onEdit={() => setEditingId(msg.id)}
+                    />
+                  );
+                }
+
+                return (
+                  <AssistantRow
+                    key={msg.id}
+                    message={msg}
+                    isLast={isLast}
+                    compact={compact}
+                    chat={chat}
+                    run={run}
+                    timer={timer}
+                    onOpenGame={onOpenGame}
+                    onOpenTab={onOpenTab}
+                    actionCtx={{
+                      games: facts.games,
+                      timer,
+                      run,
+                      onOpenGame,
+                      onOpenTab,
+                      onSendPrompt: sendPrompt,
+                    }}
+                    onStop={handleStop}
+                    onReload={() => handleReload(index)}
+                  />
+                );
+              })}
+              <ChatContainerScrollAnchor />
+            </ChatContainerContent>
+
+            <div className="pointer-events-none absolute right-4 bottom-3 z-10">
+              <ScrollButton
+                variant="outline"
+                size="sm"
+                aria-label="Aller en bas"
+                title="Aller en bas"
+                className="pointer-events-auto border-white/14 bg-[#151a27]/95 text-foreground hover:bg-[#1e2536]"
+              />
+            </div>
+          </ChatContainerRoot>
+        )}
+      </div>
+
+      {/* PromptInput officiel prompt-kit */}
+      <div className={cn("mx-auto w-full shrink-0", compact ? "px-3 pt-1.5 pb-3" : "max-w-[50rem] px-4 pt-2 pb-5")}>
+        <PromptInput
+          isLoading={isRunning}
+          value={input}
+          onValueChange={setInput}
+          onSubmit={handleSubmit}
+          maxHeight={180}
+          className="field rounded-3xl border-white/10 bg-[#0c0f17]/90 p-2 transition-[border-color,box-shadow] duration-150 focus-within:border-[#9da8ff]/50 focus-within:shadow-[0_0_0_3px_rgb(144_156_255/0.16)]"
+        >
+          <PromptInputTextarea
+            aria-label="Ton message"
+            placeholder="Pose une question ou donne un ordre…"
+            maxLength={4000}
+            className={cn("px-3 py-2 leading-6", compact ? "min-h-[40px] text-sm" : "min-h-[44px] text-[15px]")}
+          />
+          <PromptInputActions className="justify-between px-1.5 pt-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {inlineVoice.listening ? (
+                <span className="inline-flex items-center gap-2 rounded-full bg-[rgb(144_156_255/0.16)] px-2.5 py-1 text-[11px] font-medium text-[#d4d9ff] ring-1 ring-inset ring-[rgb(144_156_255/0.35)]">
+                  <span aria-hidden className="flex h-3.5 items-center gap-0.5">
+                    {inlineVoice.levels.slice(1, 8).map((level, i) => (
+                      <span
+                        key={i}
+                        className="h-full w-0.5 rounded-full bg-[#9da8ff] transition-transform duration-75 ease-out"
+                        style={{ transform: `scaleY(${level.toFixed(3)})` }}
+                      />
+                    ))}
+                  </span>
+                  <span>À l’écoute…</span>
+                </span>
+              ) : (
+                !compact && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.04] px-2.5 py-1 text-[11px] text-muted-foreground">
+                    <Zap aria-hidden className="size-3 text-[#9da8ff]" />
+                    Ordres système & IA locale
+                  </span>
+                )
+              )}
+              {input.length > 0 && !inlineVoice.listening && (
+                <span className="px-1.5 text-[11px] text-muted-foreground/70 tabular-nums">{input.length} / 4000</span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {!isRunning && (
+                <PromptInputAction tooltip={inlineVoice.listening ? "Arrêter la dictée" : "Dicter au micro (Alt+V)"}>
+                  <Button
+                    type="button"
+                    variant={inlineVoice.listening ? "default" : "ghost"}
+                    size="icon"
+                    onClick={toggleInlineVoice}
+                    aria-pressed={inlineVoice.listening}
+                    aria-label={inlineVoice.listening ? "Arrêter la dictée vocale" : "Dictée vocale"}
+                    className={cn(
+                      "relative size-9 rounded-full",
+                      inlineVoice.listening && "bg-linear-to-br from-[#9da8ff] to-[#5ce0b8] text-[#071019]",
+                    )}
+                  >
+                    {inlineVoice.listening && <span aria-hidden className="voice-ring pointer-events-none absolute -inset-1 rounded-full border border-[#9da8ff]/60" />}
+                    {inlineVoice.supported ? <Mic className="size-4!" /> : <MicOff className="size-4! opacity-50" />}
+                  </Button>
+                </PromptInputAction>
+              )}
+              {isRunning ? (
+                <PromptInputAction tooltip="Arrêter la réponse">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    onClick={handleStop}
+                    aria-label="Arrêter la réponse"
+                    className="size-9 rounded-full"
+                  >
+                    <Square className="size-3.5! fill-current" />
+                  </Button>
+                </PromptInputAction>
+              ) : (
+                <PromptInputAction tooltip="Envoyer (Entrée)">
+                  <Button
+                    type="button"
+                    size="icon"
+                    disabled={!input.trim()}
+                    onClick={handleSubmit}
+                    aria-label="Envoyer"
+                    className="size-9 rounded-full"
+                  >
+                    <ArrowUp className="size-4.5!" />
+                  </Button>
+                </PromptInputAction>
+              )}
+            </div>
+          </PromptInputActions>
+        </PromptInput>
+        {!compact && (
+          <p className="mt-2 flex items-center justify-between px-3 text-[11px] text-muted-foreground/65">
+            <span>Entrée pour envoyer · Maj+Entrée pour un saut de ligne</span>
+            <span>Conversation éphémère en mémoire locale</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Ramène automatiquement la conversation en bas dès qu'un nouveau message arrive. */
+function AutoScrollOnNewMessage({ count }: { count: number }) {
+  const { scrollToBottom } = useStickToBottomContext();
+  const prev = useRef(count);
+  useEffect(() => {
+    if (count > prev.current) {
+      void scrollToBottom("smooth");
+    }
+    prev.current = count;
+  }, [count, scrollToBottom]);
+  return null;
+}
+
+/** Bandeau de contexte en direct (pilules PromptSuggestion cliquables). */
+function ContextStrip({
+  facts,
+  nowPerf,
+  compact,
+  onSelectPrompt,
+  disabled,
+}: {
+  facts: ChatFactsInput;
+  nowPerf: ReturnType<typeof perf.use>["value"] extends (infer T)[] | null | undefined ? T | null : null;
+  compact: boolean;
+  onSelectPrompt: (prompt: string) => void;
+  disabled: boolean;
+}) {
+  const pills = useMemo(() => {
+    const out: { key: string; Icon: LucideIcon; tint: string; text: string; prompt: string }[] = [];
+    if (nowPerf) {
+      const ram = Math.round(share(nowPerf.memoryUsed, nowPerf.memoryTotal));
+      out.push({
+        key: "pc",
+        Icon: Cpu,
+        tint: SECTION_THEMES.pc.accent,
+        text: `CPU ${Math.round(nowPerf.cpu)} % · RAM ${ram} %`,
+        prompt: "Analyse l’état actuel de mon PC et dis-moi ce qui consomme le plus.",
+      });
+    }
+    if (facts.mail.inbox?.gmail) {
+      const todoCount = facts.mail.todo.length;
+      const unreadCount = facts.mail.useful.filter((m) => m.unread).length;
+      out.push({
+        key: "mails",
+        Icon: Mail,
+        tint: SECTION_THEMES.mails.accent,
+        text: todoCount > 0 ? `${todoCount} à traiter` : `${unreadCount} non lu${unreadCount > 1 ? "s" : ""}`,
+        prompt: "Résume mes derniers mails importants et ce que je dois faire en priorité.",
+      });
+    }
+    if (facts.agenda.length > 0) {
+      out.push({
+        key: "agenda",
+        Icon: CalendarDays,
+        tint: SECTION_THEMES.planning.accent,
+        text: `${facts.agenda.length} événement${facts.agenda.length > 1 ? "s" : ""}`,
+        prompt: "Qu’est-ce qui est prévu dans mon agenda et mon planning cette semaine ?",
+      });
+    }
+    if (facts.games.length > 0) {
+      out.push({
+        key: "games",
+        Icon: Gamepad2,
+        tint: SECTION_THEMES.games.accent,
+        text: `${facts.games.length} jeu${facts.games.length > 1 ? "x" : ""}`,
+        prompt: "À quels jeux installés je n’ai pas joué depuis longtemps ?",
+      });
+    }
+    if (!compact && facts.weather.weather && facts.weather.city) {
+      out.push({
+        key: "weather",
+        Icon: CloudSun,
+        tint: SECTION_THEMES.home.accent,
+        text: `${Math.round(facts.weather.weather.temperature)}° ${facts.weather.city.name}`,
+        prompt: "Quel temps va-t-il faire ces prochains jours ?",
+      });
+    }
+    return out;
+  }, [facts, nowPerf, compact]);
+
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-1.5 border-b border-white/7",
+        compact ? "flex-wrap px-4 py-2.5" : "overflow-x-auto px-6 py-3 [scrollbar-width:none]",
+      )}
+    >
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[rgb(144_156_255/0.14)] px-2.5 py-1 text-[11px] font-medium text-[#cbd1ff] ring-1 ring-inset ring-[rgb(144_156_255/0.26)]">
+        <Lock aria-hidden className="size-3" />
+        Local · Ollama
+      </span>
+      {pills.map(({ key, Icon, tint, text, prompt }) => (
+        <PromptSuggestion
+          key={key}
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onSelectPrompt(prompt)}
+          title={`Demander : ${prompt}`}
+          className="h-7 shrink-0 gap-1.5 border-white/8 bg-white/[0.04] px-2.5 text-[11px] font-medium text-foreground/80 hover:bg-white/[0.09] hover:text-foreground"
+        >
+          <Icon aria-hidden className="size-3! shrink-0" style={{ color: tint }} />
+          <span className="whitespace-nowrap tabular-nums">{text}</span>
+        </PromptSuggestion>
+      ))}
+    </div>
+  );
+}
+
+/** Accueil interactif façon prompt-kit : catégories filtrables + suggestions surlignées + ordres rapides. */
+function Welcome({
+  facts,
+  compact,
+  onSelectPrompt,
+}: {
+  facts: ChatFactsInput;
+  compact: boolean;
+  onSelectPrompt: (prompt: string) => void;
+}) {
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const topGame = facts.games[0]?.name;
+  const todoCount = facts.mail.todo.length;
+
+  const categories = useMemo<CategorySpec[]>(
+    () => [
+      {
+        id: "planning",
+        label: "Planning & Mails",
+        Icon: ListTodo,
+        tint: SECTION_THEMES.planning.accent,
+        highlight: "cette semaine",
+        items: [
+          todoCount > 0
+            ? `Résume mes ${todoCount} mails à traiter en priorité cette semaine`
+            : "Qu’est-ce que je dois faire cette semaine ?",
+          "Quels sont mes prochains rendez-vous et colis attendus cette semaine ?",
+          "Est-ce que j’ai des paiements ou factures à régler bientôt ?",
+        ],
+      },
+      {
+        id: "pc",
+        label: "PC & Perf",
+        Icon: Monitor,
+        tint: SECTION_THEMES.pc.accent,
+        highlight: "mon PC",
+        items: [
+          "Qu’est-ce qui utilise le plus mon PC en ce moment ?",
+          "Est-ce que la température et la mémoire de mon PC sont normales ?",
+          "Combien d’espace disque reste-t-il sur mon PC ?",
+        ],
+      },
+      {
+        id: "games",
+        label: "Jeux & Promos",
+        Icon: Gamepad2,
+        tint: SECTION_THEMES.games.accent,
+        highlight: "jeux",
+        items: [
+          "À quels jeux installés je n’ai pas joué depuis longtemps ?",
+          "Propose-moi un de mes jeux pour une session rapide ce soir",
+          "Quelles sont les meilleures promos jeux du moment ?",
+        ],
+      },
+      {
+        id: "orders",
+        label: "Ordres rapides",
+        Icon: Zap,
+        tint: SECTION_THEMES.chat.accent,
+        highlight: "Mets",
+        items: [
+          "Mets un minuteur de 20 minutes",
+          "Coupe le son",
+          "Mets la musique en pause",
+          ...(topGame ? [`Lance ${topGame}`] : []),
+        ],
+      },
+    ],
+    [todoCount, topGame],
+  );
+
+  const selectedCat = categories.find((c) => c.id === activeCategory) ?? null;
+
+  const quickOrders = useMemo(() => {
+    const items: { Icon: LucideIcon; label: string; prompt: string }[] = [
+      { Icon: Timer, label: "Minuteur 20 min", prompt: "Mets un minuteur de 20 minutes" },
+      { Icon: VolumeX, label: "Couper le son", prompt: "Coupe le son" },
+      { Icon: Pause, label: "Pause musique", prompt: "Mets la musique en pause" },
+    ];
+    if (topGame) items.unshift({ Icon: Play, label: `Lancer ${topGame}`, prompt: `Lance ${topGame}` });
+    return items.slice(0, compact ? 3 : 4);
+  }, [topGame, compact]);
+
+  return (
+    <div className="my-auto flex w-full flex-col gap-5 py-2">
+      <div className="flex items-center gap-3.5">
+        <span
+          aria-hidden
+          className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[rgb(144_156_255/0.16)] text-[#c3caff] ring-1 ring-inset ring-[rgb(144_156_255/0.32)]"
+        >
+          <Sparkles strokeWidth={1.7} className="size-5.5" />
+        </span>
+        <div>
+          <h2 className={cn("font-medium tracking-[-0.02em] text-balance", compact ? "text-xl" : "text-[clamp(26px,2.8vw,34px)]")}>
+            Comment puis-je t’aider ?
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Propulsé par Ollama sur ton PC · pose une question ou exécute un ordre système.
+          </p>
+        </div>
+      </div>
+
+      {/* Pilules de catégories PromptSuggestion */}
+      <div className="flex flex-wrap gap-2">
+        {categories.map(({ id, label, Icon, tint }) => {
+          const active = activeCategory === id;
+          return (
+            <PromptSuggestion
+              key={id}
+              variant={active ? "default" : "outline"}
+              size="sm"
+              onClick={() => setActiveCategory(active ? null : id)}
+              className={cn(
+                "h-9 gap-2 px-3.5 text-xs font-medium",
+                active
+                  ? "bg-none bg-[rgb(144_156_255/0.24)] text-[#dde1ff] shadow-[inset_0_0_0_1px_rgb(144_156_255/0.45)]"
+                  : "border-white/10 bg-white/[0.04] text-foreground/85 hover:bg-white/[0.08]",
+              )}
+            >
+              <Icon aria-hidden className="size-3.5!" style={{ color: active ? "#dde1ff" : tint }} />
+              {label}
+            </PromptSuggestion>
+          );
+        })}
+      </div>
+
+      {/* Liste de suggestions filtrées avec surlignage PromptSuggestion, ou cartes par défaut */}
+      {selectedCat ? (
+        <div className="tile flex flex-col gap-1 rounded-2xl p-2">
+          {selectedCat.items.map((item) => (
+            <PromptSuggestion
+              key={item}
+              highlight={selectedCat.highlight}
+              onClick={() => onSelectPrompt(item)}
+              className="h-auto min-h-10 rounded-xl px-3 py-2 text-left text-sm whitespace-normal hover:bg-white/[0.07]"
+            >
+              {item}
+            </PromptSuggestion>
+          ))}
+        </div>
+      ) : (
+        <div className={cn("grid gap-2.5", compact ? "grid-cols-1" : "sm:grid-cols-3")}>
+          {categories.slice(0, 3).map(({ id, label, Icon, tint, items }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectPrompt(items[0])}
+              className="tile press flex cursor-pointer flex-col items-start gap-3 rounded-2xl p-4 text-left outline-none hover:bg-[#191f2d] focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                aria-hidden
+                className="grid size-8.5 place-items-center rounded-xl"
+                style={{
+                  color: tint,
+                  backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`,
+                  boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 24%, transparent)`,
+                }}
+              >
+                <Icon strokeWidth={1.75} className="size-4.5" />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-foreground">{label}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{items[0]}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Chips d'ordres rapides */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground/75">Actions en 1 clic :</span>
+        {quickOrders.map(({ Icon, label, prompt }) => (
+          <PromptSuggestion
+            key={prompt}
+            variant="outline"
+            size="sm"
+            onClick={() => onSelectPrompt(prompt)}
+            className="h-8 gap-1.5 border-white/10 bg-white/[0.04] px-3 text-xs text-foreground/85 hover:bg-white/[0.09]"
+          >
+            <Icon aria-hidden className="size-3.5! text-[#9da8ff]" />
+            <span className="max-w-[20ch] truncate">{label}</span>
+          </PromptSuggestion>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UserRow({
+  text,
+  compact,
+  disabled,
+  onEdit,
+}: {
+  text: string;
+  compact: boolean;
+  disabled: boolean;
+  onEdit: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = () => {
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        toast("Message copié", { tone: "success", duration: 1800 });
+        window.setTimeout(() => setCopied(false), 1600);
+      },
+      () => {},
+    );
+  };
+
+  return (
+    <Message className="group/message flex-col items-end gap-1">
+      <MessageContent
+        className={cn(
+          "rounded-2xl rounded-br-md bg-[rgb(144_156_255/0.18)] leading-relaxed whitespace-pre-wrap text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(144_156_255/0.32)] [overflow-wrap:anywhere]",
+          compact ? "max-w-[90%] px-3.5 py-2.5 text-sm" : "max-w-[80%] px-4.5 py-3 text-[15px]",
+        )}
+      >
+        {text}
+      </MessageContent>
+      <MessageActions className="gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100">
+        <MessageAction tooltip={copied ? "Copié" : "Copier"}>
+          <Button variant="ghost" size="icon" onClick={copy} aria-label="Copier" className="size-7.5 rounded-lg">
+            {copied ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
+          </Button>
+        </MessageAction>
+        <MessageAction tooltip="Modifier la question">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={disabled}
+            onClick={onEdit}
+            aria-label="Modifier la question"
+            className="size-7.5 rounded-lg"
+          >
+            <Pencil className="size-3.5!" />
+          </Button>
+        </MessageAction>
+      </MessageActions>
+    </Message>
+  );
+}
+
+function EditUserMessage({
+  initialValue,
+  onCancel,
+  onSave,
+}: {
+  initialValue: string;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState(initialValue);
+  return (
+    <PromptInput
+      value={draft}
+      onValueChange={setDraft}
+      onSubmit={() => onSave(draft)}
+      className="field w-full rounded-2xl border-[#9da8ff]/40 bg-[#0d1019] p-2"
+    >
+      <PromptInputTextarea aria-label="Modifier la question" autoFocus className="min-h-[44px] px-2.5 py-1.5 text-sm" />
+      <PromptInputActions className="justify-end pt-1">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Annuler
+        </Button>
+        <Button type="button" size="sm" disabled={!draft.trim()} onClick={() => onSave(draft)}>
+          Envoyer
+        </Button>
+      </PromptInputActions>
+    </PromptInput>
+  );
+}
+
+function AssistantRow({
+  message,
+  isLast,
+  compact,
+  chat,
+  run,
+  timer,
+  onOpenGame,
+  onOpenTab,
+  actionCtx,
+  onStop,
+  onReload,
+}: ChatHands & {
+  message: ThreadMessage;
+  isLast: boolean;
+  compact: boolean;
+  actionCtx: ActionCardContext;
+  onStop: () => void;
+  onReload: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const text = messageText(message);
+  const custom = (message.metadata?.custom ?? {}) as {
+    acted?: boolean;
+    ask?: Action;
+    actions?: Action[];
+    trouble?: Trouble;
+  };
+  const acted = custom.acted === true;
+  const ask = custom.ask;
+  const executedActions = custom.actions;
+  const trouble = custom.trouble;
+  const streaming = message.status?.type === "running";
+  const waiting = streaming && text.length === 0;
+  const stopped = message.status?.type === "incomplete" && message.status.reason === "cancelled";
+
+  const hasCards = Boolean(executedActions && executedActions.length > 0);
+  // Si toutes les actions ont renvoyé leur phrase standard, la carte dédiée suffit (pas de doublon verbeux).
+  const expectedStandard = hasCards ? executedActions!.map(said).join("\n\n") : "";
+  const showText = !waiting && text.length > 0 && (!hasCards || Boolean(ask) || text !== expectedStandard);
+
+  const copy = () => {
+    if (!text) return;
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        toast("Réponse copiée", { tone: "success", duration: 1800 });
+        window.setTimeout(() => setCopied(false), 1600);
+      },
+      () => {},
+    );
+  };
+
+  return (
+    <Message className={cn("group/message items-start", compact ? "gap-2.5" : "gap-3.5")}>
+      <span
+        className={cn(
+          "relative mt-0.5 grid shrink-0 place-items-center rounded-xl bg-[rgb(144_156_255/0.14)] text-[#c3caff] ring-1 ring-inset ring-[rgb(144_156_255/0.28)]",
+          compact ? "size-7.5" : "size-8.5",
+          streaming && "ring-[rgb(144_156_255/0.6)]",
+        )}
+      >
+        <Sparkles aria-hidden strokeWidth={1.7} className={compact ? "size-3.5" : "size-4"} />
+        {streaming && <Loader variant="pulse-dot" size="sm" className="absolute -right-0.5 -bottom-0.5" />}
+      </span>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        {waiting ? (
+          <WaitingThinking onStop={onStop} />
+        ) : hasCards ? (
+          <ActionCards actions={executedActions!} ctx={actionCtx} />
+        ) : null}
+
+        {showText && (
+          <MessageContent
+            markdown
+            className={cn(
+              "answer rounded-none bg-transparent p-0 leading-relaxed text-foreground",
+              compact ? "text-sm" : "text-[15px]",
+            )}
+          >
+            {text}
+          </MessageContent>
+        )}
+
+        {ask && (
+          <ConfirmAction
+            id={message.id}
+            isLast={isLast}
+            action={ask}
+            chat={chat}
+            run={run}
+            timer={timer}
+            onOpenGame={onOpenGame}
+            onOpenTab={onOpenTab}
+          />
+        )}
+
+        {stopped && (
+          <SystemMessage variant="action" fill className="py-1.5 text-xs text-muted-foreground">
+            Réponse arrêtée.
+          </SystemMessage>
+        )}
+
+        {trouble && (
+          <SystemMessage variant="error" fill role="alert">
+            <AiTrouble trouble={trouble} />
+          </SystemMessage>
+        )}
+
+        {!streaming && text.length > 0 && (
+          <MessageActions
+            className={cn(
+              "-ml-1.5 gap-0.5 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100",
+              isLast ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <MessageAction tooltip={copied ? "Copié" : "Copier la réponse"}>
+              <Button variant="ghost" size="icon" onClick={copy} aria-label="Copier" className="size-7.5 rounded-lg">
+                {copied ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
+              </Button>
+            </MessageAction>
+            {!acted && (
+              <MessageAction tooltip="Refaire la réponse">
+                <Button variant="ghost" size="icon" onClick={onReload} aria-label="Refaire la réponse" className="size-7.5 rounded-lg">
+                  <RefreshCw className="size-3.5!" />
+                </Button>
+              </MessageAction>
+            )}
+          </MessageActions>
+        )}
+      </div>
+    </Message>
+  );
+}
+
+/** Barre de réflexion prompt-kit (Loader wave + ThinkingBar TextShimmer). */
+function WaitingThinking({ onStop }: { onStop: () => void }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const label =
+    seconds >= 4
+      ? `Chargement du modèle local Ollama… (${seconds} s)`
+      : seconds >= 2
+        ? `Réflexion en cours… (${seconds} s)`
+        : "Réflexion en cours…";
+
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.035] px-3.5 py-2.5">
+      <Loader variant="wave" size="sm" />
+      <ThinkingBar text={label} onStop={onStop} stopLabel="Arrêter" className="min-w-0 flex-1 text-sm" />
+    </div>
+  );
+}
+
+/** Confirmation d'action sensible avec SystemMessage de prompt-kit. */
+function ConfirmAction({
+  id,
+  isLast,
+  action,
+  chat,
+  run,
+}: ChatHands & { id: string; isLast: boolean; action: Action }) {
+  const button = confirmation(action)?.button;
+  const answer = chat.answers[id];
+
+  if (answer) {
+    return (
+      <SystemMessage
+        variant="action"
+        fill
+        icon={<CheckCircle2 className="size-4 text-[#5ce0b8]" />}
+        className="border-[rgb(76_214_174/0.28)] bg-[rgb(76_214_174/0.09)] text-[#9ef5db]"
+      >
+        {answer}
+      </SystemMessage>
+    );
+  }
+
+  if (!isLast) {
+    return (
+      <SystemMessage variant="action" fill className="text-muted-foreground">
+        Sans réponse, aucune action n’a été exécutée.
+      </SystemMessage>
+    );
+  }
+
+  return (
+    <SystemMessage
+      variant="warning"
+      fill
+      icon={<ShieldAlert className="size-4 text-[#f8c96b]" />}
+      className="flex-wrap gap-3 py-2.5 pr-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="font-medium">Confirmation requise avant exécution</span>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            className="bg-[#f8c96b] bg-none text-[#1a1306] shadow-none hover:brightness-105"
+            onClick={() => {
+              chat.answer(id, said(action));
+              void run(action).then((text) => chat.answer(id, text));
+            }}
+          >
+            {button}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => chat.answer(id, "D’accord, je ne fais rien.")}>
+            Annuler
+          </Button>
+        </div>
+      </div>
+    </SystemMessage>
+  );
+}

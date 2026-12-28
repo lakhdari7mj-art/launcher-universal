@@ -6,6 +6,7 @@ import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
 import { curve, followBehind, followsBehind, perf, share, shortName, trend, type Perf } from "@/lib/pc";
+import { SECTION_THEMES } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const HOT = 85;
@@ -23,12 +24,12 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="h-32 w-full overflow-visible border-b border-white/12">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#4fb4ee" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#4fb4ee" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--accent-color)" stopOpacity="0.4" />
+          <stop offset="1" stopColor="var(--accent-color)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {main && <path d={main.area} fill={`url(#${id})`} />}
-      {main && <path d={main.line} fill="none" stroke="#c4ecff" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      {main && <path d={main.line} fill="none" stroke="var(--accent-strong)" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
       {other && (
         <path d={other.line} fill="none" stroke="var(--foreground)" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
       )}
@@ -37,9 +38,9 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
 }
 
 /** Un demi-cadran gradué. */
-function Gauge({ value, alert, className }: { value: number; alert?: boolean; className?: string }) {
+function Gauge({ value, alert, color: customColor, className }: { value: number; alert?: boolean; color?: string; className?: string }) {
   const id = useId();
-  const color = alert ? "var(--destructive)" : "#5fc4ff";
+  const color = alert ? "var(--destructive)" : (customColor ?? "var(--accent-color)");
   const arc = "M22 100A78 78 0 0 1 178 100";
   return (
     <svg viewBox="0 0 200 106" aria-hidden className={cn("mx-auto block h-32 max-w-full overflow-visible", className)}>
@@ -47,7 +48,7 @@ function Gauge({ value, alert, className }: { value: number; alert?: boolean; cl
         <linearGradient id={id} x1="22" y1="0" x2="178" y2="0" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor={color} stopOpacity="0.25" />
           <stop offset="0.6" stopColor={color} />
-          <stop offset="1" stopColor="#c4f0ff" />
+          <stop offset="1" stopColor={alert ? "#ffc2ce" : "var(--accent-strong)"} />
         </linearGradient>
       </defs>
       <path d="M12 100A88 88 0 0 1 188 100" fill="none" stroke="#fff" strokeOpacity="0.32" strokeWidth="4" pathLength="100" strokeDasharray="0.35 1.898" />
@@ -241,8 +242,11 @@ function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
 
 export function Bar({ value, full }: { value: number; full?: boolean }) {
   return (
-    <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-secondary">
-      <span className={cn("block h-full rounded-full", full ? "bg-destructive" : "bg-linear-to-r from-[#2a6f96] to-[#7fd4ff]")} style={{ width: `${Math.max(1, value)}%` }} />
+    <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-white/10">
+      <span
+        className={cn("block h-full rounded-full transition-[width] duration-300 ease-out", full ? "bg-destructive" : "bg-linear-to-r from-[rgb(var(--accent-rgb)/0.65)] to-(--accent-color)")}
+        style={{ width: `${Math.max(1, value)}%` }}
+      />
     </span>
   );
 }
@@ -267,7 +271,7 @@ export function PerfSummary({ onOpen, className }: { onOpen: () => void; classNa
       >
         <span className="flex min-h-11 items-center justify-between text-lg font-medium">
           <span className="flex items-center gap-3">
-            <TitleIcon icon={Activity} />
+            <TitleIcon icon={Activity} tint={SECTION_THEMES.pc.accent} />
             Ton PC
           </span>
           <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
@@ -277,7 +281,7 @@ export function PerfSummary({ onOpen, className }: { onOpen: () => void; classNa
           {main.map(([name, load, extra]) => (
             <span key={name} className="min-w-0 text-center">
               <span className="relative block">
-                <Gauge value={load} className="h-auto w-full max-w-40" />
+                <Gauge value={load} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
                 <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{percent(load)}</span>
               </span>
               <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>

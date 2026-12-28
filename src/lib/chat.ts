@@ -166,8 +166,8 @@ export function toSend(messages: readonly Written[]): Sent[] {
   });
 }
 
-/** Une réponse sans IA. `ask` : l'action attend un oui. */
-export type Acted = { text: string; ask?: Action };
+/** Une réponse sans IA. `ask` : l'action attend un oui. `actions` : actions exécutées pour leurs cartes dédiées. */
+export type Acted = { text: string; ask?: Action; actions?: Action[] };
 export type Act = (text: string) => Promise<Acted | null>;
 
 /** Relie assistant-ui à l'IA du PC. `facts` est lu au moment de chaque question, et `act` essaie d'abord d'y voir un ordre. */
@@ -177,7 +177,10 @@ export function localModel(facts: () => string, act: Act = async () => null): Ch
       const last = messages.at(-1);
       const acted = last?.role === "user" ? await act(textOf(last)) : null;
       if (acted) {
-        yield { content: [{ type: "text", text: acted.text }], metadata: { custom: { acted: true, ask: acted.ask } } };
+        yield {
+          content: [{ type: "text", text: acted.text }],
+          metadata: { custom: { acted: true, ask: acted.ask, actions: acted.actions } },
+        };
         return;
       }
       if (abortSignal.aborted) return;

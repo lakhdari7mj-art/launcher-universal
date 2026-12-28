@@ -1,4 +1,4 @@
-import { CloudSun, LayoutGrid, ListTree, Music, NotebookPen, Timer } from "lucide-react";
+import { CloudSun, LayoutGrid, ListTree, Monitor, Music, NotebookPen, Timer } from "lucide-react";
 import { useState } from "react";
 
 import { CleanupButton } from "@/components/cleanup";
@@ -7,6 +7,7 @@ import { Commands, type Animations } from "@/components/commands";
 import { PerfPanel } from "@/components/perf";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { TitleIcon } from "@/components/ui/card";
 import { Menu, MenuCheck, MenuContent, MenuTrigger } from "@/components/ui/menu";
 import { MusicWidget } from "@/components/widgets/music";
 import { NotesWidget } from "@/components/widgets/notes";
@@ -60,9 +61,12 @@ export function PcTab({
   return (
     <>
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 pr-6 pl-2">
-        <h1 className="text-[28px]">
-          PC
-          <Uptime />
+        <h1 className="flex items-center gap-3 text-[26px]">
+          <TitleIcon icon={Monitor} />
+          <span>
+            PC
+            <Uptime />
+          </span>
         </h1>
         <div className="flex flex-wrap items-center justify-end gap-3">
           <CleanupButton games={games} />
