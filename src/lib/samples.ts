@@ -3,6 +3,7 @@ import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Note, Notes } from "./mails";
+import type { Entry, Ledger } from "./purchases";
 import type { NoteTask } from "./planning";
 import type { Perf, Program, Sound, Switches } from "./pc";
 import type { Answer, Source } from "./questions";
@@ -76,6 +77,28 @@ export const sampleMails: Mail[] = [
   mail("11", "Voyages Exemple", 28, false, "Des vols à petit prix", "Nos offres de janvier.", { ad: true, list: true }),
 ];
 
+const buy = (id: string, from: string, site: string, daysAgo: number, amount: string, more: Partial<Entry> = {}): [string, Entry] => [
+  id,
+  { id, from, address: `info@${site}`, subject: `Ton reçu ${from}`, date: now - daysAgo * 86400, link: "https://mail.google.com/mail/", amount, payment: "paid", recurring: false, period: null, service: null, next: null, spending: "other", order: id, parcel: null, delivery: null, day: null, ...more },
+];
+const pays = (id: string, from: string, site: string, daysAgo: number, amount: string, period: Entry["period"], more: Partial<Entry> = {}) => buy(id, from, site, daysAgo, amount, { recurring: true, period, service: from, ...more });
+export const sampleLedger = (): Ledger =>
+  Object.fromEntries([
+    buy("s1", "Deliveroo", "deliveroo.fr", 1, "24,80 €"),
+    buy("s2", "Uber Eats", "ubereats.com", 6, "18,40 €"),
+    buy("s3", "Amazon", "amazon.fr", 9, "46,99 €", { delivery: "shipped", parcel: "EX40018", date: now - 86400 }),
+    buy("s4", "Steam", "steampowered.com", 12, "29,99 €"),
+    buy("s5", "SNCF Connect", "sncf-connect.com", 15, "57,00 €"),
+    buy("s6", "Pharmacie Exemple", "example.com", 18, "12,35 €", { spending: "leisure" }),
+    buy("s7", "Fnac", "fnac.com", 20, "15,00 €", { payment: "refund" }),
+    pays("a1", "Netflix", "netflix.com", 11, "13,49 €", "month"),
+    pays("a2", "Netflix", "netflix.com", 41, "13,49 €", "month"),
+    pays("a3", "Spotify", "spotify.com", 24, "11,12 €", "month", { next: inDays(6) }),
+    pays("a4", "Proton", "proton.me", 300, "47,88 €", "year"),
+    pays("a5", "Salle Exemple", "example.org", 17, "29,90 €", null),
+    pays("a6", "Crunchyroll", "crunchyroll.com", 150, "6,99 €", "month"),
+  ]);
+
 const inDays = (days: number) => new Date((now + days * 86400) * 1000).toLocaleDateString("sv-SE");
 const note = (category: Note["category"], summary: string, more: Partial<Note> = {}): Note => ({
   category, summary, action: null, reason: null, deadline: null, amount: null, order: null, parcel: null, date: null, payment: null, recurring: false, delivery: null, ...more,
@@ -102,7 +125,7 @@ export const sampleNotes: Notes = {
   3: note("deliveries", "Ta manette arrive demain entre 9 h et 13 h. Une signature sera demandée.", { parcel: "EX 6A 1187 2043", delivery: "shipped", date: inDays(1), tasks: [task("Recevoir la manette et signer", "parcel", 1, "09:00")] }),
   4: note("other", "Ton rendez-vous est le 5 janvier à 14 h 30.", { date: inDays(9), tasks: [task("Aller chez le dentiste", "appointment", 9, "14:30")] }),
   5: note("personal", "Lina t’envoie 24 photos du week-end."),
-  6: note("purchases", "Ton clavier est commandé, livraison prévue le 30 décembre.", { amount: "89,90 €", order: "EX-204187", payment: "paid", delivery: "ordered", date: inDays(3), tasks: [task("Recevoir le clavier mécanique", "parcel", 3)] }),
+  6: note("purchases", "Ton clavier est commandé, livraison prévue le 30 décembre.", { amount: "89,90 €", order: "EX-204187", payment: "paid", spending: "shopping", delivery: "ordered", date: inDays(3), tasks: [task("Recevoir le clavier mécanique", "parcel", 3)] }),
   12: note("other", "Il manque ton justificatif de domicile, et 12,50 € de frais restent à régler.", { action: "Envoyer le justificatif de domicile", reason: "Ton dossier reste bloqué sans lui.", amount: "12,50 €", payment: "due", tasks: [task("Envoyer le justificatif de domicile", "paperwork", null), task("Payer les frais de dossier", "payment", -1)] }),
   13: note("deliveries", "Ton colis est à retirer aujourd’hui avant 19 h.", { delivery: "pickup", date: inDays(0), tasks: [task("Retirer le colis au point relais", "parcel", 0, "19:00")] }),
   7: note("games", "La mise à jour d’hiver ajoute une zone et refait les sauvegardes."),

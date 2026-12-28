@@ -63,7 +63,7 @@ pub fn understand(server: &str, text: &str, names: &[String]) -> Outcome {
 « on » et « off » : allumer ou couper « target », parmi sound, mic, wifi, bluetooth, dark (mode sombre) et awake (garder le PC allumé). \
 « play », « pause », « next », « previous » : la musique. « timer » : un minuteur de « value » minutes. « stop_timer » : l'arrêter. \
 « lock », « sleep », « restart », « shutdown » : verrouiller, mettre en veille, redémarrer ou éteindre le PC. \
-Lis malgré les fautes et les mots familiers : « remet le son » ou « vire le mute » veulent dire « on » avec sound, « balance la zik » veut dire « play ». \
+Lis malgré les fautes et les mots familiers : « remet le son » ou « vire le mute » veulent dire « on » avec sound, « balance la zik » veut dire « play », « éteins tout » veut dire « shutdown ». \
 Laisse « target » vide et « value » à 0 quand ils ne servent pas.",
         &format!("Jeux et raccourcis :\n{list}\n\nMessage : {}", cut(text, 400)),
     );

@@ -131,7 +131,7 @@ export function MailReader({ mail, state }: { mail: Mail; state: MailState }) {
       <header className="flex flex-col gap-4 border-b px-5 pt-5 pb-4 sm:px-7">
         <h2 className="line-clamp-2 text-[22px] break-words">{mail.subject}</h2>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-          <Avatar name={mail.from} className="size-12 text-xl" />
+          <Avatar name={mail.from} address={mail.address} className="size-12 text-xl" />
           <div className="min-w-0 flex-1 basis-60">
             <p className="truncate font-semibold">
               {mail.from}

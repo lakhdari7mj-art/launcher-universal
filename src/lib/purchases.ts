@@ -1,5 +1,6 @@
 import { normalize } from "./format";
-import type { Mail, Notes } from "./mails";
+import type { Mail, Note, Notes } from "./mails";
+import type { Spending } from "./spending";
 
 /** Les mêmes noms que dans `notes.rs`. */
 export type Payment = "paid" | "due" | "refund";
@@ -10,12 +11,21 @@ export type Entry = Pick<Mail, "id" | "from" | "address" | "subject" | "date" | 
   amount: string | null;
   payment: Payment | null;
   recurring: boolean;
+  /** Absents des mails lus avant la version 0.23. */
+  period?: Period | null;
+  service?: string | null;
+  /** Prochain prélèvement écrit dans le mail. */
+  next?: string | null;
+  /** Type de dépense lu par l'IA. */
+  spending?: Exclude<Spending, "subscriptions"> | null;
   order: string | null;
   parcel: string | null;
   delivery: Delivery | null;
   /** Jour prévu de la livraison : « AAAA-MM-JJ ». */
   day: string | null;
 };
+/** Le rythme d'un abonnement. « ended » : résilié. */
+export type Period = "week" | "month" | "quarter" | "year" | "ended";
 export type Ledger = Record<string, Entry>;
 
 const DAY = 86_400;
@@ -25,19 +35,26 @@ const KEEP_DAYS = 400;
 /** Ajoute à l'historique les mails lus par l'IA. Un mail relu ou reclassé remplace ce qui en était retenu. */
 export function record(old: Ledger, mails: Mail[], notes: Notes, now = Date.now() / 1000): Ledger {
   const next = Object.fromEntries(Object.entries(old).filter(([, e]) => now - e.date < KEEP_DAYS * DAY));
-  for (const { id, from, address, subject, date, link } of mails) {
-    const note = notes[id];
+  for (const mail of mails) {
+    const note = notes[mail.id];
     if (!note || note.payment === undefined) continue;
-    delete next[id];
-    if (!note.payment && !note.delivery) continue;
-    next[id] = {
-      id, from, address, subject, date, link,
-      amount: note.amount, payment: note.payment, recurring: note.recurring ?? false,
-      order: note.order, parcel: note.parcel, delivery: note.delivery ?? null,
-      day: note.delivery ? (note.date ?? note.tasks?.find((t) => t.kind === "parcel")?.day ?? null) : null,
-    }; // prettier-ignore
+    delete next[mail.id];
+    const entry = entryOf(mail, note);
+    if (entry) next[mail.id] = entry;
   }
   return next;
+}
+
+/** `null` quand le mail ne parle ni d'argent, ni de colis, ni d'un abonnement qui s'arrête. */
+export function entryOf({ id, from, address, subject, date, link }: Mail, note: Note): Entry | null {
+  if (!note.payment && !note.delivery && note.period !== "ended") return null;
+  return {
+      id, from, address, subject, date, link,
+      amount: note.amount, payment: note.payment ?? null, recurring: note.recurring ?? false,
+      period: note.period ?? null, service: note.service ?? null, next: note.next ?? (note.payment === "due" ? note.deadline : null), spending: note.spending ?? null,
+      order: note.order, parcel: note.parcel, delivery: note.delivery ?? null,
+      day: note.delivery ? (note.date ?? note.tasks?.find((t) => t.kind === "parcel")?.day ?? null) : null,
+  }; // prettier-ignore
 }
 
 const CURRENCIES: [RegExp, string][] = [
@@ -117,17 +134,6 @@ export function month(all: Expense[], date = new Date()): Month {
   };
 }
 
-/** Un abonnement par expéditeur et montant le plus récent. Sans nouvelle depuis longtemps, il est sans doute arrêté. */
-export function subscriptions(all: Expense[], now = Date.now() / 1000): Expense[] {
-  const seen = new Set<string>();
-  return all.filter((e) => {
-    const key = e.entry.address.toLowerCase();
-    if (!e.recurring || e.payment === "refund" || seen.has(key) || now - e.entry.date > 45 * DAY) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export type Settled = { arrived: Set<string>; paid: Set<string> };
 
 /** Les mails dont le colis est arrivé ou dont la somme est payée, même si c'est un autre mail qui le dit. */
@@ -139,7 +145,7 @@ export function settledMails(ledger: Ledger, received: Record<string, true>, now
 }
 
 export const STEPS: Delivery[] = ["ordered", "shipped", "arriving", "delivered"];
-export type Parcel = { ids: string[]; name: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean; /** Annoncé en livraison il y a plusieurs jours, sans autre nouvelle. */ presumed: boolean };
+export type Parcel = { ids: string[]; name: string; address: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean; /** Annoncé en livraison il y a plusieurs jours, sans autre nouvelle. */ presumed: boolean };
 
 const CARRIER = /colissimo|la ?poste|chronopost|dhl|ups|dpd|gls|mondial ?relay|fedex|relais ?colis|colis ?prive|point ?relais|suivi/;
 
@@ -168,7 +174,7 @@ function grouped(ledger: Ledger, received: Record<string, true>, now: Date): Par
       const sure = g.some((e) => received[e.id]) || last.delivery === "delivered";
       const presumed = !sure && last.delivery === "arriving" && (day ?? dayOf(new Date(last.date * 1000))) < before(1);
       return {
-        presumed, ids: g.map((e) => e.id), name: shop.from, subject: shop.subject, last, day,
+        presumed, ids: g.map((e) => e.id), name: shop.from, address: shop.address, subject: shop.subject, last, day,
         state: last.delivery!, number: [...g].reverse().find((e) => e.parcel)?.parcel ?? null,
         received: sure || presumed,
       }; // prettier-ignore

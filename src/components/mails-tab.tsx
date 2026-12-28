@@ -68,7 +68,7 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
     >
       {open && <Glider group="mail" radius={18} className="control-on" />}
       <span className="relative self-start">
-        <Avatar name={mail.from} />
+        <Avatar name={mail.from} address={mail.address} />
         {category && (
           <span className="absolute -right-1.5 -bottom-1.5 grid size-5.5 place-items-center rounded-full bg-[#0f1a21]">
             <Icon aria-label={CATEGORIES[category].label} strokeWidth={2.2} className="size-3.5" style={{ color }} />

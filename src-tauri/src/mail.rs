@@ -171,11 +171,15 @@ fn all_mail<T: Read + Write>(session: &mut imap::Session<T>) -> imap::error::Res
     Ok(all.map_or("INBOX".into(), |f| f.name().to_string()))
 }
 
-/// `query` : une recherche Gmail sans guillemet ni accent.
 pub fn search(account: &Gmail, query: &str, limit: usize) -> Result<(Vec<Mail>, usize), String> {
+    search_in(account, query, limit, SEARCH_BYTES)
+}
+
+/// `query` : une recherche Gmail sans guillemet ni accent.
+pub fn search_in(account: &Gmail, query: &str, limit: usize, bytes: usize) -> Result<(Vec<Mail>, usize), String> {
     with_session(account, |session| {
         let folder = all_mail(session)?;
-        read_folder(session, &folder, &format!("X-GM-RAW \"{query}\""), limit, SEARCH_BYTES, &account.address)
+        read_folder(session, &folder, &format!("X-GM-RAW \"{query}\""), limit, bytes, &account.address)
     })
 }
 

@@ -362,6 +362,10 @@ fn check_wishlist(identifier: &str) -> Result<(), String> {
 #[derive(Default)]
 struct Mailbox(Mutex<Vec<Mail>>);
 
+/// Mails plus anciens, lus une fois pour les dépenses et les abonnements.
+#[derive(Default)]
+struct Archive(Mutex<Vec<Mail>>);
+
 #[derive(Default, Serialize)]
 struct Inbox {
     /// Adresse Gmail connectée.
@@ -425,6 +429,35 @@ fn get_mails(mailbox: State<Mailbox>) -> Result<Inbox, String> {
         *mailbox.0.lock().map_err(|e| e.to_string())? = inbox.mails.clone();
     }
     Ok(inbox)
+}
+
+const BUYING: [&str; 12] = ["facture", "commande", "recu", "paiement", "achat", "prelevement", "remboursement", "abonnement", "invoice", "receipt", "order", "payment"];
+const SUBSCRIBING: [&str; 10] = ["abonnement", "prelevement", "mensualite", "forfait", "renouvellement", "echeance", "subscription", "renewal", "membership", "resiliation"];
+/// Le texte suffit : ces mails ne sont pas affichés.
+const OLDER_BYTES: usize = 60_000;
+
+/// Les mails d'achat depuis `from`, ou les mails d'abonnement, tous arrivés avant `to`. En secondes depuis 1970.
+#[tauri::command(async)]
+fn get_older_mails(from: i64, to: i64, subscriptions: bool, archive: State<Archive>) -> Result<Vec<Mail>, String> {
+    let words = if subscriptions { SUBSCRIBING.as_slice() } else { BUYING.as_slice() };
+    let limit = if subscriptions { 150 } else { 120 };
+    let mut mails = Vec::new();
+    if let Some(gmail) = saved_gmail() {
+        let query = format!("{{{}}} after:{from} before:{to} -in:sent -in:drafts -category:promotions -category:social", words.join(" "));
+        mails = mail::search_in(&gmail, &query, limit, OLDER_BYTES)?.0;
+    }
+    if saved_outlook().is_some() {
+        let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        mails.extend(outlook::search(&open_outlook()?, &words, &day(from), &day(to), limit, OLDER_BYTES)?.into_iter().filter(|m| m.date >= from && m.date < to));
+    }
+    for mail in &mut mails {
+        mail.html = None;
+    }
+    let mut all = archive.0.lock().map_err(|e| e.to_string())?;
+    let new: Vec<Mail> = mails.iter().filter(|m| all.iter().all(|a| a.id != m.id)).cloned().collect();
+    all.extend(new);
+    // L'interface n'a besoin que de l'en-tête : l'IA lit le texte d'ici.
+    Ok(mails.into_iter().map(|m| Mail { body: String::new(), ..m }).collect())
 }
 
 /// « AAAA-MM-JJ », à l'heure de Londres : une recherche n'a pas besoin de mieux.
@@ -495,8 +528,9 @@ fn disconnect_gmail(mailbox: State<Mailbox>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn summarize(id: String, received: String, found: State<Found>, mailbox: State<Mailbox>) -> Result<ai::Outcome, String> {
-    let mail = mailbox.0.lock().map_err(|e| e.to_string())?.iter().find(|m| m.id == id).cloned().ok_or("Mail introuvable")?;
+fn summarize(id: String, received: String, found: State<Found>, mailbox: State<Mailbox>, archive: State<Archive>) -> Result<ai::Outcome, String> {
+    let find = |list: &Mutex<Vec<Mail>>| list.lock().ok()?.iter().find(|m| m.id == id).cloned();
+    let mail = find(&mailbox.0).or_else(|| find(&archive.0)).ok_or("Mail introuvable")?;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     Ok(notes::take(&mail, &received, &games))
 }
@@ -860,6 +894,7 @@ pub fn run() {
         })
         .manage(Found::default())
         .manage(Mailbox::default())
+        .manage(Archive::default())
         .manage(Joining::default())
         .manage(Talk::default())
         .manage(Watch::default())
@@ -887,6 +922,7 @@ pub fn run() {
             connect_agenda,
             disconnect_agenda,
             summarize,
+            get_older_mails,
             ask_mails,
             tonight,
             chat,

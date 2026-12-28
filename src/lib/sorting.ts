@@ -30,6 +30,8 @@ const PURCHASE =
 
 const from = (domain: string, list: string[]) => list.some((d) => domain === d || domain.endsWith(`.${d}`));
 
+export const isGameShop = (address: string) => from(address.toLowerCase().split("@").at(-1)!, GAME_SITES);
+
 /** La catégorie quand elle est évidente, sinon `null` : l'IA tranchera. */
 export function obvious(mail: Pick<Mail, "address" | "subject" | "list" | "ad">): Category | null {
   const address = mail.address.toLowerCase();

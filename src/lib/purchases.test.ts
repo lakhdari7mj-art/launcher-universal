@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { Mail, Note } from "./mails";
-import { expenses, month, parcels, readAmount, record, settledMails, subscriptions, type Entry } from "./purchases";
+import { expenses, month, parcels, readAmount, record, settledMails, type Entry } from "./purchases";
 
 const now = new Date(2026, 11, 28, 12);
 const at = (daysAgo: number) => now.getTime() / 1000 - daysAgo * 86400;
@@ -32,13 +32,6 @@ it("ne compte qu'une fois la commande, la facture et l'expédition", () => {
   expect(list.map((e) => e.entry.id)).toEqual(["retour", "autre", "commande"]);
   expect(totals[0].value).toBeCloseTo(169.8);
   expect(due).toBe(0);
-});
-
-it("garde un abonnement par expéditeur", () => {
-  const music = (id: string, daysAgo: number, amount: string) => entry(id, daysAgo, { amount, payment: "paid", recurring: true, address: "m@m.fr" });
-  const all = expenses(ledger(music("octobre", 65, "9,99 €"), music("novembre", 35, "9,99 €"), music("décembre", 5, "10,99 €"), entry("vieux", 90, { amount: "5 €", payment: "paid", recurring: true })));
-  expect(all).toHaveLength(4);
-  expect(subscriptions(all, at(0)).map((e) => e.value)).toEqual([10.99]);
 });
 
 it("suit un colis de mail en mail", () => {

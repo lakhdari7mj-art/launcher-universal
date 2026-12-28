@@ -86,7 +86,7 @@ export function Brief({
               {todo.slice(0, 3).map((m, i) => (
                 <li key={m.id} className="rise" style={{ "--i": i + 1 } as React.CSSProperties}>
                   <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "control group p-3")}>
-                    <Avatar name={m.from} />
+                    <Avatar name={m.from} address={m.address} />
                     <span className="min-w-0 flex-1">
                       <strong className="line-clamp-2 font-semibold">{notes[m.id].action}</strong>
                       <span className="line-clamp-2 text-sm text-foreground/80">{notes[m.id].reason ?? notes[m.id].summary}</span>
@@ -109,7 +109,7 @@ export function Brief({
                 {recent.map((m) => (
                   <li key={m.id}>
                     <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "px-2 py-1.5 hover:bg-secondary")}>
-                      <Avatar name={m.from} className="size-8 text-base" />
+                      <Avatar name={m.from} address={m.address} className="size-8 text-base" />
                       <span className="min-w-0 flex-1 truncate">
                         <span className="font-medium">{m.from}</span>
                         <span className="ml-2 text-foreground/75">{m.subject}</span>

@@ -1,4 +1,4 @@
-import { CalendarClock, Check, CircleCheck, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, Check, CircleCheck, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, Shapes, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
@@ -6,6 +6,7 @@ import { AgendaMenu } from "@/components/connect-agenda";
 import { ConnectMail } from "@/components/connect-mail";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgendaState, Moment } from "@/lib/agenda";
 import { openLink } from "@/lib/deals";
@@ -13,15 +14,17 @@ import { mailSite } from "@/lib/mail-html";
 import type { MailState } from "@/lib/mails";
 import { split, type Kind, type Task } from "@/lib/planning";
 import { formatDay } from "@/lib/sorting";
+import { load, store } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
-const KINDS: Record<Kind, { label: string; Icon: LucideIcon; color: string }> = {
-  appointment: { label: "Rendez-vous", Icon: CalendarClock, color: "#b9b6ff" },
-  payment: { label: "Paiement", Icon: ReceiptEuro, color: "#9fe0b4" },
-  parcel: { label: "Colis", Icon: Package, color: "#ffd98a" },
-  reply: { label: "Réponse", Icon: Reply, color: "#f5a9d0" },
-  paperwork: { label: "Démarche", Icon: FileText, color: "#8fd3f0" },
-  other: { label: "À faire", Icon: ListTodo, color: "#d5dde3" },
+/** Dans l'ordre des sections. */
+const KINDS: Record<Kind, { label: string; plural: string; Icon: LucideIcon; color: string }> = {
+  appointment: { label: "Rendez-vous", plural: "Rendez-vous", Icon: CalendarClock, color: "#b9b6ff" },
+  payment: { label: "Paiement", plural: "Paiements", Icon: ReceiptEuro, color: "#9fe0b4" },
+  parcel: { label: "Colis", plural: "Colis", Icon: Package, color: "#ffd98a" },
+  reply: { label: "Réponse", plural: "Réponses", Icon: Reply, color: "#f5a9d0" },
+  paperwork: { label: "Démarche", plural: "Démarches", Icon: FileText, color: "#8fd3f0" },
+  other: { label: "À faire", plural: "À faire", Icon: ListTodo, color: "#d5dde3" },
 };
 
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
@@ -56,7 +59,7 @@ function Item({ task, state, onOpenMail, dated = false }: Omit<Props, "agenda"> 
             <Check aria-hidden strokeWidth={2.6} className={cn("size-3.5 opacity-0 group-hover/check:opacity-60", task.done && "opacity-100 group-hover/check:opacity-100")} />
           </span>
         </button>
-        <span className={cn("min-w-0 flex-1 truncate text-sm tabular-nums", task.late ? "text-[#ffe3a8]" : when ? "font-medium" : "text-foreground/75")}>{when || label}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-sm tabular-nums", task.late ? "text-[#ffe3a8]" : when ? "font-medium" : "text-foreground/75")}>{when || (dated ? "Sans date" : label)}</span>
         <Icon aria-label={label} strokeWidth={1.7} className={cn("size-4.5 shrink-0", (task.late || !when) && "xl:max-[1500px]:hidden")} style={{ color }} />
       </div>
       <button
@@ -99,7 +102,7 @@ function Event({ moment, dated = false }: { moment: Moment; dated?: boolean }) {
 type Entry = { task: Task } | { moment: Moment };
 /** Tâches et événements d'un même jour, dans l'ordre des heures. */
 const blend = (tasks: Task[], moments: Moment[]): Entry[] =>
-  [...moments.map((moment) => ({ moment, at: `${moment.day} ${moment.time ?? ""}` })), ...tasks.map((task) => ({ task, at: `${task.day} ${task.late ? "" : (task.time ?? "24")}` }))]
+  [...moments.map((moment) => ({ moment, at: `${moment.day} ${moment.time ?? ""}` })), ...tasks.map((task) => ({ task, at: `${task.day ?? "9999"} ${task.late ? "" : (task.time ?? "24")}` }))]
     .sort((a, b) => a.at.localeCompare(b.at));
 
 function Entries({ entries, dated, ...rest }: Omit<Props, "agenda"> & { entries: Entry[]; dated?: boolean }) {
@@ -127,8 +130,37 @@ function Group({ title, entries, empty, ...rest }: Omit<Props, "agenda"> & { tit
   );
 }
 
+/** Une section par type, avec les dates sur chaque carte. Un type vide ne prend pas de place. */
+function ByKind({ tasks, moments, ...rest }: Omit<Props, "agenda"> & { tasks: Task[]; moments: Moment[] }) {
+  const sections = (Object.keys(KINDS) as Kind[])
+    .map((kind) => ({ kind, entries: blend(tasks.filter((t) => t.kind === kind), kind === "appointment" ? moments : []) }))
+    .filter((s) => s.entries.length > 0);
+  return (
+    <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(290px,1fr))] xl:min-h-0 xl:flex-1 xl:grid-cols-[repeat(auto-fit,minmax(255px,1fr))] xl:auto-rows-[minmax(0,1fr)]">
+      {sections.map(({ kind, entries }) => {
+        const { plural, Icon, color } = KINDS[kind];
+        return (
+          <section key={kind} aria-label={plural} className="glass flex min-w-0 flex-col gap-3 rounded-xl p-3 xl:min-h-0">
+            <h2 className="flex items-center gap-3 px-1.5 pt-1 text-lg">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>
+                <Icon aria-hidden strokeWidth={1.6} className="size-5.5" />
+              </span>
+              <span className="flex-1 truncate">{plural}</span>
+              <span className="text-base font-normal text-foreground/75 tabular-nums">{entries.length}</span>
+            </h2>
+            <ul className="flex flex-col gap-2 rounded-xl xl:scroll-area xl:min-h-0">
+              <Entries entries={entries} dated {...rest} />
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export function PlanningTab({ state, agenda, onOpenMail }: Props) {
   const [showDone, setShowDone] = useState(false);
+  const [view, setView] = useState<"kind" | "day">(() => load("planning-view", "kind"));
   const { inbox, tasks } = state;
   const { days, late, later, undated, done } = split(tasks);
   const rest = { state, onOpenMail };
@@ -164,7 +196,19 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
             </span>
           )}
         </h1>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Segmented
+            label="Ranger par"
+            value={view}
+            onChange={(next) => {
+              store("planning-view", next);
+              setView(next);
+            }}
+            options={[
+              ["kind", <><Shapes aria-hidden className="size-4" /> Par type</>],
+              ["day", <><CalendarDays aria-hidden className="size-4" /> Par jour</>],
+            ]}
+          />
         {done.length > 0 && (
           <Button variant="secondary" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
             <Check /> {showDone ? "Masquer ce qui est fait" : done.length === 1 ? "Voir la tâche faite" : `Voir les ${done.length} tâches faites`}
@@ -187,6 +231,12 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
             {state.ai.status === "idle" ? "Tes mails des deux dernières semaines n’attendent rien de toi." : "Rien pour l’instant. Les tâches arrivent ici quand l’IA a lu tes mails."}
           </p>
         </Card>
+      ) : view === "kind" ? (
+        showDone && done.length > 0 ? (
+          <Group title="Fait" entries={blend(done, [])} empty="" {...rest} />
+        ) : (
+          <ByKind tasks={tasks.filter((t) => !t.done)} moments={moments} {...rest} />
+        )
       ) : (
         <>
           <section aria-label="Les sept prochains jours" className="flex flex-col gap-3 xl:grid xl:min-h-0 xl:flex-[1.35] xl:grid-cols-7">

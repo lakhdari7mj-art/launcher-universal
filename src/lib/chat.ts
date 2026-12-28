@@ -9,15 +9,17 @@ import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, format
 import type { Game } from "./library";
 import type { MailState } from "./mails";
 import type { Perf, Program } from "./pc";
-import { expenses, month, parcels, subscriptions } from "./purchases";
+import { expenses, month, parcels } from "./purchases";
+import { next, subscriptions } from "./subscriptions";
 import { sampleAnswer } from "./samples";
+import { localDay } from "./planning";
 import type { AiTrouble } from "./tonight";
 import { sky, type WeatherState } from "./weather";
 
 export type Facts = {
   now: Date;
   games: Game[];
-  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks" | "ledger" | "received">;
+  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks" | "ledger" | "received" | "manual" | "hidden">;
   agenda: Moment[];
   deals: Deal[] | null;
   weather: Pick<WeatherState, "city" | "weather">;
@@ -32,6 +34,8 @@ const MAX_MOMENTS = 25;
 const MAX_DEALS = 8;
 
 const PARCEL = { ordered: "commandé", shipped: "expédié", arriving: "en livraison", pickup: "à retirer", delivered: "livré" };
+
+const PERIOD = { week: "par semaine", month: "par mois", quarter: "par trimestre", year: "par an" };
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -65,7 +69,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       agenda.slice(0, MAX_MOMENTS).map((m) => oneLine(`${m.day}, ${m.time ? `${m.time}${m.end ? ` à ${m.end}` : ""}` : "toute la journée"} : ${m.title}${m.place ? `, ${m.place}` : ""}`)),
       "",
     );
-  const { inbox, useful, todo, notes, done, tasks, ledger, received } = mail;
+  const { inbox, useful, todo, notes, done, tasks, ledger, received, manual, hidden } = mail;
   if (inbox && (inbox.gmail || inbox.outlook)) {
     section(
       "Planning, ce qui reste à faire d’après les mails",
@@ -83,7 +87,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       "Achats et colis, d’après les mails",
       [
         ...(totals.length ? [`Dépensé ce mois-ci : ${sum(totals)}, dont ${shops.slice(0, 5).map((s) => `${s.name} ${sum([s])}`).join(", ")}`] : []),
-        ...subscriptions(paid, now.getTime() / 1000).map((s) => `Abonnement ${s.entry.from} : ${sum([s])}`),
+        ...subscriptions(ledger, manual, hidden, now).filter((s) => !s.silent).slice(0, 15).map((s) => `Abonnement ${s.name} : ${sum([s])} ${PERIOD[s.period]}, prochain prélèvement ${s.stated ? "" : "estimé "}le ${next(s, localDay(now))}`),
         ...parcels(ledger, received, now).filter((p) => !p.received).slice(0, 8).map((p) => `Colis de ${p.name}, ${PARCEL[p.state]}${p.day ? `, prévu le ${p.day}` : ""}${p.number ? `, suivi ${p.number}` : ""}`),
       ].map(oneLine),
       "Rien trouvé.",
