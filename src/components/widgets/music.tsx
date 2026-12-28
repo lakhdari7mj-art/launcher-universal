@@ -3,8 +3,9 @@ import { Music, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "luc
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Playlists } from "@/components/widgets/playlists";
 import { sound, switches, type Sound } from "@/lib/pc";
 import { sampleCover } from "@/lib/samples";
 import { cn } from "@/lib/utils";
@@ -69,12 +70,15 @@ export function MusicWidget() {
           <div className="absolute inset-0 rounded-[inherit] bg-[linear-gradient(to_top,rgb(7_9_11/0.94),rgb(7_9_11/0.76)_42%,rgb(7_9_11/0.2)_72%,rgb(7_9_11/0.55))] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" />
         </div>
       )}
-      <CardTitle className="min-h-11">
-        <TitleIcon icon={Music} />
-        Musique et son
-      </CardTitle>
+      <CardHeader>
+        <CardTitle>
+          <TitleIcon icon={Music} />
+          Musique et son
+        </CardTitle>
+        <Playlists />
+      </CardHeader>
       {!value && <Skeleton className="h-28 bg-secondary" />}
-      {value && !track && <p className="max-w-[40ch] flex-1 text-muted-foreground">Rien en lecture. Lance un morceau ou une vidéo, il apparaîtra ici.</p>}
+      {value && !track && <p className="max-w-[40ch] flex-1 text-muted-foreground">Rien en lecture. Lance une playlist, un morceau ou une vidéo.</p>}
       {track && (
         <div className="flex min-w-0 flex-1 flex-col justify-end">
             <p className="truncate text-2xl leading-tight font-medium" title={track.title}>

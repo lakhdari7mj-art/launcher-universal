@@ -9,6 +9,7 @@ import type { NoteTask } from "./planning";
 import type { Perf, Program, Sound, Switches } from "./pc";
 import type { Answer, Source } from "./questions";
 import type { InstalledApp, Shortcut } from "./shortcuts";
+import type { Playlist } from "./spotify";
 import type { Stats } from "./stats";
 import type { Release } from "./upcoming";
 import type { City, Weather } from "./weather";
@@ -293,3 +294,7 @@ export const sampleSuggestions: Suggestion[] = [
   idea(3, "Sous la Canopée", 14.99, 50, [88, 41200], "Une jungle dense où chaque sortie se prépare en équipe."),
   idea(4, "Dernier Feu", 0, 0, [84, 9300], "Des parties courtes, faciles à lancer avec un ami."),
 ];
+
+export const samplePlaylists: Playlist[] = ["Route de nuit", "Concentration", "Session jeu", "Dimanche matin", "Années 2000", "Sport", "Piano", "Découvertes", "Été", "Bandes originales"].map((name, i) => ({
+  uri: `spotify:playlist:${i}`, name, owner: "Abder", tracks: 18 + i * 13, image: i === 6 ? null : shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][i % 4], "#142238"),
+}));

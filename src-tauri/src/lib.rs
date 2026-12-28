@@ -21,6 +21,7 @@ mod questions;
 mod secrets;
 mod shortcuts;
 mod stats;
+mod spotify;
 mod steam;
 mod switches;
 mod times;
@@ -40,7 +41,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{ipc::{Channel, Response}, Manager, State};
 use wishlist::{Settings, Wish};
@@ -158,6 +159,7 @@ const SITES: &[&str] = &[
     "https://dev.twitch.tv/console",
     "https://www.twitch.tv/settings/security",
     "https://open-meteo.com/",
+    "https://developer.spotify.com/dashboard",
 ];
 
 #[tauri::command(async)]
@@ -555,6 +557,74 @@ fn disconnect_outlook(mailbox: State<Mailbox>) -> Result<(), String> {
     secrets::delete("outlook")
 }
 
+/// `turn` change quand la personne ferme la fenêtre de connexion : l'attente en cours s'arrête.
+#[derive(Default)]
+struct Spotify {
+    access: Mutex<Option<spotify::Access>>,
+    turn: AtomicU64,
+}
+
+fn saved_spotify() -> Option<spotify::Account> {
+    secrets::read("spotify").and_then(|s| serde_json::from_str(&s).ok())
+}
+
+fn keep_spotify(account: &spotify::Account) -> Result<(), String> {
+    secrets::write("spotify", &serde_json::to_string(account).map_err(|e| e.to_string())?)
+}
+
+impl Spotify {
+    fn token(&self) -> Result<String, String> {
+        let mut access = self.access.lock().map_err(|e| e.to_string())?;
+        if let Some(open) = access.as_ref().filter(|a| a.until > Instant::now()) {
+            return Ok(open.token.clone());
+        }
+        let account = saved_spotify().ok_or("Spotify n’est pas connecté")?;
+        let (open, renewed) = spotify::renew(&account)?;
+        if renewed != account {
+            keep_spotify(&renewed)?;
+        }
+        Ok(access.insert(open).token.clone())
+    }
+}
+
+/// `None` si Spotify n'est pas connecté.
+#[tauri::command(async)]
+fn get_playlists(state: State<Spotify>) -> Result<Option<Vec<spotify::Playlist>>, String> {
+    if saved_spotify().is_none() {
+        return Ok(None);
+    }
+    spotify::playlists(&state.token()?).map(Some)
+}
+
+#[tauri::command(async)]
+fn play_playlist(uri: String, state: State<Spotify>) -> Result<(), String> {
+    let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
+    spotify::play(&state.token()?, &uri, &pc, || std::process::Command::new("explorer.exe").arg("spotify:").spawn().map(|_| ()).map_err(|e| e.to_string()))
+}
+
+/// Ouvre la page de Spotify et attend que la personne ait accepté.
+#[tauri::command(async)]
+fn connect_spotify(client_id: String, state: State<Spotify>) -> Result<(), String> {
+    let joining = spotify::start(&client_id)?;
+    let turn = state.turn.fetch_add(1, Ordering::SeqCst) + 1;
+    browse(&joining.url)?;
+    let (account, access) = spotify::finish(joining, || state.turn.load(Ordering::SeqCst) != turn)?;
+    keep_spotify(&account)?;
+    *state.access.lock().map_err(|e| e.to_string())? = Some(access);
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_spotify(state: State<Spotify>) {
+    state.turn.fetch_add(1, Ordering::SeqCst);
+}
+
+#[tauri::command(async)]
+fn disconnect_spotify(state: State<Spotify>) -> Result<(), String> {
+    *state.access.lock().map_err(|e| e.to_string())? = None;
+    secrets::delete("spotify")
+}
+
 /// L'accès n'est gardé que si Gmail l'accepte.
 #[tauri::command(async)]
 fn connect_gmail(address: String, password: String) -> Result<(), String> {
@@ -938,6 +1008,7 @@ pub fn run() {
         .manage(Mailbox::default())
         .manage(Archive::default())
         .manage(Joining::default())
+        .manage(Spotify::default())
         .manage(Talk::default())
         .manage(Watch::default())
         .manage(Dock::default())
@@ -957,6 +1028,11 @@ pub fn run() {
             get_mails,
             connect_gmail,
             disconnect_gmail,
+            get_playlists,
+            play_playlist,
+            connect_spotify,
+            cancel_spotify,
+            disconnect_spotify,
             start_outlook,
             finish_outlook,
             disconnect_outlook,

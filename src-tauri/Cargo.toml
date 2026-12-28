@@ -1,6 +1,6 @@
 [package]
 name = "desktop-launcher"
-version = "0.23.0"
+version = "0.24.0"
 description = "Tableau de bord du PC"
 edition = "2021"
 
@@ -23,6 +23,7 @@ ureq = { version = "2", default-features = false, features = ["json", "gzip", "n
 native-tls = "0.2"
 imap = { version = "2.4", default-features = false }
 base64 = "0.22"
+getrandom = "0.3"
 url = "2"
 mail-parser = "0.9"
 
