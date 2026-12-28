@@ -1,0 +1,43 @@
+import { expect, test } from "vitest";
+
+import { EMPTY, news, priorities, snoozed, soon, upcoming, type Feed } from "./island";
+
+const at = (time: string) => new Date(`2026-12-28T${time}`).getTime();
+const parcel = (id: string, state: "arriving" | "pickup" = "arriving") => ({ ids: [id], name: "Boutique", subject: "Colis", state, day: null });
+
+test("garde les rendez-vous proches qui ont une heure", () => {
+  const moment = { key: "a", title: "Appel", place: null, day: "2026-12-28", time: "15:00", end: "15:30" };
+  const events = upcoming([moment, { ...moment, key: "b", time: null, end: null }, { ...moment, key: "c", day: "2026-12-30" }, { ...moment, key: "d", time: "09:00", end: "09:30" }], at("14:50"));
+  expect(events.map((e) => e.key)).toEqual(["a"]);
+  expect(soon(events, at("14:44"))).toBeNull();
+  expect(soon(events, at("14:45"))?.key).toBe("a");
+  expect(soon(events, at("15:05"))).toBeNull();
+});
+
+test("n'annonce une nouveauté qu'une fois, et rien à la première lecture", () => {
+  const first = news({ ...EMPTY, parcels: [parcel("1")] }, {});
+  expect(first.fresh).toEqual([]);
+  // La liste de souhaits arrive après : elle n'est pas nouvelle non plus.
+  const deal = { id: 7, name: "Bocal", price: 9.99, oldPrice: 24.99, percent: 60, currency: "EUR", ends: null, url: "", image: null };
+  const feed: Feed = { ...EMPTY, parcels: [parcel("1", "pickup")], deals: [deal] };
+  const second = news(feed, first.told);
+  expect(second.fresh.map((n) => n.key)).toEqual(["1 pickup"]);
+  expect(news(feed, second.told).fresh).toEqual([]);
+  expect(news({ ...feed, deals: [{ ...deal, price: 5 }] }, second.told).fresh.map((n) => n.info)).toEqual(["deal"]);
+});
+
+test("montre la plus urgente, puis la suivante", () => {
+  const all = { game: false, event: true, timer: true, music: true };
+  expect(priorities(all, [])).toEqual(["event", "timer"]);
+  expect(priorities(all, ["event"])).toEqual(["timer", "music"]);
+  expect(priorities({ ...all, game: true }, [])).toEqual(["game", "event"]);
+  expect(priorities({ game: false, event: false, timer: false, music: false }, [])).toEqual(["home", null]);
+});
+
+test("reste fermé une heure, ou jusqu'à la fin de la partie", () => {
+  expect(snoozed({ until: 10 }, false, 5)).toBe(true);
+  expect(snoozed({ until: 10 }, true, 11)).toBe(false);
+  expect(snoozed({ game: true }, true, 0)).toBe(true);
+  expect(snoozed({ game: true }, false, 0)).toBe(false);
+  expect(snoozed(null, true, 0)).toBe(false);
+});

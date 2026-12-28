@@ -11,6 +11,9 @@ type Rhythm = {
 };
 
 const PAUSED_CHECK_MS = 15_000;
+/** L'îlot ne prend jamais le clavier : il compte comme au premier plan tant qu'il est affiché. */
+const ISLAND = location.pathname.endsWith("/island.html");
+const inFront = () => ISLAND || document.hasFocus();
 
 /**
  * Une mesure relue seulement tant qu'un élément affiché s'en sert.
@@ -30,7 +33,7 @@ export function poll<T>(read: () => Promise<T>, rhythm: Rhythm) {
 
   const wait = () => {
     if (document.hidden) return null;
-    if (!document.hasFocus()) return rhythm.behind?.() ?? null;
+    if (!inFront()) return rhythm.behind?.() ?? null;
     return isLight() ? rhythm.light : rhythm.every;
   };
   const step = async (force = false) => {
@@ -52,7 +55,7 @@ export function poll<T>(read: () => Promise<T>, rhythm: Rhythm) {
     }
     const delay = wait();
     // Le retour sur la fenêtre relance la lecture. La fin d'un jeu, elle, ne prévient pas.
-    if (delay !== null || (document.hasFocus() && !document.hidden)) timer = window.setTimeout(() => void step(), delay ?? PAUSED_CHECK_MS);
+    if (delay !== null || (inFront() && !document.hidden)) timer = window.setTimeout(() => void step(), delay ?? PAUSED_CHECK_MS);
   };
   const resume = () => void step();
 

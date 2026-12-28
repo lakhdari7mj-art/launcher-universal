@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { motion, MotionConfig } from "motion/react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
@@ -33,6 +34,7 @@ import { ToastHost } from "@/components/ui/toast";
 import { useAgenda } from "@/lib/agenda";
 import { describe, useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
+import { useIslandFeed, useIslandSettings } from "@/lib/island";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { moneyAnswer, moneyText } from "@/lib/money";
@@ -50,6 +52,8 @@ import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
 import { useWishlist } from "@/lib/wishlist";
 import logo from "./everdock.svg";
+
+const showEverdock = () => void (isTauri() && invoke("show_everdock"));
 
 export default function App() {
   const motionChoice = useMotion();
@@ -195,6 +199,30 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [openTab, tab]);
+
+  const [islandSettings] = useIslandSettings();
+  useIslandFeed({
+    settings: islandSettings,
+    timer,
+    mail,
+    agenda,
+    wishes: wishlist.list?.wishes ?? null,
+    weather,
+    spotify: !!spotify.playlists,
+    refresh: () => {
+      void mail.refresh();
+      void agenda.refresh();
+      void wishlist.refresh();
+    },
+    openTab: (next) => {
+      showEverdock();
+      openTab(next);
+    },
+    ask: () => {
+      showEverdock();
+      if (tab !== "chat") setDrawerOpen(true);
+    },
+  });
 
   const showMail = (id: string) => {
     setOpenMail(id);
