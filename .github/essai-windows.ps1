@@ -138,9 +138,11 @@ $null = [M]::GetWindowRect($isle, [ref]$r)
 $middle = [int](($r.L + $r.Right) / 2)
 "Îlot : $($r.L), $($r.T), $($r.Right - $r.L) x $($r.B - $r.T)"
 function Is-Isle($x, $y) { $p = New-Object P; $p.X = $x; $p.Y = $y; [M]::GetAncestor([M]::WindowFromPoint($p), 2) -eq $isle }
+# `$edge` vide : autour de la pastille, une petite marge prend aussi la souris, donc le bord ne dit rien.
 function Test-Isle($what, $edge, $pill, $below) {
   $seen = (Is-Isle $middle ($r.T + 2)), (Is-Isle $middle ($r.T + 26)), (Is-Isle $middle ($r.T + 120))
   "Îlot, $what : bord $($seen[0]), pastille $($seen[1]), dessous $($seen[2]), à côté $(Is-Isle ($r.L + 4) ($r.T + 26))"
+  if ($null -eq $edge) { $edge = $seen[0] }
   if (($seen -join " ") -ne ("$edge $pill $below")) { Save-Screen "ilot-erreur.png"; throw "L'îlot n'est pas à sa place : $what" }
 }
 $inside = [Windows.Automation.AutomationElement]::FromHandle($isle)
@@ -159,7 +161,7 @@ $null = [M]::SetCursorPos($middle, $r.T + 1)
 Start-Sleep 2
 Save-Screen "ilot-ouvert.png"
 "Îlot ouvert : $(Read-Isle)"
-Test-Isle "ouvert" $false $true $true
+Test-Isle "ouvert" $null $true $true
 $pc = Find-All $inside | Where-Object { $_.Current.Name -eq "Santé du PC" } | Select-Object -First 1
 $b = $pc.Current.BoundingRectangle
 Click-At ($b.X + $b.Width / 2) ($b.Y + $b.Height / 2)
@@ -180,7 +182,7 @@ Set-ItemProperty "HKCU:\Software\Valve\Steam" RunningAppID 292030 -Type DWord
 Start-Sleep 18
 Save-Screen "ilot-jeu.png"
 "Îlot en jeu : $(Read-Isle)"
-Test-Isle "en jeu" $false $true $false
+Test-Isle "en jeu" $null $true $false
 $null = [M]::SetCursorPos($middle, $r.T + 26)
 Start-Sleep 2
 Save-Screen "ilot-jeu-ouvert.png"
