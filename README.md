@@ -2,7 +2,7 @@
 
 Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.20.0
+## État de la version 0.21.0
 
 | Partie | Source |
 | --- | --- |
@@ -23,6 +23,7 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 | Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
 | « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
 | Planning | Ollama lit tes mails et en tire les rendez-vous, paiements, colis, réponses et démarches, avec leur jour. Cocher une tâche ne change rien dans Gmail. Un mail de plus de deux semaines garde ses tâches tant que leur date est à venir. Google Agenda s'y ajoute avec l'adresse secrète iCal de chaque agenda, en lecture seule |
+| Achats | Ollama repère dans tes mails les colis, les paiements et les abonnements. Gmail ne donne que deux semaines de mails : l'app garde l'historique sur le PC à partir de là |
 | Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il exécute aussi des ordres simples (lancer un jeu, régler le son, mettre un minuteur, éteindre le PC après un oui), lus seulement dans ce que tu écris, jamais dans un mail. Il n'a pas accès à Internet. La conversation n'est enregistrée nulle part. L'interface vient de [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT), sans son service en ligne |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |

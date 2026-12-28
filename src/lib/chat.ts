@@ -9,6 +9,7 @@ import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, format
 import type { Game } from "./library";
 import type { MailState } from "./mails";
 import type { Perf, Program } from "./pc";
+import { expenses, month, parcels, subscriptions } from "./purchases";
 import { sampleAnswer } from "./samples";
 import type { AiTrouble } from "./tonight";
 import { sky, type WeatherState } from "./weather";
@@ -16,7 +17,7 @@ import { sky, type WeatherState } from "./weather";
 export type Facts = {
   now: Date;
   games: Game[];
-  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks">;
+  mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks" | "ledger" | "received">;
   agenda: Moment[];
   deals: Deal[] | null;
   weather: Pick<WeatherState, "city" | "weather">;
@@ -29,6 +30,8 @@ const MAX_MAILS = 25;
 const MAX_TASKS = 25;
 const MAX_MOMENTS = 25;
 const MAX_DEALS = 8;
+
+const PARCEL = { ordered: "commandé", shipped: "expédié", arriving: "en livraison", pickup: "à retirer", delivered: "livré" };
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -62,7 +65,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       agenda.slice(0, MAX_MOMENTS).map((m) => oneLine(`${m.day}, ${m.time ? `${m.time}${m.end ? ` à ${m.end}` : ""}` : "toute la journée"} : ${m.title}${m.place ? `, ${m.place}` : ""}`)),
       "",
     );
-  const { inbox, useful, todo, notes, done, tasks } = mail;
+  const { inbox, useful, todo, notes, done, tasks, ledger, received } = mail;
   if (inbox?.gmail) {
     section(
       "Planning, ce qui reste à faire d’après les mails",
@@ -73,6 +76,18 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       "Rien à faire.",
     );
     const recent = [...todo, ...useful.filter((m) => !todo.includes(m))];
+    const paid = expenses(ledger);
+    const { totals, shops } = month(paid, now);
+    const sum = (items: { value: number; currency: string }[]) => items.map((i) => formatPrice(i.value, i.currency)).join(" et ");
+    section(
+      "Achats et colis, d’après les mails",
+      [
+        ...(totals.length ? [`Dépensé ce mois-ci : ${sum(totals)}, dont ${shops.slice(0, 5).map((s) => `${s.name} ${sum([s])}`).join(", ")}`] : []),
+        ...subscriptions(paid, now.getTime() / 1000).map((s) => `Abonnement ${s.entry.from} : ${sum([s])}`),
+        ...parcels(ledger, received, now).filter((p) => !p.received).slice(0, 8).map((p) => `Colis de ${p.name}, ${PARCEL[p.state]}${p.day ? `, prévu le ${p.day}` : ""}${p.number ? `, suivi ${p.number}` : ""}`),
+      ].map(oneLine),
+      "Rien trouvé.",
+    );
     section(
       "Derniers mails, ceux qui attendent une action d’abord",
       recent.slice(0, MAX_MAILS).map((m) => {

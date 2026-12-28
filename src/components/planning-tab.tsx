@@ -116,7 +116,7 @@ function Group({ title, entries, empty, ...rest }: Omit<Props, "agenda"> & { tit
         {entries.length > 0 && <span className="text-base text-foreground/75 tabular-nums">{entries.length}</span>}
       </h2>
       {entries.length > 0 ? (
-        <ul className="grid content-start gap-2 rounded-xl sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] overflow-x-hidden xl:scroll-area xl:min-h-0">
+        <ul className="grid content-start gap-2 rounded-xl sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] xl:scroll-area xl:min-h-0">
           <Entries entries={entries} {...rest} />
         </ul>
       ) : (
@@ -202,7 +202,7 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
                     <span className="text-sm font-normal text-foreground/75">{date}</span>
                   </h2>
                   {all.length > 0 ? (
-                    <ul className="flex flex-col gap-2 rounded-xl overflow-x-hidden xl:scroll-area xl:min-h-0">
+                    <ul className="flex flex-col gap-2 rounded-xl xl:scroll-area xl:min-h-0">
                       <Entries entries={all} {...rest} />
                     </ul>
                   ) : (

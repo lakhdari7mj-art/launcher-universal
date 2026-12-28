@@ -1,5 +1,5 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { CalendarDays, Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarDays, Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, ShoppingBag, Sparkles } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
@@ -12,6 +12,7 @@ import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
 import { PcTab } from "@/components/pc-tab";
 import { PlanningTab } from "@/components/planning-tab";
+import { PurchasesTab } from "@/components/purchases-tab";
 import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -37,6 +38,7 @@ const TABS = [
   ["pc", "PC", Monitor],
   ["mails", "Mails", Mail],
   ["planning", "Planning", CalendarDays],
+  ["purchases", "Achats", ShoppingBag],
   ["games", "Games", Gamepad2],
   ["chat", "Chat", MessageCircle],
 ] as const;
@@ -194,6 +196,9 @@ export default function App() {
                   </TabsContent>
                   <TabsContent value="planning">
                     <PlanningTab state={mail} agenda={agenda} onOpenMail={showMail} />
+                  </TabsContent>
+                  <TabsContent value="purchases">
+                    <PurchasesTab state={mail} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
                     <ChatTab chat={chat} run={run} facts={{ games, mail, agenda: agenda.moments, deals: deals.deals, weather }} />

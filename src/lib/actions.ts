@@ -23,7 +23,7 @@ export type Action =
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
   | { type: "which"; names: string[] };
 
-export type Tab = "home" | "pc" | "mails" | "planning" | "games";
+export type Tab = "home" | "pc" | "mails" | "planning" | "purchases" | "games";
 export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
 
 const TABS: Record<Tab, RegExp> = {
@@ -31,6 +31,7 @@ const TABS: Record<Tab, RegExp> = {
   pc: /^(onglet pc|performances?|widgets|raccourcis)$/,
   mails: /^((e-?)?mails?|gmail|boite( mail| de reception)?|courrier)$/,
   planning: /^(planning|agenda|calendrier|taches)$/,
+  purchases: /^(achats?|colis|depenses?|abonnements?|commandes)$/,
   games: /^(games|jeux|bibliotheque)$/,
 };
 const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
@@ -206,7 +207,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
   dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
   awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
 };
-const TAB_NAMES: Record<Tab, string> = { home: "Home", pc: "PC", mails: "Mails", planning: "Planning", games: "Games" };
+const TAB_NAMES: Record<Tab, string> = { home: "Home", pc: "PC", mails: "Mails", planning: "Planning", purchases: "Achats", games: "Games" };
 
 const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {

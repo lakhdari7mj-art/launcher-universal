@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { plan, taskIsOver, tasksOf, toKeep, type NoteTask, type Origin, type Task } from "./planning";
+import { record, type Delivery, type Ledger, type Payment } from "./purchases";
 import { sampleMails, sampleNotes } from "./samples";
 import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
@@ -40,6 +41,9 @@ export type Note = {
   date: string | null;
   /** Absent des notes d'avant la version 0.18 : le mail est alors relu. */
   tasks?: NoteTask[];
+  payment?: Payment | null;
+  recurring?: boolean;
+  delivery?: Delivery | null;
 };
 export type Notes = Record<string, Note>;
 
@@ -60,6 +64,9 @@ const PAUSE_AFTER_LAUNCH_MS = 3 * 60_000;
 const BATCH = 25;
 /** Un mail que l'IA n'arrive pas à lire n'est pas repris sans fin : chaque essai recharge le modèle. */
 const MAX_TRIES = 2;
+
+/** Une note prise par une version d'avant n'a ni tâches, ni suivi des paiements et des colis. */
+const isRecent = (note?: Note) => note?.tasks !== undefined && note.payment !== undefined;
 
 /** Retire de la mémoire ce qui concerne des mails qui ne sont plus affichés. */
 function keep<T>(all: Record<string, T>, ids: Set<string>): Record<string, T> {
@@ -101,6 +108,10 @@ export function useMails(gamesReady: boolean) {
   const [ticked, setTicked] = useState<Record<string, true>>(() => load("task-done", {}));
   /** Mails trop vieux pour Gmail, dont une date est encore à venir. */
   const [kept, setKept] = useState<Record<string, Origin>>(() => load("mail-kept", {}));
+  /** Achats et colis vus depuis le début : Gmail ne donne que deux semaines de mails. */
+  const [ledger, setLedger] = useState<Ledger>(() => (isTauri() ? load("mail-ledger", {}) : record({}, sampleMails, sampleNotes)));
+  /** Colis marqués reçus à la main, par mail. */
+  const [received, setReceived] = useState<Record<string, true>>(() => load("parcel-done", {}));
   const [ai, setAi] = useState<AiState>({ status: "idle" });
   const lastRead = useRef(0);
   const reading = useRef(false);
@@ -113,6 +124,9 @@ export function useMails(gamesReady: boolean) {
     const next = toKeep([...Object.values(load<Record<string, Origin>>("mail-kept", {})).filter((o) => !mails.current.some((m) => m.id === o.id)), ...useful], known);
     store("mail-kept", next);
     setKept(next);
+    const purchases = record(load("mail-ledger", {}), useful, known);
+    store("mail-ledger", purchases);
+    setLedger(purchases);
     return next;
   }, []);
 
@@ -124,7 +138,7 @@ export function useMails(gamesReady: boolean) {
     const chosen = load<Record<string, Category>>("mail-senders", {});
     // Une pub reconnue n'est pas lue par l'IA : elle n'a rien à y apprendre.
     const todo = mails.current
-      .filter((m) => !known[m.id]?.tasks && (tries[m.id] ?? 0) < MAX_TRIES && categoryOf(m, chosen, known) !== "news")
+      .filter((m) => !isRecent(known[m.id]) && (tries[m.id] ?? 0) < MAX_TRIES && categoryOf(m, chosen, known) !== "news")
       .slice(0, BATCH);
     if (todo.length === 0) return setAi({ status: "idle" });
     working.current = true;
@@ -210,12 +224,14 @@ export function useMails(gamesReady: boolean) {
 
   const disconnect = useCallback(async () => {
     await invoke("disconnect_gmail");
-    for (const name of ["notes", "mail-tries", "mail-done", "mail-senders", "task-done", "mail-kept"]) store(name, {});
+    for (const name of ["notes", "mail-tries", "mail-done", "mail-senders", "task-done", "mail-kept", "mail-ledger", "parcel-done"]) store(name, {});
     mails.current = [];
     setNotes({});
     setDone({});
     setTicked({});
     setKept({});
+    setLedger({});
+    setReceived({});
     setSenders({});
     setInbox({ gmail: null, mails: [], error: null });
   }, []);
@@ -272,6 +288,18 @@ export function useMails(gamesReady: boolean) {
     [ticked, done, notes, kept],
   );
 
+  const receive = useCallback((ids: string[], isReceived: boolean) => {
+    setReceived((old) => {
+      const next = { ...old };
+      for (const id of ids) {
+        if (isReceived) next[id] = true;
+        else delete next[id];
+      }
+      store("parcel-done", next);
+      return next;
+    });
+  }, []);
+
   const sorted = useMemo(() => {
     const all = inbox?.mails ?? [];
     const categories = new Map(all.map((m) => [m.id, categoryOf(m, senders, notes)]));
@@ -289,7 +317,7 @@ export function useMails(gamesReady: boolean) {
     };
   }, [inbox, senders, notes, done, ticked, kept]);
 
-  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick };
+  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick, ledger, received, receive };
 }
 
 export type MailState = ReturnType<typeof useMails>;

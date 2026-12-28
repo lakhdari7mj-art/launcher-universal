@@ -22,7 +22,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative flex h-13 w-full cursor-pointer items-center justify-center text-foreground/55 transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5.5",
+        "relative flex h-13 w-full short:h-9.5 cursor-pointer items-center justify-center text-foreground/55 transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5.5",
         className,
       )}
       {...props}

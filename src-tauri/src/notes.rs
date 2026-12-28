@@ -21,6 +21,10 @@ const KINDS: [&str; 6] = ["appointment", "payment", "parcel", "reply", "paperwor
 /// Un mail qui en contient plus est sans doute mal lu.
 const MAX_TASKS: usize = 5;
 
+/// Les mêmes noms que dans `purchases.ts`.
+const PAYMENTS: [&str; 3] = ["paid", "due", "refund"];
+const DELIVERIES: [&str; 5] = ["ordered", "shipped", "arriving", "pickup", "delivered"];
+
 /// Une chose à faire, pour le planning.
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct Task {
@@ -47,6 +51,12 @@ pub struct Note {
     /// Rendez-vous, livraison ou événement : « AAAA-MM-JJ »
     pub date: Option<String>,
     pub tasks: Vec<Task>,
+    /// Seulement avec un montant.
+    pub payment: Option<&'static str>,
+    /// Le paiement revient tous les mois ou tous les ans.
+    pub recurring: bool,
+    /// Où en est le colis.
+    pub delivery: Option<&'static str>,
 }
 
 fn request(mail: &Mail, received: &str) -> Value {
@@ -60,13 +70,15 @@ fn request(mail: &Mail, received: &str) -> Value {
             "properties": {
                 "resume": word, "categorie": { "type": "string", "enum": CATEGORIES }, "action": word, "raison": word, "echeance": word,
                 "montant": word, "commande": word, "colis": word, "date": word,
+                "paiement": { "type": "string", "enum": ["none", "paid", "due", "refund"] }, "abonnement": { "type": "boolean" },
+                "livraison": { "type": "string", "enum": ["none", "ordered", "shipped", "arriving", "pickup", "delivered"] },
                 "taches": { "type": "array", "maxItems": MAX_TASKS, "items": {
                     "type": "object",
                     "properties": { "titre": word, "type": { "type": "string", "enum": KINDS }, "jour": word, "heure": word },
                     "required": ["titre", "type", "jour", "heure"]
                 } }
             },
-            "required": ["resume", "categorie", "action", "raison", "echeance", "montant", "commande", "colis", "date", "taches"]
+            "required": ["resume", "categorie", "action", "raison", "echeance", "montant", "commande", "colis", "date", "paiement", "abonnement", "livraison", "taches"]
         }),
         "Tu lis les mails d'une personne et tu remplis une fiche, en français et en la tutoyant. N'invente rien : laisse un champ vide s'il n'a pas de réponse dans le mail. \
 « resume » : une ou deux phrases courtes avec l'essentiel, dont les dates, heures et montants. \
@@ -77,6 +89,9 @@ fn request(mail: &Mail, received: &str) -> Value {
 « montant » : le montant total, recopié comme dans le mail avec sa devise. \
 « commande » : le numéro de commande ou de facture, recopié. « colis » : le numéro de suivi, recopié. \
 « date » : le jour du rendez-vous, de la livraison ou de l'événement, au format AAAA-MM-JJ. \
+« paiement » : ce que devient « montant » : paid s'il est payé ou sera débité tout seul, due si la personne doit encore le payer, refund s'il lui est remboursé, none sans montant ou pour un simple prix, une offre ou un devis. \
+« abonnement » : vrai si ce paiement revient tous les mois ou tous les ans. \
+« livraison » : où en est un colis que la personne attend : ordered commandé, shipped expédié, arriving livré aujourd'hui ou en cours de livraison, pickup à retirer en point relais, delivered livré ou déjà remis ; none sans objet à livrer, par exemple un jeu téléchargé. \
 « taches » : tout ce que la personne a à faire ou à prévoir d'après ce mail, une ligne par chose, pour son planning. Compte aussi un rendez-vous déjà fixé et un colis à recevoir ou à retirer, même si le mail ne demande rien. \
 « titre » : la tâche en huit mots au plus, en commençant par un verbe à l'infinitif et en nommant la personne ou l'organisme, sans la date, par exemple « Aller chez le dentiste ». \
 « type » : appointment pour un rendez-vous ou un événement ; payment pour une somme à payer ; parcel pour un colis à recevoir ou à retirer ; reply pour une réponse à donner ; paperwork pour un document à envoyer ou une démarche ; other pour le reste. \
@@ -153,13 +168,19 @@ fn read(answer: &Value, mail: &Mail) -> Option<Note> {
     let day = |key: &str| field(key, 10).filter(|s| near(s, mail));
     let category = CATEGORIES.into_iter().find(|c| answer["categorie"] == *c).unwrap_or("other");
     let action = field("action", 120).filter(|_| category != "news");
+    let amount = copied("montant", 24);
+    let known = |key: &str, names: &[&'static str]| names.iter().copied().find(|n| answer[key] == *n).filter(|_| category != "news");
+    let payment = known("paiement", &PAYMENTS).filter(|_| amount.is_some());
     Some(Note {
+        payment,
+        recurring: payment.is_some() && answer["abonnement"] == true,
+        delivery: known("livraison", &DELIVERIES),
         summary: field("resume", 1500)?,
         reason: field("raison", 200).filter(|_| action.is_some()),
         deadline: day("echeance").filter(|_| action.is_some()),
         action,
         category,
-        amount: copied("montant", 24),
+        amount,
         order: number("commande"),
         parcel: number("colis"),
         date: day("date"),
@@ -244,6 +265,17 @@ mod tests {
         ad["categorie"] = json!("news");
         assert_eq!(read(&answer(ad), &mail).unwrap().tasks, []);
         assert!(told("14:30", &super::tests::mail("à 2:30 pm")) && !told("25:00", &mail) && !told("1430", &mail));
+    }
+
+    #[test]
+    fn follows_a_payment_and_a_parcel() {
+        let mail = mail("Total 29,99 €. Votre colis est en route.");
+        let read = |changes| read(&answer(changes), &mail).unwrap();
+        let note = read(json!({ "montant": "29,99 €", "paiement": "paid", "abonnement": true, "livraison": "shipped" }));
+        assert_eq!((note.payment, note.recurring, note.delivery), (Some("paid"), true, Some("shipped")));
+        // Sans montant vraiment écrit dans le mail, pas de dépense.
+        let note = read(json!({ "montant": "99,99 €", "paiement": "paid", "abonnement": true, "livraison": "teleported" }));
+        assert_eq!((note.payment, note.recurring, note.delivery), (None, false, None));
     }
 
     #[test]

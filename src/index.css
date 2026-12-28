@@ -14,6 +14,9 @@
 /* Games empile une image et une liste : il lui faut aussi de la hauteur. */
 @custom-variant tall (@media (min-width: 980px) and (min-height: 740px));
 
+/* Une petite fenêtre : la barre des onglets se resserre. */
+@custom-variant short (@media (max-height: 700px));
+
 :root {
   color-scheme: dark;
   --radius: 1.125rem;
@@ -115,7 +118,7 @@ html.maximized body::after { display: none; }
 
 /* Une zone qui défile seule, sans entraîner le reste. Ses bords s'estompent. */
 @utility scroll-area {
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 /* En haut, le fondu grandit avec le défilement : rien d'estompé à l'arrivée, pas de coupure nette ensuite. */

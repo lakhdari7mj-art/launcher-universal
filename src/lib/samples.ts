@@ -75,7 +75,7 @@ export const sampleMails: Mail[] = [
 
 const inDays = (days: number) => new Date((now + days * 86400) * 1000).toLocaleDateString("sv-SE");
 const note = (category: Note["category"], summary: string, more: Partial<Note> = {}): Note => ({
-  category, summary, action: null, reason: null, deadline: null, amount: null, order: null, parcel: null, date: null, ...more,
+  category, summary, action: null, reason: null, deadline: null, amount: null, order: null, parcel: null, date: null, payment: null, recurring: false, delivery: null, ...more,
 });
 const task = (title: string, kind: NoteTask["kind"], days: number | null, time: string | null = null): NoteTask => ({ title, kind, day: days === null ? null : inDays(days), time });
 export const sampleAgenda = (): Moment[] => [
@@ -88,13 +88,13 @@ export const sampleAgenda = (): Moment[] => [
 
 export const sampleNotes: Notes = {
   1: note("personal", "Karim propose un dîner samedi à 20 h et attend ta réponse.", { action: "Répondre à Karim pour samedi", reason: "Il doit réserver la table pour quatre.", deadline: inDays(5), date: inDays(6), tasks: [task("Répondre à Karim pour le dîner", "reply", 5), task("Dîner avec Karim", "appointment", 6, "20:00")] }),
-  2: note("purchases", "Ta facture de décembre est disponible : 29,99 € à régler avant le 31 décembre.", { action: "Payer la facture internet", reason: "Le paiement est attendu avant la fin du mois.", deadline: inDays(4), amount: "29,99 €", tasks: [task("Payer la facture internet", "payment", 4)] }),
-  3: note("deliveries", "Ta manette arrive demain entre 9 h et 13 h. Une signature sera demandée.", { parcel: "EX 6A 1187 2043", date: inDays(1), tasks: [task("Recevoir la manette et signer", "parcel", 1, "09:00")] }),
+  2: note("purchases", "Ta facture de décembre est disponible : 29,99 € à régler avant le 31 décembre.", { action: "Payer la facture internet", reason: "Le paiement est attendu avant la fin du mois.", deadline: inDays(4), amount: "29,99 €", payment: "due", recurring: true, tasks: [task("Payer la facture internet", "payment", 4)] }),
+  3: note("deliveries", "Ta manette arrive demain entre 9 h et 13 h. Une signature sera demandée.", { parcel: "EX 6A 1187 2043", delivery: "shipped", date: inDays(1), tasks: [task("Recevoir la manette et signer", "parcel", 1, "09:00")] }),
   4: note("other", "Ton rendez-vous est le 5 janvier à 14 h 30.", { date: inDays(9), tasks: [task("Aller chez le dentiste", "appointment", 9, "14:30")] }),
   5: note("personal", "Lina t’envoie 24 photos du week-end."),
-  6: note("purchases", "Ton clavier est commandé, livraison prévue le 30 décembre.", { amount: "89,90 €", order: "EX-204187", date: inDays(3), tasks: [task("Recevoir le clavier mécanique", "parcel", 3)] }),
-  12: note("other", "Il manque ton justificatif de domicile, et 12,50 € de frais restent à régler.", { action: "Envoyer le justificatif de domicile", reason: "Ton dossier reste bloqué sans lui.", amount: "12,50 €", tasks: [task("Envoyer le justificatif de domicile", "paperwork", null), task("Payer les frais de dossier", "payment", -1)] }),
-  13: note("deliveries", "Ton colis est à retirer aujourd’hui avant 19 h.", { date: inDays(0), tasks: [task("Retirer le colis au point relais", "parcel", 0, "19:00")] }),
+  6: note("purchases", "Ton clavier est commandé, livraison prévue le 30 décembre.", { amount: "89,90 €", order: "EX-204187", payment: "paid", delivery: "ordered", date: inDays(3), tasks: [task("Recevoir le clavier mécanique", "parcel", 3)] }),
+  12: note("other", "Il manque ton justificatif de domicile, et 12,50 € de frais restent à régler.", { action: "Envoyer le justificatif de domicile", reason: "Ton dossier reste bloqué sans lui.", amount: "12,50 €", payment: "due", tasks: [task("Envoyer le justificatif de domicile", "paperwork", null), task("Payer les frais de dossier", "payment", -1)] }),
+  13: note("deliveries", "Ton colis est à retirer aujourd’hui avant 19 h.", { delivery: "pickup", date: inDays(0), tasks: [task("Retirer le colis au point relais", "parcel", 0, "19:00")] }),
   7: note("games", "La mise à jour d’hiver ajoute une zone et refait les sauvegardes."),
   8: note("security", "Un nouvel appareil s’est connecté à ton compte. Rien à faire si c’est toi."),
 };
