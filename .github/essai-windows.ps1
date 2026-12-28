@@ -57,6 +57,7 @@ function Save-Screen($file) {
   $image.Save("$PWD\essai\$file")
 }
 function Find-All { $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) }
+function Find-Button($pattern) { Find-All | Where-Object { $_.Current.Name -match $pattern -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } }
 $tab = Find-All | Where-Object { $_.Current.Name -eq "PC" -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::TabItem } | Select-Object -First 1
 # Un vrai clic : un onglet n'a pas d'action que ce script pourrait appeler.
 Add-Type 'using System; using System.Runtime.InteropServices; public class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
@@ -72,19 +73,19 @@ Save-Screen "pc.png"
 "--- PC ---"
 Find-Text "Disque C:"
 if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
-$add = Find-All | Where-Object { $_.Current.Name -eq "Ajouter" } | Select-Object -First 1
+$add = Find-Button "^Ajouter$" | Select-Object -First 1
 $add.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 $null = Find-Text "(?m)^Ajouter (?!un raccourci)"
 Start-Sleep 3
 Save-Screen "raccourcis.png"
-$app1 = Find-All | Where-Object { $_.Current.Name -match "^Ajouter (?!un raccourci)" } | Select-Object -First 1
+$app1 = Find-Button "^Ajouter (?!un raccourci)" | Select-Object -First 1
 if (-not $app1) { throw "Aucune app du menu Démarrer n'est proposée" }
 $app1.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 Start-Sleep 3
 $saved = Get-Content "$env:LOCALAPPDATA\app.desktoplauncher.dashboard\raccourcis.json" -Raw
 "Raccourci : $saved"
 if ($saved -notmatch '"kind":"app"') { throw "Le raccourci n'est pas enregistré" }
-Find-All | Where-Object { $_.Current.Name -eq "Fermer" } | Select-Object -Last 1 | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Find-Button "^Fermer$" | Select-Object -Last 1 | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Start-Sleep 2
 if ($app.HasExited) { throw "Fermer le choix a fermé l'app" }
 $before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()

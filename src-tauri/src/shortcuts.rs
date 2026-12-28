@@ -88,7 +88,7 @@ mod desktop {
                 Shell::{
                     BHID_EnumItems, FOLDERID_AppsFolder, FileOpenDialog, IEnumShellItems, IFileOpenDialog, IShellItem, IShellItemImageFactory,
                     SHCreateItemFromParsingName, SHGetKnownFolderItem, ShellExecuteExW, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, KF_FLAG_DEFAULT,
-                    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
+                    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
                 },
                 WindowsAndMessaging::SW_SHOWNORMAL,
             },
@@ -184,7 +184,8 @@ mod desktop {
             let mut order = SHELLEXECUTEINFOW {
                 cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
                 // Ce fil s'arrête juste après : Windows doit avoir fini avant de rendre la main.
-                fMask: SEE_MASK_NOASYNC,
+                // L'app affiche elle-même l'erreur : la boîte de Windows bloquerait ce fil.
+                fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
                 lpFile: PCWSTR(target.as_ptr()),
                 lpDirectory: folder.as_ref().map_or(PCWSTR::null(), |f| PCWSTR(f.as_ptr())),
                 nShow: SW_SHOWNORMAL.0,
