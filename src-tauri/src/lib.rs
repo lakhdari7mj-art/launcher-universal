@@ -20,6 +20,7 @@ mod outlook;
 mod perf;
 mod power;
 mod questions;
+mod reading;
 mod secrets;
 mod shortcuts;
 mod stats;
@@ -428,28 +429,35 @@ fn saved_gmail() -> Option<Gmail> {
 
 /// `today` : la date du PC, « AAAA-MM-JJ ».
 #[tauri::command(async)]
-fn ask_mails(question: String, today: String, found: State<Found>) -> Result<ai::Outcome, String> {
+fn ask_mails(question: String, today: String, from: Option<String>, to: Option<String>, total: bool, found: State<Found>) -> Result<ai::Outcome, String> {
     let (gmail, outlook) = (saved_gmail(), saved_outlook());
     if gmail.is_none() && outlook.is_none() {
         return Err("Aucune boîte mail n’est connectée".into());
     }
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(questions::answer(&question, &today, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |plan, limit| {
-        let mut mails = Vec::new();
-        let mut found = 0;
+    Ok(questions::answer(&question, &today, &questions::Hint { from, to, total }, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |plan, limit| {
+        let mut answer = questions::Found::default();
+        // Une boîte en panne ne prive pas de l'autre, mais la réponse le dit.
         if let Some(gmail) = &gmail {
-            (mails, found) = mail::search(gmail, &questions::query(plan), limit)?;
+            match mail::search(gmail, &questions::query(plan), limit) {
+                Ok((mails, count)) => (answer.mails, answer.count) = (mails, count),
+                Err(_) if outlook.is_some() => answer.missing = Some("Gmail"),
+                Err(e) => return Err(e),
+            }
         }
         if outlook.is_some() {
             let more = open_outlook().and_then(|token| outlook::search(&token, &plan.words, &day(plan.from), &day(plan.to), limit, mail::SEARCH_BYTES));
-            // Une boîte en panne ne prive pas de l'autre.
-            let more = if gmail.is_some() { more.unwrap_or_default() } else { more? };
-            found += more.len();
-            mails.extend(more);
-            mails.sort_by_key(|m| std::cmp::Reverse(m.date));
-            mails.truncate(limit);
+            match more {
+                Ok(more) => {
+                    answer.count += more.len();
+                    answer.mails.extend(more);
+                    answer.mails.sort_by_key(|m| std::cmp::Reverse(m.date));
+                }
+                Err(_) if gmail.is_some() && answer.missing.is_none() => answer.missing = Some("Outlook"),
+                Err(e) => return Err(e),
+            }
         }
-        Ok((mails, found))
+        Ok(answer)
     }))
 }
 
@@ -487,7 +495,7 @@ const OLDER_BYTES: usize = 60_000;
 #[tauri::command(async)]
 fn get_older_mails(from: i64, to: i64, subscriptions: bool, archive: State<Archive>) -> Result<Vec<Mail>, String> {
     let words = if subscriptions { SUBSCRIBING.as_slice() } else { BUYING.as_slice() };
-    let limit = if subscriptions { 150 } else { 120 };
+    let limit = if subscriptions { 150 } else { 200 };
     let mut mails = Vec::new();
     if let Some(gmail) = saved_gmail() {
         let query = format!("{{{}}} after:{from} before:{to} -in:sent -in:drafts -category:promotions -category:social", words.join(" "));
@@ -663,11 +671,11 @@ fn disconnect_gmail(mailbox: State<Mailbox>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn summarize(id: String, received: String, found: State<Found>, mailbox: State<Mailbox>, archive: State<Archive>) -> Result<ai::Outcome, String> {
+fn summarize(id: String, received: String, known: Option<String>, found: State<Found>, mailbox: State<Mailbox>, archive: State<Archive>) -> Result<ai::Outcome, String> {
     let find = |list: &Mutex<Vec<Mail>>| list.lock().ok()?.iter().find(|m| m.id == id).cloned();
     let mail = find(&mailbox.0).or_else(|| find(&archive.0)).ok_or("Mail introuvable")?;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(notes::take(&mail, &received, &games))
+    Ok(notes::take(&mail, &received, known.as_deref(), &games))
 }
 
 #[derive(Default, Serialize)]

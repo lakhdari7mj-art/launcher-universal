@@ -8,6 +8,8 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
 const MODEL: &str = "gemma4:12b";
+/// Mots que le modèle garde en tête, consignes et réponse comprises. La même valeur partout : en changer recharge le modèle.
+const CONTEXT: u32 = 16384;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
@@ -91,7 +93,7 @@ pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
         "think": false,
         // Entre deux questions seulement. `release` vide la mémoire à la fin, et le chat laisse cette minute passer.
         "keep_alive": "1m",
-        "options": { "temperature": temperature, "num_ctx": 8192, "num_predict": length },
+        "options": { "temperature": temperature, "num_ctx": CONTEXT, "num_predict": length },
         "messages": messages
     })
 }
@@ -114,8 +116,15 @@ pub fn ask(server: &str, question: Value) -> Result<Value, Outcome> {
     // Le premier appel charge le modèle depuis le disque, ce qui peut être long.
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(180)).build();
     let json = send(&agent, server, question)?.into_json::<Value>().map_err(|e| Outcome::Failed { reason: e.to_string() })?;
-    let answer = json["message"]["content"].as_str().and_then(|text| serde_json::from_str(text).ok());
-    answer.ok_or(Outcome::Failed { reason: "réponse illisible".into() })
+    let text = json["message"]["content"].as_str().unwrap_or_default();
+    let reason = if json["done_reason"] == "length" { "réponse trop longue" } else { "réponse illisible" };
+    object(text).ok_or(Outcome::Failed { reason: reason.into() })
+}
+
+/// La fiche demandée, même entourée de texte : certaines versions d'Ollama n'imposent pas la forme de la réponse.
+fn object(text: &str) -> Option<Value> {
+    let (start, end) = (text.find('{')?, text.rfind('}')?);
+    serde_json::from_str(text.get(start..=end)?).ok()
 }
 
 /// Libère tout de suite la mémoire de la carte graphique.
@@ -170,6 +179,12 @@ pub mod tests {
         assert_eq!(ask(&url, question()), Ok(json!({ "resume": "Bref" })));
         let sent = thread.join().unwrap();
         assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(MODEL), Some(false), Some(false)));
+    }
+
+    #[test]
+    fn finds_the_answer_in_the_text() {
+        assert_eq!(object("```json\n{\"a\":{\"b\":1}}\n```"), Some(json!({ "a": { "b": 1 } })));
+        assert_eq!((object("} rien {"), object("{\"a\":")), (None, None));
     }
 
     #[test]

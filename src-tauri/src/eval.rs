@@ -58,7 +58,7 @@ fn read(mail: &Mail) -> Outcome {
     let day = |t: i64| mail_parser::DateTime::from_timestamp(t);
     let d = day(mail.date);
     let received = format!("{} ({:04}-{:02}-{:02})", WEEK[mail.date.div_euclid(DAY).rem_euclid(7) as usize], d.year, d.month, d.day);
-    notes::note(ai::OLLAMA, mail, &received)
+    notes::note(ai::OLLAMA, mail, &received, None)
 }
 
 /// Les réponses fausses d'une note.
@@ -117,7 +117,7 @@ fn eval_notes() {
 }
 
 /// Une boîte mail inventée qui cherche comme Gmail : un des mots suffit.
-fn mailbox(plan: &questions::Plan, limit: usize) -> Result<(Vec<Mail>, usize), String> {
+fn mailbox(plan: &questions::Plan, limit: usize) -> Result<questions::Found, String> {
     let plain = |t: &str| t.to_lowercase().replace(['é', 'è', 'ê'], "e").replace('ç', "c");
     let mut found: Vec<Mail> = cases()
         .into_iter()
@@ -128,13 +128,13 @@ fn mailbox(plan: &questions::Plan, limit: usize) -> Result<(Vec<Mail>, usize), S
     found.sort_by_key(|m| std::cmp::Reverse(m.date));
     let count = found.len();
     found.truncate(limit);
-    Ok((found, count))
+    Ok(questions::Found { mails: found, count, missing: None })
 }
 
 #[test]
 #[ignore]
 fn eval_questions() {
-    let ask = |question: &str| questions::answer(question, "2026-12-28", || false, |q| ai::ask(ai::OLLAMA, q), mailbox);
+    let ask = |question: &str| questions::answer(question, "2026-12-28", &questions::Hint::default(), || false, |q| ai::ask(ai::OLLAMA, q), mailbox);
     let totals = [("Combien j'ai dépensé en jeux ce mois-ci ?", 38.36), ("Combien j'ai payé en transports ce mois-ci ?", 57.0), ("combien m'a coûté mon vélo", 1074.5)];
     let texts = [
         ("Où dois-je récupérer mon colis UPS et avant quand ?", vec!["29"]),
