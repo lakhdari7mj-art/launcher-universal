@@ -21,7 +21,7 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 | Durée des jeux | [IGDB](https://www.igdb.com), avec une clé Twitch gratuite, créée par la personne et gardée dans le Gestionnaire d'identification. Les résultats restent 30 jours sur le PC. Un bouton ouvre aussi HowLongToBeat, qui n'a pas d'API ouverte |
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
 | Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
-| « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
+| « Trouver un nouveau jeu » | Le magasin Steam donne les jeux, les prix et les avis ; Ollama choisit parmi ceux que tu n’as pas |
 | Ménage (onglet PC) | Jeux oubliés, gros fichiers, corbeille et fichiers temporaires, cherchés seulement à l'ouverture. Un fichier part à la corbeille après un oui, Steam ou Windows désinstalle les jeux |
 | Planning | Ollama lit tes mails et en tire les rendez-vous, paiements, colis, réponses et démarches, avec leur jour. Cocher une tâche ne change rien dans Gmail. Un mail de plus de deux semaines garde ses tâches tant que leur date est à venir. Google Agenda s'y ajoute avec l'adresse secrète iCal de chaque agenda, en lecture seule |
 | Achats | Ollama repère dans tes mails les colis, les paiements et les abonnements. Gmail ne donne que deux semaines de mails : l'app garde l'historique sur le PC à partir de là |
