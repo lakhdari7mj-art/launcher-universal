@@ -92,3 +92,9 @@ test("refuse une somme que personne n'a donnée", async () => {
   const history: Turn[] = [{ role: "user", text: "total ?" }, { role: "assistant", text: "1 286,27 €", used: [] }];
   expect((await play([{ text: "C'est bien 1286.27 €." }], { history })).sent).toHaveLength(1);
 });
+
+test("prévient quand le modèle insiste", async () => {
+  const again = (text: string) => play(Array.from({ length: 3 }, () => ({ text })));
+  expect((await again("J’ai coupé le son.")).outcome.text).toContain("Je n’ai rien fait");
+  expect((await again("Tu as dépensé 5 €.")).outcome.text).toContain("sans vérification");
+});
