@@ -3,14 +3,11 @@ import {
   ArrowUpRight,
   Bluetooth,
   BluetoothOff,
-  CalendarDays,
   Check,
   Coffee,
   Disc3,
   Gamepad2,
-  House,
   Lock,
-  Mail,
   Mic,
   MicOff,
   Minus,
@@ -25,7 +22,6 @@ import {
   Rocket,
   RotateCcw,
   Settings,
-  ShoppingBag,
   SkipBack,
   SkipForward,
   Sliders,
@@ -584,18 +580,9 @@ function ShortcutActionCard({ name }: { name: string }) {
 /* -------------------------------------------------------------------------- */
 /* 7. NAVIGATION ONGLET — Couleur & icône de l'univers cible                  */
 /* -------------------------------------------------------------------------- */
-const TAB_ICONS: Record<Tab, LucideIcon> = {
-  home: House,
-  pc: Monitor,
-  mails: Mail,
-  planning: CalendarDays,
-  purchases: ShoppingBag,
-  games: Gamepad2,
-};
-
 function TabActionCard({ tab, ctx }: { tab: Tab; ctx: ActionCardContext }) {
   const theme = SECTION_THEMES[tab];
-  const Icon = TAB_ICONS[tab];
+  const { Icon } = theme;
   return (
     <motion.button
       {...CARD_ENTER}

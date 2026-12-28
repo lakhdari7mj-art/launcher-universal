@@ -27,11 +27,9 @@ const STATES = {
 
 const Logo = ({ sub, className }: { sub: Subscription; className?: string }) => <Avatar name={sub.name} address={sub.past[0]?.address} trusted={sub.manual} className={className} />;
 
-/** Le calendrier des prélèvements, et la liste des abonnements. */
-export function SubscriptionsView({ state, onOpen }: { state: MailState; onOpen: (entry: Entry) => void }) {
-  const { ledger, manual, hidden, searched } = state;
+/** Le calendrier des prélèvements. */
+export function SubscriptionsCalendar({ state: { ledger, manual, hidden }, onOpen }: { state: MailState; onOpen: (entry: Entry) => void }) {
   const [ahead, setAhead] = useState(0);
-  const [adding, setAdding] = useState(false);
   const subs = useMemo(() => subscriptions(ledger, manual, hidden), [ledger, manual, hidden]);
   const now = new Date();
   const today = localDay(now);
@@ -40,62 +38,75 @@ export function SubscriptionsView({ state, onOpen }: { state: MailState; onOpen:
   const all = charges(subs, localDay(first), localDay(last), now);
   const cells = monthDays(first).map((day) => (inMonth(day, first) ? day : null));
   const title = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+
+  return (
+    <Card className="gap-3 rounded-2xl p-5 xl:min-h-0 xl:flex-[1.7]">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
+        <h2 className="flex flex-1 items-center gap-3 text-lg">
+          <TitleIcon icon={Repeat} />
+          <span className="first-letter:uppercase">{title}</span>
+        </h2>
+        <ul className="flex flex-wrap gap-x-4 text-sm text-foreground/80">
+          {Object.values(STATES).map(({ label, Icon }) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <Icon aria-hidden className="size-4" /> {label}
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-1">
+          <Button variant="ghost" size="icon" className="size-9" aria-label="Mois précédent" disabled={ahead <= -12} onClick={() => setAhead(ahead - 1)}>
+            <ChevronLeft />
+          </Button>
+          <Button variant="ghost" size="icon" className="size-9" aria-label="Mois suivant" disabled={ahead >= 12} onClick={() => setAhead(ahead + 1)}>
+            <ChevronRight />
+          </Button>
+        </div>
+      </div>
+      <div aria-hidden className="grid grid-cols-7 gap-1.5 px-1 text-sm text-foreground/75">
+        {WEEK.map((d) => (
+          <span key={d} className="px-1.5">{d}</span>
+        ))}
+      </div>
+      <ol aria-label={`Prélèvements de ${title}`} className="grid min-h-0 flex-1 auto-rows-[minmax(72px,1fr)] grid-cols-7 gap-1.5 xl:scroll-area">
+        {cells.map((day, i) =>
+          day ? (
+            <li key={day} className={cn("flex min-w-0 flex-col gap-1 rounded-lg bg-white/4 p-1.5", day < today && "opacity-70", day === today && "outline-2 -outline-offset-2 outline-ring")}>
+              <span className={cn("px-0.5 text-sm tabular-nums", day === today ? "font-medium text-ring" : "text-foreground/75")}>
+                {Number(day.slice(8))}
+                {day === today && <span className="sr-only">, aujourd’hui</span>}
+              </span>
+              {all.filter((c) => c.day === day).map((c) => (
+                <Chip key={c.sub.key} charge={c} onOpen={onOpen} />
+              ))}
+            </li>
+          ) : (
+            <li key={i} aria-hidden />
+          ),
+        )}
+      </ol>
+    </Card>
+  );
+}
+
+/** Ce que coûtent les abonnements, et leur liste. */
+export function SubscriptionsList({ state, onOpen }: { state: MailState; onOpen: (entry: Entry) => void }) {
+  const { ledger, manual, hidden, searched } = state;
+  const [adding, setAdding] = useState(false);
+  const subs = useMemo(() => subscriptions(ledger, manual, hidden), [ledger, manual, hidden]);
+  const today = localDay(new Date());
   const active = subs.filter((s) => !s.silent);
   const costs = monthly(subs);
   const gone = Object.keys(hidden).length;
 
   return (
-    <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
-      <Card className="gap-3 rounded-2xl p-5 xl:min-h-0 xl:flex-[1.7]">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
-          <h2 className="flex flex-1 items-center gap-3 text-lg">
-            <TitleIcon icon={Repeat} />
-            <span className="first-letter:uppercase">{title}</span>
-          </h2>
-          <ul className="flex flex-wrap gap-x-4 text-sm text-foreground/80">
-            {Object.values(STATES).map(({ label, Icon }) => (
-              <li key={label} className="flex items-center gap-1.5">
-                <Icon aria-hidden className="size-4" /> {label}
-              </li>
-            ))}
-          </ul>
-          <div className="flex gap-1">
-            <Button variant="ghost" size="icon" className="size-9" aria-label="Mois précédent" disabled={ahead <= -12} onClick={() => setAhead(ahead - 1)}>
-              <ChevronLeft />
-            </Button>
-            <Button variant="ghost" size="icon" className="size-9" aria-label="Mois suivant" disabled={ahead >= 12} onClick={() => setAhead(ahead + 1)}>
-              <ChevronRight />
-            </Button>
-          </div>
-        </div>
-        <div aria-hidden className="grid grid-cols-7 gap-1.5 px-1 text-sm text-foreground/75">
-          {WEEK.map((d) => (
-            <span key={d} className="px-1.5">{d}</span>
-          ))}
-        </div>
-        <ol aria-label={`Prélèvements de ${title}`} className="grid min-h-0 flex-1 auto-rows-[minmax(72px,1fr)] grid-cols-7 gap-1.5 xl:scroll-area">
-          {cells.map((day, i) =>
-            day ? (
-              <li key={day} className={cn("flex min-w-0 flex-col gap-1 rounded-lg bg-white/4 p-1.5", day < today && "opacity-70", day === today && "outline-2 -outline-offset-2 outline-ring")}>
-                <span className={cn("px-0.5 text-sm tabular-nums", day === today ? "font-medium text-ring" : "text-foreground/75")}>
-                  {Number(day.slice(8))}
-                  {day === today && <span className="sr-only">, aujourd’hui</span>}
-                </span>
-                {all.filter((c) => c.day === day).map((c) => (
-                  <Chip key={c.sub.key} charge={c} onOpen={onOpen} />
-                ))}
-              </li>
-            ) : (
-              <li key={i} aria-hidden />
-            ),
-          )}
-        </ol>
-      </Card>
-
+    <>
       <Card className="gap-4 rounded-2xl p-5 xl:min-h-0 xl:flex-1">
         <div className="flex items-start justify-between gap-3 pl-1">
           <div>
-            <h2 className="text-lg">Tes abonnements</h2>
+            <h2 className="flex items-center gap-3 text-lg">
+                <TitleIcon icon={Repeat} />
+                Tes abonnements
+              </h2>
             <p className="mt-2 text-[40px] leading-none font-light tracking-[-0.02em] tabular-nums">{formatPrice(costs[0]?.value ?? 0, costs[0]?.currency ?? "EUR")}</p>
             <p className="mt-2 text-sm text-foreground/75">
               par mois en moyenne{costs.length > 1 && `, et ${costs.slice(1).map((c) => formatPrice(c.value, c.currency)).join(", ")}`}
@@ -121,13 +132,12 @@ export function SubscriptionsView({ state, onOpen }: { state: MailState; onOpen:
           </button>
         )}
       </Card>
-
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent>
           <AddForm state={state} onDone={() => setAdding(false)} />
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 

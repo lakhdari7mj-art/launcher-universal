@@ -115,7 +115,7 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
       }
       case "unnote": {
         const old = load<string>("notepad", "");
-        if (!old.endsWith(action.text)) return { text: "Tes notes ont changé depuis : retire-la dans l’onglet PC.", executed: null };
+        if (!old.endsWith(action.text)) return { text: "Tes notes ont changé depuis : retire-la dans les notes de l’accueil.", executed: null };
         store("notepad", old.slice(0, old.length - action.text.length).replace(/\n$/, ""));
         break;
       }

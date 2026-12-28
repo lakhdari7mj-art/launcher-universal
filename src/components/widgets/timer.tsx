@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /** Fin au début, plus large ensuite : trois minutes de thé comme trois heures de four. */
 const STEPS = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 150, 180];
-const MARKED = [1, 5, 15, 30, 60, 120, 180];
+const MARKED = [1, 5, 15, 30, 60, 180];
 /** Le bouton du curseur fait 24 px : les traits commencent à son centre. */
 const place = (i: number) => `calc(12px + (100% - 24px) * ${i / (STEPS.length - 1)})`;
 const clock = (time: number) => new Date(time).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
