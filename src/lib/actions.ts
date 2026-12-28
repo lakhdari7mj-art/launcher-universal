@@ -16,6 +16,8 @@ export type Action =
   | { type: "louder"; by: number }
   | { type: "switch"; name: keyof Switches; on: boolean }
   | { type: "media"; action: "play" | "pause" | "next" | "previous" }
+  /** Une playlist ou un titre à trouver par son nom, sans IA : Spotify interdit de lui donner son contenu. */
+  | { type: "spotify"; kind: "playlist" | "track" | "liked"; wanted: string }
   | { type: "timer"; minutes: number }
   | { type: "timerStop" }
   | { type: "note"; text: string }
@@ -91,6 +93,25 @@ function named(target: string, { games, shortcuts }: Known): Action | null {
   return close.length === 1 ? close[0].action : { type: "which", names: close.map((c) => c.name) };
 }
 
+const PLAY = "(?:mets|met|mettre|remets|remet|lancer?|lances|jouer?|joues|ecouter?|demarrer?)(?: moi)?";
+const LIKED = new RegExp(`^${PLAY} (?:mes |les )?(?:titres?|chansons?|musiques?|morceaux) (?:likee?s?|aimee?s|preferee?s|favoris|favorites)$`);
+const PLAYLIST = new RegExp(`^${PLAY} (?:ma |la |une |mes |les )?playlist(?: (.+))?$`);
+const MOOD = new RegExp(`^${PLAY} (?:un peu )?(?:de la |de |une |la )?musique (.+)$`);
+const ON_SPOTIFY = new RegExp(`^(?:${PLAY}|cherche|trouve) (.+) (?:sur|dans|avec) spotify$`);
+
+/** Une demande de musique qui nomme ce qu'il faut jouer. */
+function music(raw: string): Action | null {
+  const t = tidy(raw).replace(POLITE, "").replace(AFTER, "").replace(/[a-z]+/g, (w) => (w.length > 5 && almost(w, "playlist") ? "playlist" : w));
+  const onSpotify = ON_SPOTIFY.exec(t);
+  const said = t.replace(/ (?:sur|dans|avec) spotify$/, "");
+  if (LIKED.test(said)) return { type: "spotify", kind: "liked", wanted: "" };
+  const playlist = PLAYLIST.exec(said);
+  if (playlist) return { type: "spotify", kind: "playlist", wanted: (playlist[1] ?? "").replace(/^(?:de |du |d')/, "") };
+  const mood = MOOD.exec(said);
+  if (mood) return { type: "spotify", kind: "playlist", wanted: mood[1].replace(/^(?:de |du |d')/, "") };
+  return onSpotify ? { type: "spotify", kind: "track", wanted: onSpotify[1].replace(/^(?:du |de la |la chanson |le titre |le morceau )/, "") } : null;
+}
+
 /** D'abord la phrase telle quelle, puis sans ses fautes, puis mot par mot. */
 function one(raw: string, known: Known, last: Action | null): Action | null {
   const exact = strict(raw, tidy(raw), known);
@@ -102,7 +123,7 @@ function one(raw: string, known: Known, last: Action | null): Action | null {
   // « Le son coupé ? » est une question, « tu peux couper le son ? » un ordre.
   if (raw.includes("?") && asked === tidy(raw)) return null;
   const found = loosely(asked.replace(AFTER, ""), last);
-  return found === "undo" ? { type: "undo" } : found;
+  return found === "undo" ? { type: "undo" } : (found ?? music(raw));
 }
 
 function strict(raw: string, text: string, known: Known): Action | null {
@@ -189,6 +210,8 @@ export function opposite(action: Action, volumeBefore?: number): Action | null {
       return volumeBefore === undefined ? null : { type: "volume", to: volumeBefore };
     case "media":
       return { type: "media", action: ({ play: "pause", pause: "play", next: "previous", previous: "next" } as const)[action.action] };
+    case "spotify":
+      return { type: "media", action: "pause" };
     case "timer":
       return { type: "timerStop" };
     case "note":
@@ -246,7 +269,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
 };
 const TAB_NAMES: Record<Tab, string> = { home: "Home", pc: "PC", mails: "Mails", planning: "Planning", purchases: "Achats", games: "Games" };
 
-const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
+export const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   return h === 0 ? `${m} minute${m > 1 ? "s" : ""}` : m === 0 ? `${h} heure${h > 1 ? "s" : ""}` : `${h} h ${String(m).padStart(2, "0")}`;
@@ -269,6 +292,8 @@ export function said(action: Action): string {
       return SWITCH_NAMES[action.name][action.on ? 0 : 1];
     case "media":
       return { play: "La musique reprend.", pause: "La musique est en pause.", next: "Morceau suivant.", previous: "Morceau précédent." }[action.action];
+    case "spotify":
+      return "Je lance la musique sur Spotify.";
     case "timer":
       return `Minuteur lancé pour ${length(action.minutes)}.`;
     case "timerStop":

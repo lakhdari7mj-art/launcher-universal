@@ -52,13 +52,17 @@ export function useSpotify() {
   const disconnect = useCallback(async () => {
     try {
       if (isTauri()) await invoke("disconnect_spotify");
+      // Spotify demande de ne rien garder du compte après la déconnexion.
+      setRecent([]);
+      store("spotify-recent", []);
       setPlaylists(null);
       setError(null);
     } catch (e) {
       setError(String(e));
     }
   }, []);
-  const start = useCallback(async (order: Order) => {
+  /** Rend l'explication si Spotify refuse, `null` si la musique est partie. */
+  const start = useCallback(async (order: Order): Promise<string | null> => {
     setStarting(orderKey(order));
     setError(null);
     try {
@@ -72,8 +76,10 @@ export function useSpotify() {
         });
       // Windows annonce le nouveau morceau avec un peu de retard.
       window.setTimeout(() => sound.refresh(), 1200);
+      return null;
     } catch (e) {
       setError(String(e));
+      return String(e);
     } finally {
       setStarting(null);
     }

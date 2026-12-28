@@ -29,6 +29,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { cn } from "@/lib/utils";
+import { useSpotify } from "@/lib/spotify";
 import { useActions } from "@/lib/use-actions";
 import { useWeather } from "@/lib/weather";
 import logo from "./everdock.svg";
@@ -88,7 +89,8 @@ export default function App() {
     setDetailed(game.id);
   };
 
-  const { act, run } = useActions({ games, shortcuts, timer, play: (game) => play(game, true), openTab });
+  const spotify = useSpotify();
+  const { act, run } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
   useEffect(() => {
     chat.act.current = act;
   });
@@ -176,7 +178,7 @@ export default function App() {
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab games={games} shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
+                    <PcTab spotify={spotify} games={games} shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />

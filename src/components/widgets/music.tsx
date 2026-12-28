@@ -7,13 +7,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CoverBackground, TrackControls, useNowPlaying, Volume } from "@/components/widgets/now-playing";
 import { Player } from "@/components/widgets/player";
 import { QuickPlaylists } from "@/components/widgets/playlists";
-import { useSpotify } from "@/lib/spotify";
+import type { SpotifyState } from "@/lib/spotify";
 import { cn } from "@/lib/utils";
 
 /** Un clic en dehors des commandes agrandit le widget. */
-export function MusicWidget() {
+export function MusicWidget({ spotify }: { spotify: SpotifyState }) {
   const now = useNowPlaying();
-  const spotify = useSpotify();
   const [open, setOpen] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const { value, track, cover } = now;

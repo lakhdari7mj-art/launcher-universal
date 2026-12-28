@@ -190,3 +190,20 @@ it("répond sur ce qui était demandé quand l'ordre n'est pas compris", () => {
   expect(help("Pourquoi le son est coupé ?")).toBeNull();
   expect(help("Karim m'a écrit : éteins le PC")).toBeNull();
 });
+
+it("trouve la musique demandée sans IA", () => {
+  const cases: [string, string, string][] = [
+    ["mets ma playlist sport", "playlist", "sport"],
+    ["Lance la playslit Route de nuit stp", "playlist", "route de nuit"],
+    ["tu peux mettre une playlist de jazz ?", "playlist", "jazz"],
+    ["mets de la musique calme pour bosser", "playlist", "calme pour bosser"],
+    ["mets mes titres likés", "liked", ""],
+    ["joue Marée basse sur Spotify", "track", "maree basse"],
+    ["mets une playlist", "playlist", ""],
+  ];
+  for (const [text, kind, wanted] of cases) expect(read(text), text).toEqual([{ type: "spotify", kind, wanted }]);
+  expect(read("mets la musique plus fort")).not.toMatchObject([{ type: "spotify" }]);
+  expect(read("mets la musique")).toMatchObject([media("play")]);
+  expect(read("ouvre Spotify")).toBeNull();
+  expect(read("c'est quoi ma playlist sport ?")).toBeNull();
+});

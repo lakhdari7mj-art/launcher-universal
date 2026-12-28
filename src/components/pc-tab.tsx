@@ -17,6 +17,7 @@ import { formatMinutes } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { perf } from "@/lib/pc";
 import type { Shortcuts } from "@/lib/shortcuts";
+import type { SpotifyState } from "@/lib/spotify";
 import { load, store } from "@/lib/storage";
 import type { TimerState } from "@/lib/timer";
 import type { WeatherState } from "@/lib/weather";
@@ -35,12 +36,14 @@ export function PcTab({
   shortcuts,
   weather,
   timer,
+  spotify,
   animations,
 }: {
   games: Game[];
   shortcuts: Shortcuts;
   weather: WeatherState;
   timer: TimerState;
+  spotify: SpotifyState;
   animations: Animations;
 }) {
   // Les widgets masqués sont notés, pas ceux affichés : un nouveau widget se montre de lui-même.
@@ -51,7 +54,7 @@ export function PcTab({
     setHidden(next);
   };
   const views: Record<Widget, React.ReactNode> = {
-    music: <MusicWidget />,
+    music: <MusicWidget spotify={spotify} />,
     weather: <WeatherWidget state={weather} />,
     timer: <TimerWidget timer={timer} />,
     notes: <NotesWidget />,

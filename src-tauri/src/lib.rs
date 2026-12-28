@@ -158,6 +158,7 @@ const SITES: &[&str] = &[
     "https://dev.twitch.tv/console",
     "https://www.twitch.tv/settings/security",
     "https://open-meteo.com/",
+    "https://open.spotify.com/",
     "https://developer.spotify.com/personal",
     "https://developer.spotify.com/dashboard",
 ];

@@ -9,10 +9,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConnectSpotify } from "@/components/widgets/connect-spotify";
 import { CoverBackground, TrackControls, Volume, type NowPlaying } from "@/components/widgets/now-playing";
 import { Cover } from "@/components/widgets/playlists";
+import brands from "@/lib/brands.json";
+import { openLink } from "@/lib/deals";
 import { trackLength, type Order, type Playlist, type Track } from "@/lib/playlists";
 import { addToQueue, getQueue, getTracks, search, type SpotifyState } from "@/lib/spotify";
 import { cn } from "@/lib/utils";
 
+const SPOTIFY = brands.spotify;
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 const SEARCH_AFTER_MS = 400;
 /** Spotify met un instant à changer de titre et de file. */
@@ -59,7 +62,7 @@ export function Player({ open, onOpenChange, from, now, spotify }: { open: boole
         <Dialog.Content
           ref={mount}
           aria-describedby={undefined}
-          className="grow-from fixed inset-0 z-50 m-auto grid h-[min(44rem,calc(100%-2rem))] w-[min(68rem,calc(100%-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl bg-popover shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)] outline-none md:grid-cols-[20rem_minmax(0,1fr)] md:grid-rows-1"
+          className="grow-from fixed inset-0 z-50 m-auto grid h-[min(44rem,calc(100%-2rem))] w-[min(72rem,calc(100%-2rem))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl bg-popover shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)] outline-none md:grid-cols-[20rem_minmax(0,1fr)] md:grid-rows-1"
         >
           <section aria-label="Lecture en cours" className="relative isolate flex min-w-0 flex-col justify-end gap-3 bg-secondary/40 p-5 text-shadow-[0_1px_10px_rgb(0_0_0/0.7)] md:p-6">
             {now.cover && <CoverBackground cover={now.cover} />}
@@ -97,7 +100,7 @@ function Browse({ spotify, list, playing }: { spotify: SpotifyState; list: Playl
   };
   return (
     <>
-      <nav aria-label="Spotify" className="md:pr-12">
+      <nav aria-label="Spotify" className="flex flex-wrap items-center justify-between gap-2 md:pr-14">
         <Segmented
           label="Partie de Spotify"
           value={view}
@@ -110,6 +113,12 @@ function Browse({ spotify, list, playing }: { spotify: SpotifyState; list: Playl
             </>,
           ])}
         />
+        <Button variant="ghost" className="px-2.5" title="Ouvrir dans Spotify" onClick={() => openLink(`https://open.spotify.com/${opened ? `playlist/${opened.uri.split(":")[2]}` : ""}`)}>
+          <svg aria-hidden viewBox="0 0 24 24" fill={SPOTIFY.color} className="size-6!">
+            <path d={SPOTIFY.path} />
+          </svg>
+          Spotify
+        </Button>
       </nav>
       {spotify.error && (
         <p role="alert" className="text-destructive">
