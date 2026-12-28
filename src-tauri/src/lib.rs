@@ -1,3 +1,4 @@
+mod agenda;
 mod ai;
 mod alerts;
 mod chat;
@@ -140,6 +141,7 @@ const SITES: &[&str] = &[
     "https://store.epicgames.com/",
     "https://mail.google.com/",
     "https://myaccount.google.com/",
+    "https://calendar.google.com/calendar/u/0/r/settings",
     "https://www.metacritic.com/",
     "https://howlongtobeat.com/",
     "https://steamcommunity.com/my/edit/settings",
@@ -409,6 +411,54 @@ fn summarize(id: String, received: String, found: State<Found>, mailbox: State<M
     Ok(notes::take(&mail, &received, &games))
 }
 
+#[derive(Default, Serialize)]
+struct Agenda {
+    connected: bool,
+    /// Un texte iCal par agenda, réduit aux dates demandées.
+    calendars: Vec<String>,
+    error: Option<String>,
+}
+
+fn saved_agendas() -> Vec<String> {
+    secrets::read("agenda").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+/// `from` et `to` : « AAAAMMJJ ».
+#[tauri::command(async)]
+fn get_agenda(from: String, to: String) -> Agenda {
+    let saved = saved_agendas();
+    let mut agenda = Agenda { connected: !saved.is_empty(), ..Agenda::default() };
+    for address in saved {
+        match agenda::fetch(&address) {
+            Ok(text) => agenda.calendars.push(agenda::trim(&text, &from, &to)),
+            Err(e) => agenda.error = Some(e),
+        }
+    }
+    agenda
+}
+
+/// Ajoute un agenda. L'adresse n'est gardée que si Google l'accepte.
+#[tauri::command(async)]
+fn connect_agenda(address: String) -> Result<(), String> {
+    const MOST: usize = 6;
+    let address = agenda::check(&address)?;
+    let mut saved = saved_agendas();
+    if saved.contains(&address) {
+        return Err("Cet agenda est déjà connecté.".into());
+    }
+    if saved.len() >= MOST {
+        return Err(format!("L’app lit {MOST} agendas au plus."));
+    }
+    agenda::fetch(&address)?;
+    saved.push(address);
+    secrets::write("agenda", &serde_json::to_string(&saved).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+fn disconnect_agenda() -> Result<(), String> {
+    secrets::delete("agenda")
+}
+
 /// Numéro de la réponse en cours. Il change à chaque nouvelle question ou à l'arrêt, et la réponse d'avant se tait.
 #[derive(Default)]
 struct Talk(AtomicU64);
@@ -668,6 +718,9 @@ pub fn run() {
             get_mails,
             connect_gmail,
             disconnect_gmail,
+            get_agenda,
+            connect_agenda,
+            disconnect_agenda,
             summarize,
             ask_mails,
             tonight,

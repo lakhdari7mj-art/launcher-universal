@@ -1,3 +1,4 @@
+import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Note, Notes } from "./mails";
@@ -77,6 +78,14 @@ const note = (category: Note["category"], summary: string, more: Partial<Note> =
   category, summary, action: null, reason: null, deadline: null, amount: null, order: null, parcel: null, date: null, ...more,
 });
 const task = (title: string, kind: NoteTask["kind"], days: number | null, time: string | null = null): NoteTask => ({ title, kind, day: days === null ? null : inDays(days), time });
+export const sampleAgenda = (): Moment[] => [
+  { key: "a1", title: "Salle de sport", place: null, day: inDays(0), time: "18:30", end: "19:30" },
+  { key: "a2", title: "Appel avec Lina", place: null, day: inDays(1), time: "17:00", end: "17:30" },
+  { key: "a3", title: "Réveillon", place: "Chez Sam, 12 rue des Lilas", day: inDays(3), time: "20:00", end: null },
+  { key: "a4", title: "Jour férié", place: null, day: inDays(4), time: null, end: null },
+  { key: "a5", title: "Train pour Lyon", place: "Gare de Lyon, Paris", day: inDays(12), time: "08:04", end: "10:02" },
+];
+
 export const sampleNotes: Notes = {
   1: note("personal", "Karim propose un dîner samedi à 20 h et attend ta réponse.", { action: "Répondre à Karim pour samedi", reason: "Il doit réserver la table pour quatre.", deadline: inDays(5), date: inDays(6), tasks: [task("Répondre à Karim pour le dîner", "reply", 5), task("Dîner avec Karim", "appointment", 6, "20:00")] }),
   2: note("purchases", "Ta facture de décembre est disponible : 29,99 € à régler avant le 31 décembre.", { action: "Payer la facture internet", reason: "Le paiement est attendu avant la fin du mois.", deadline: inDays(4), amount: "29,99 €", tasks: [task("Payer la facture internet", "payment", 4)] }),

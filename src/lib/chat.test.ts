@@ -4,7 +4,7 @@ import { describe as facts, localModel, toSend } from "./chat";
 import { plan } from "./planning";
 import { sampleLibrary, sampleMails, sampleNotes } from "./samples";
 
-const nothing = { deals: null, weather: { city: null, weather: null }, perf: null, programs: null };
+const nothing = { agenda: [], deals: null, weather: { city: null, weather: null }, perf: null, programs: null };
 
 type Run = Parameters<ReturnType<typeof localModel>["run"]>[0];
 const text = (value: string) => ({ type: "text" as const, text: value });

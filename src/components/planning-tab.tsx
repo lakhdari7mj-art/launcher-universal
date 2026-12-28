@@ -2,10 +2,12 @@ import { CalendarClock, Check, CircleCheck, ExternalLink, FileText, ListTodo, Pa
 import { useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
+import { AgendaMenu } from "@/components/connect-agenda";
 import { ConnectGmail } from "@/components/connect-gmail";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { AgendaState, Moment } from "@/lib/agenda";
 import { openLink } from "@/lib/deals";
 import type { MailState } from "@/lib/mails";
 import { split, type Kind, type Task } from "@/lib/planning";
@@ -23,12 +25,12 @@ const KINDS: Record<Kind, { label: string; Icon: LucideIcon; color: string }> = 
 
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
-type Props = { state: MailState; onOpenMail: (id: string) => void };
+type Props = { state: MailState; agenda: AgendaState; onOpenMail: (id: string) => void };
 
 const clock = (time: string) => time.replace(/^0/, "").replace(":", " h ").replace(/ 00$/, "");
 
 /** Une tâche. Le rond la coche, le reste ouvre son mail. */
-function Item({ task, state, onOpenMail, dated = false }: Props & { task: Task; dated?: boolean }) {
+function Item({ task, state, onOpenMail, dated = false }: Omit<Props, "agenda"> & { task: Task; dated?: boolean }) {
   const { label, Icon, color } = KINDS[task.kind];
   const here = state.inbox?.mails.some((m) => m.id === task.mail.id);
   const when = task.late ? "En retard" : [dated && task.day ? sentence(formatDay(task.day).text) : null, task.time && clock(task.time)].filter(Boolean).join(", ");
@@ -77,21 +79,45 @@ function Item({ task, state, onOpenMail, dated = false }: Props & { task: Task; 
   );
 }
 
+/** Un événement de Google Agenda : il se lit, il ne se coche pas. */
+function Event({ moment, dated = false }: { moment: Moment; dated?: boolean }) {
+  const hours = moment.time ? `${clock(moment.time)}${moment.end ? ` à ${clock(moment.end)}` : ""}` : "Toute la journée";
+  return (
+    <li className="relative rounded-xl bg-white/5 py-2.5 pr-3 pl-5 before:absolute before:inset-y-3 before:left-2 before:w-[3px] before:rounded-full before:bg-live">
+      <p className="text-sm tabular-nums">{dated ? `${sentence(formatDay(moment.day).text)}, ${hours.toLowerCase()}` : hours}</p>
+      <p className="mt-0.5 leading-snug font-medium break-words">{moment.title}</p>
+      {moment.place && (
+        <p className="mt-0.5 truncate text-sm text-foreground/75" title={moment.place}>
+          {moment.place}
+        </p>
+      )}
+    </li>
+  );
+}
+
+type Entry = { task: Task } | { moment: Moment };
+/** Tâches et événements d'un même jour, dans l'ordre des heures. */
+const blend = (tasks: Task[], moments: Moment[]): Entry[] =>
+  [...moments.map((moment) => ({ moment, at: `${moment.day} ${moment.time ?? ""}` })), ...tasks.map((task) => ({ task, at: `${task.day} ${task.late ? "" : (task.time ?? "24")}` }))]
+    .sort((a, b) => a.at.localeCompare(b.at));
+
+function Entries({ entries, dated, ...rest }: Omit<Props, "agenda"> & { entries: Entry[]; dated?: boolean }) {
+  return entries.map((e) => ("task" in e ? <Item key={e.task.keys[0]} task={e.task} dated={dated || e.task.late} {...rest} /> : <Event key={e.moment.key} moment={e.moment} dated={dated} />));
+}
+
 const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** Un groupe hors de la semaine. */
-function Group({ title, tasks, empty, dated, ...rest }: Props & { title: string; tasks: Task[]; empty: string; dated?: boolean }) {
+function Group({ title, entries, empty, ...rest }: Omit<Props, "agenda"> & { title: string; entries: Entry[]; empty: string; dated?: boolean }) {
   return (
     <Card className="gap-3 rounded-xl p-3 xl:min-h-0 xl:flex-1">
       <h2 className="flex items-baseline justify-between gap-3 px-2 pt-1 text-lg">
         {title}
-        {tasks.length > 0 && <span className="text-base text-foreground/75 tabular-nums">{tasks.length}</span>}
+        {entries.length > 0 && <span className="text-base text-foreground/75 tabular-nums">{entries.length}</span>}
       </h2>
-      {tasks.length > 0 ? (
+      {entries.length > 0 ? (
         <ul className="grid content-start gap-2 rounded-xl sm:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] overflow-x-hidden xl:scroll-area xl:min-h-0">
-          {tasks.map((t) => (
-            <Item key={t.keys[0]} task={t} dated={dated} {...rest} />
-          ))}
+          <Entries entries={entries} {...rest} />
         </ul>
       ) : (
         <p className="px-2 pb-2 text-foreground/75">{empty}</p>
@@ -100,14 +126,16 @@ function Group({ title, tasks, empty, dated, ...rest }: Props & { title: string;
   );
 }
 
-export function PlanningTab({ state, onOpenMail }: Props) {
+export function PlanningTab({ state, agenda, onOpenMail }: Props) {
   const [showDone, setShowDone] = useState(false);
   const { inbox, tasks } = state;
   const { days, late, later, undated, done } = split(tasks);
   const rest = { state, onOpenMail };
   const left = tasks.length - done.length;
+  // Un rendez-vous peut être dans l'agenda et dans un mail : la tâche suffit, elle mène au mail.
+  const moments = agenda.moments.filter((m) => !tasks.some((t) => !t.done && t.kind === "appointment" && t.day === m.day && t.time !== null && t.time === m.time));
 
-  if (inbox && !inbox.gmail)
+  if (inbox && !inbox.gmail && agenda.loaded && !agenda.connected)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
         <h1 className="text-[28px]">Planning</h1>
@@ -116,7 +144,10 @@ export function PlanningTab({ state, onOpenMail }: Props) {
           <p className="max-w-[60ch] text-muted-foreground">
             L’IA de ton PC y trouvera tes rendez-vous, tes factures, tes colis et le reste, et les rangera ici jour par jour.
           </p>
-          <ConnectGmail connect={state.connect} />
+          <div className="flex flex-wrap gap-3">
+            <ConnectGmail connect={state.connect} />
+            <AgendaMenu agenda={agenda} />
+          </div>
         </Card>
       </div>
     );
@@ -132,15 +163,23 @@ export function PlanningTab({ state, onOpenMail }: Props) {
             </span>
           )}
         </h1>
+        <div className="flex flex-wrap gap-3">
         {done.length > 0 && (
           <Button variant="secondary" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
             <Check /> {showDone ? "Masquer ce qui est fait" : done.length === 1 ? "Voir la tâche faite" : `Voir les ${done.length} tâches faites`}
           </Button>
         )}
+          <AgendaMenu agenda={agenda} />
+        </div>
       </header>
+      {agenda.error && (
+        <p role="alert" className="text-destructive">
+          {agenda.error}
+        </p>
+      )}
       {!inbox ? (
         <Skeleton className="h-96" />
-      ) : tasks.length === 0 ? (
+      ) : tasks.length === 0 && moments.length === 0 ? (
         <Card className="items-center gap-3 py-16 text-center">
           <CircleCheck aria-hidden strokeWidth={1.3} className="size-12 text-[#9fe0b4]" />
           <p className="max-w-[48ch] text-lg text-balance">
@@ -151,7 +190,7 @@ export function PlanningTab({ state, onOpenMail }: Props) {
         <>
           <section aria-label="Les sept prochains jours" className="flex flex-col gap-3 xl:grid xl:min-h-0 xl:flex-[1.35] xl:grid-cols-7">
             {days.map(({ day, name, date, tasks }, i) => {
-              const all = i === 0 ? [...late, ...tasks] : tasks;
+              const all = blend(i === 0 ? [...late, ...tasks] : tasks, moments.filter((m) => m.day === day));
               return (
                 <section
                   key={day}
@@ -164,9 +203,7 @@ export function PlanningTab({ state, onOpenMail }: Props) {
                   </h2>
                   {all.length > 0 ? (
                     <ul className="flex flex-col gap-2 rounded-xl overflow-x-hidden xl:scroll-area xl:min-h-0">
-                      {all.map((t) => (
-                        <Item key={t.keys[0]} task={t} dated={t.late} {...rest} />
-                      ))}
+                      <Entries entries={all} {...rest} />
                     </ul>
                   ) : (
                     <p className="px-1.5 text-sm text-foreground/75">Rien de prévu</p>
@@ -177,11 +214,11 @@ export function PlanningTab({ state, onOpenMail }: Props) {
           </section>
           <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1 xl:flex-row">
             {showDone && done.length > 0 ? (
-              <Group title="Fait" tasks={done} empty="" {...rest} />
+              <Group title="Fait" entries={blend(done, [])} empty="" {...rest} />
             ) : (
               <>
-                <Group title="Plus tard" tasks={later} empty="Rien au-delà de sept jours." dated {...rest} />
-                <Group title="Sans date" tasks={undated} empty="Tout a une date." {...rest} />
+                <Group title="Plus tard" entries={blend(later, moments.filter((m) => m.day > days[6].day))} empty="Rien au-delà de sept jours." dated {...rest} />
+                <Group title="Sans date" entries={blend(undated, [])} empty="Tout a une date." {...rest} />
               </>
             )}
           </div>

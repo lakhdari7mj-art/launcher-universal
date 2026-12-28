@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAgenda } from "@/lib/agenda";
 import { useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
 import { useWishlist } from "@/lib/wishlist";
@@ -56,6 +57,7 @@ export default function App() {
   const deals = useDeals(ready);
   const wishlist = useWishlist();
   const mail = useMails(ready);
+  const agenda = useAgenda(ready);
   const shortcuts = useShortcuts();
   const weather = useWeather();
   const timer = useTimer();
@@ -70,6 +72,7 @@ export default function App() {
     void refresh();
     void deals.refresh();
     void mail.refresh();
+    void agenda.refresh();
     void weather.refresh();
   };
 
@@ -190,10 +193,10 @@ export default function App() {
                     />
                   </TabsContent>
                   <TabsContent value="planning">
-                    <PlanningTab state={mail} onOpenMail={showMail} />
+                    <PlanningTab state={mail} agenda={agenda} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
-                    <ChatTab chat={chat} run={run} facts={{ games, mail, deals: deals.deals, weather }} />
+                    <ChatTab chat={chat} run={run} facts={{ games, mail, agenda: agenda.moments, deals: deals.deals, weather }} />
                   </TabsContent>
                 </main>
               </div>

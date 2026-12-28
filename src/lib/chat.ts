@@ -3,6 +3,7 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 
 import type { Action } from "./actions";
+import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
 import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, formatPrice, formatRate, formatReceived, formatSize } from "./format";
 import type { Game } from "./library";
@@ -16,6 +17,7 @@ export type Facts = {
   now: Date;
   games: Game[];
   mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks">;
+  agenda: Moment[];
   deals: Deal[] | null;
   weather: Pick<WeatherState, "city" | "weather">;
   perf: Perf | null;
@@ -25,12 +27,13 @@ export type Facts = {
 const MAX_GAMES = 60;
 const MAX_MAILS = 25;
 const MAX_TASKS = 25;
+const MAX_MOMENTS = 25;
 const MAX_DEALS = 8;
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** Ce que l'app sait, en texte pour l'IA. Le plus utile d'abord : la fin est coupée si c'est trop long. */
-export function describe({ now, games, mail, deals, weather, perf, programs }: Facts): string {
+export function describe({ now, games, mail, agenda, deals, weather, perf, programs }: Facts): string {
   const parts = [`Nous sommes le ${formatReceived(now.getTime() / 1000)}, il est ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`];
   const section = (title: string, lines: string[], none: string) => parts.push(`## ${title}\n${lines.length ? lines.map((l) => `- ${l}`).join("\n") : none}`);
 
@@ -53,6 +56,12 @@ export function describe({ now, games, mail, deals, weather, perf, programs }: F
   }
   if (programs?.length) section("Programmes les plus gourmands", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), "");
 
+  if (agenda.length)
+    section(
+      "Google Agenda, les prochains événements",
+      agenda.slice(0, MAX_MOMENTS).map((m) => oneLine(`${m.day}, ${m.time ? `${m.time}${m.end ? ` à ${m.end}` : ""}` : "toute la journée"} : ${m.title}${m.place ? `, ${m.place}` : ""}`)),
+      "",
+    );
   const { inbox, useful, todo, notes, done, tasks } = mail;
   if (inbox?.gmail) {
     section(
