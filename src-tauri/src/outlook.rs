@@ -34,10 +34,16 @@ pub struct Code {
     pub code: String,
     /// Secondes à laisser entre deux vérifications.
     pub interval: u64,
+    /// La page de Microsoft où taper le code.
+    pub page: &'static str,
 }
 
-/// Où Microsoft demande le code. L'app n'ouvre que cette adresse, quoi que réponde le serveur.
-pub const DEVICE_PAGE: &str = "https://www.microsoft.com/link";
+/// Où Microsoft demande le code. L'app n'ouvre que ces adresses, quoi que réponde le serveur.
+pub const DEVICE_PAGES: [&str; 5] = ["https://www.microsoft.com/link", "https://microsoft.com/link", "https://microsoft.com/devicelogin", "https://www.microsoft.com/devicelogin", "https://login.microsoft.com/device"];
+
+fn page(json: &Value) -> &'static str {
+    DEVICE_PAGES.into_iter().find(|p| json["verification_uri"] == *p).unwrap_or(DEVICE_PAGES[0])
+}
 
 fn post(path: &str, form: &[(&str, &str)]) -> Result<Value, String> {
     let agent = crate::http::agent(Duration::from_secs(20))?;
@@ -54,7 +60,7 @@ fn explain(json: &Value) -> String {
         ("AADSTS700016", "Microsoft ne connaît pas cet identifiant. S’il vient d’être créé, attends quelques minutes et réessaie."),
         ("AADSTS7000218", "Dans Authentification, active « Autoriser les flux clients publics », puis réessaie."),
         ("AADSTS70002", "Dans Authentification, active « Autoriser les flux clients publics », puis réessaie."),
-        ("unauthorized_client", "Cette inscription n’accepte pas les comptes personnels. Recrée-la avec « Comptes Microsoft personnels uniquement »."),
+        ("unauthorized_client", "Cette inscription n’accepte pas les comptes personnels. Dans Authentification, choisis un type de compte qui comprend les comptes personnels Microsoft."),
     ];
     match known.iter().find(|(code, _)| text.contains(code) || json["error"] == *code) {
         Some((_, advice)) => advice.to_string(),
@@ -69,7 +75,7 @@ pub fn start(client_id: &str) -> Result<(Pending, Code), String> {
     }
     let json = post("devicecode", &[("client_id", client_id), ("scope", SCOPE)])?;
     let (Some(device), Some(code)) = (json["device_code"].as_str(), json["user_code"].as_str()) else { return Err(explain(&json)) };
-    Ok((Pending { client_id: client_id.into(), device_code: device.into() }, Code { code: code.into(), interval: json["interval"].as_u64().unwrap_or(5).max(2) }))
+    Ok((Pending { client_id: client_id.into(), device_code: device.into() }, Code { code: code.into(), interval: json["interval"].as_u64().unwrap_or(5).max(2), page: page(&json) }))
 }
 
 /// `None` tant que la personne n'a pas fini sur le site de Microsoft.
@@ -189,6 +195,8 @@ mod tests {
 
     #[test]
     fn refuses_a_bad_client_id_and_explains() {
+        assert_eq!(page(&json!({ "verification_uri": "https://microsoft.com/devicelogin" })), "https://microsoft.com/devicelogin");
+        assert_eq!(page(&json!({ "verification_uri": "https://microsoft.com.example.com/link" })), "https://www.microsoft.com/link");
         assert!(start("pas un identifiant").is_err());
         assert!(explain(&json!({ "error": "invalid_client", "error_description": "AADSTS7000218: x" })).contains("clients publics"));
         assert!(explain(&json!({ "error": "x", "error_description": "Autre\nTrace" })).ends_with("Autre"));

@@ -146,7 +146,6 @@ const SITES: &[&str] = &[
     "https://store.epicgames.com/",
     "https://mail.google.com/",
     "https://outlook.live.com/",
-    outlook::DEVICE_PAGE,
     "https://portal.azure.com/",
     "https://azure.microsoft.com/",
     "https://entra.microsoft.com/",
@@ -164,7 +163,7 @@ const SITES: &[&str] = &[
 
 #[tauri::command(async)]
 fn open_link(url: String) -> Result<(), String> {
-    if !SITES.iter().any(|site| url.starts_with(site)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
+    if !SITES.iter().chain(&outlook::DEVICE_PAGES).any(|site| url.starts_with(site)) || url.chars().any(|c| c.is_whitespace() || c == '"') {
         return Err("Lien refusé".into());
     }
     browse(&url)

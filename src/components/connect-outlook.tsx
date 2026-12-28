@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import { openLink } from "@/lib/deals";
 
 const REGISTER = "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade";
-const CODE_PAGE = "https://www.microsoft.com/link";
 
 function Link({ to, children }: { to: string; children: React.ReactNode }) {
   return (
@@ -31,8 +30,10 @@ export function OutlookForm({ onDone }: { onDone: () => void }) {
   const [id, setId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [code, setCode] = useState<{ code: string; interval: number } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [code, setCode] = useState<{ code: string; interval: number; page: string } | null>(null);
+  /** Ce qui vient d'être copié. */
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => null);
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -77,13 +78,19 @@ export function OutlookForm({ onDone }: { onDone: () => void }) {
         <DialogDescription>Ouvre la page, colle le code, puis connecte-toi avec ton adresse Outlook et accepte la lecture des mails.</DialogDescription>
         <div className="flex items-center justify-between gap-3 rounded-xl field px-5 py-4">
           <span className="text-[32px] leading-none font-light tracking-[0.12em] select-text">{code.code}</span>
-          <Button variant="ghost" size="icon" aria-label={copied ? "Copié" : "Copier le code"} onClick={() => void navigator.clipboard.writeText(code.code).then(() => setCopied(true), () => null)}>
-            {copied ? <Check /> : <Copy />}
+          <Button variant="ghost" size="icon" aria-label={copied === code.code ? "Copié" : "Copier le code"} onClick={() => copy(code.code)}>
+            {copied === code.code ? <Check /> : <Copy />}
           </Button>
         </div>
-        <Button size="lg" onClick={() => openLink(CODE_PAGE)}>
+        <Button size="lg" onClick={() => openLink(code.page)}>
           Ouvrir la page de Microsoft
         </Button>
+        <div className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
+          <p>Microsoft affiche une erreur ? Colle l’adresse dans une fenêtre de navigation privée, puis entre le code.</p>
+          <Button variant="secondary" onClick={() => copy(code.page)}>
+            {copied === code.page ? <Check /> : <Copy />} {copied === code.page ? "Adresse copiée" : "Copier l’adresse"}
+          </Button>
+        </div>
         <p role="status" className="text-sm text-muted-foreground">
           J’attends que ce soit fait. Laisse cette fenêtre ouverte.
         </p>
@@ -98,8 +105,8 @@ export function OutlookForm({ onDone }: { onDone: () => void }) {
         <li>
           Ouvre <Link to={REGISTER}>les inscriptions d’applications</Link> et choisis « Nouvelle inscription ». Il faut un compte Azure, et Microsoft demande une carte bancaire pour le créer.
         </li>
-        <li>Nomme-la « Everdock », choisis « Comptes Microsoft personnels uniquement », puis « S’inscrire ».</li>
-        <li>Dans « Authentification », active « Autoriser les flux clients publics » et enregistre.</li>
+        <li>Nomme-la « Everdock », choisis un type de compte qui comprend les comptes personnels Microsoft, puis « S’inscrire ». Laisse l’URI de redirection vide.</li>
+        <li>Dans « Authentification », onglet « Paramètres », active « Autoriser les flux clients publics » et enregistre.</li>
         <li>Dans « Vue d’ensemble », copie l’« ID d’application (client) » et colle-le ici.</li>
       </ol>
       <form className="flex flex-col gap-4" onSubmit={(e) => void start(e)}>
