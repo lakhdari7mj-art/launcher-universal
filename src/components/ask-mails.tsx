@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { openLink } from "@/lib/deals";
 import { formatMailDate, formatPrice } from "@/lib/format";
 import { mailSite } from "@/lib/mail-html";
-import { askMails, total, type Answer, type Read, type Reply, type Source } from "@/lib/questions";
+import { askMails, total, type Answer, type Reply, type Source } from "@/lib/questions";
+import type { World } from "@/lib/tools";
 
 const EXAMPLES = ["Combien j’ai dépensé en jeux ce mois-ci ?", "Où en est mon colis ?"];
 
 /** Une question sur les mails. La réponse vient de l'IA du PC, avec les mails utilisés. */
-export function AskMails({ read }: { read: Read }) {
+export function AskMails({ world }: { world: World }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -21,7 +22,7 @@ export function AskMails({ read }: { read: Read }) {
   const ask = async (text: string) => {
     if (busy || !text.trim()) return;
     setBusy(true);
-    setReply(await askMails(text, read));
+    setReply(await askMails(text, world));
     setBusy(false);
   };
   return (

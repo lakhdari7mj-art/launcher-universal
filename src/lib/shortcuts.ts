@@ -38,6 +38,20 @@ export function useShortcuts() {
 /** Le menu Démarrer, relu à chaque ouverture du choix. */
 export const getApps = () => (isTauri() ? invoke<InstalledApp[]>("get_apps") : Promise.resolve(sampleApps));
 
+let known: Promise<InstalledApp[]> | null = null;
+let readAt = 0;
+/** Le même menu, gardé cinq minutes : le chat le consulte à chaque ordre. */
+export function knownApps(): Promise<InstalledApp[]> {
+  if (!known || Date.now() - readAt > 5 * 60_000) {
+    readAt = Date.now();
+    known = getApps().catch(() => {
+      known = null;
+      return [];
+    });
+  }
+  return known;
+}
+
 /** Largeur sur quatre octets, puis les pixels : dessinés une fois, gardés en image. */
 async function draw(bytes: ArrayBuffer): Promise<string | null> {
   const width = new DataView(bytes).getUint32(0, true);

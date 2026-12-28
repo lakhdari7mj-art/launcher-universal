@@ -3,17 +3,19 @@ import { normalize } from "./format";
 import type { Game } from "./library";
 import type { Switches } from "./pc";
 import { getRoutine, matchRoutine, type RoutineId } from "./routines";
-import type { Shortcut } from "./shortcuts";
-import type { AudioOutput, FoundFile, PowerPlanMode, SnapSide, WindowInfo } from "./skills";
+import type { InstalledApp, Shortcut } from "./shortcuts";
+import type { AudioOutput, FoundFile, PowerPlanMode, RunningApp, SnapSide, WindowInfo } from "./skills";
 import { almost, corrected, loosely, tidy } from "./wording";
 
 /**
- * Ce que le chat sait faire. L'ordre est lu dans ce que la personne vient d'écrire, et nulle part ailleurs :
- * ni un mail, ni une réponse de l'IA ne peut déclencher une action.
+ * Ce que le chat sait faire. Les phrases simples sont lues ici, sans IA : elles marchent tout de suite, même pendant un jeu.
+ * Pour les autres, l'IA choisit un outil de `tools.ts`, qui passe par les mêmes actions.
  */
 export type Action =
   | { type: "game"; id: string; name: string }
   | { type: "shortcut"; id: number; name: string }
+  /** Une app du menu Démarrer, par son nom. */
+  | { type: "open"; id: string; name: string }
   | { type: "tab"; tab: Tab }
   | { type: "volume"; to: number }
   | { type: "louder"; by: number }
@@ -30,6 +32,8 @@ export type Action =
   | { type: "undo" }
   | { type: "setting"; name: keyof typeof SETTINGS }
   | { type: "power"; action: "lock" | "sleep" | "restart" | "off" }
+  /** Un outil d'un serveur MCP ajouté par la personne. */
+  | { type: "mcp"; server: string; name: string; tool: string; args: Record<string, unknown>; result?: string }
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
   | { type: "which"; names: string[] }
   /** Packs de skills Windows natifs. */
@@ -44,14 +48,15 @@ export type Action =
   | { type: "brightness"; to: number }
   | { type: "brightnessDelta"; by: number }
   | { type: "powerPlan"; mode: PowerPlanMode }
-  | { type: "killApp"; name: string; count?: number }
+  /** `app` : le programme trouvé parmi ceux qui tournent. */
+  | { type: "killApp"; name: string; app?: string; count?: number }
   | { type: "windowSnap"; target: string; side: SnapSide; hwnd?: number; title?: string }
   | { type: "audioOutput"; target?: string; outputs?: AudioOutput[]; selected?: string }
   | { type: "clipboardHistory"; items?: ClipboardEntry[] }
   | { type: "routine"; id: RoutineId; steps?: { label: string; ok: boolean }[] };
 
 export type Tab = "home" | "pc" | "mails" | "planning" | "parcels" | "budget" | "games" | "shop";
-export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
+export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[]; /** Le menu Démarrer. */ apps?: InstalledApp[] };
 
 const TABS: Record<Tab, RegExp> = {
   home: /^(home|accueil|widgets|raccourcis|notes)$/,
@@ -63,7 +68,7 @@ const TABS: Record<Tab, RegExp> = {
   shop: /^(boutique|promos?|promotions|souhaits|liste de souhaits|sorties)$/,
   games: /^(games|jeux|bibliotheque)$/,
 };
-const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
+export const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
 const SWITCHES: [keyof Switches, RegExp][] = [
   ["sound", /^(son|volume|audio)$/],
   ["mic", /^(micro|microphone)$/],
@@ -72,7 +77,7 @@ const SWITCHES: [keyof Switches, RegExp][] = [
   ["dark", /^(mode|theme) (sombre|nuit)$/],
 ];
 const PC = "(?:le |mon |l')?(?:pc|ordi|ordinateur|machine)";
-const MAX_MINUTES = 24 * 60;
+export const MAX_MINUTES = 24 * 60;
 
 const POLITE =
   /^(?:(?:ok|allez|bon|hey|salut|dis|et|puis|everdock|stp|s'il te plait|(?:est[- ]ce que )?(?:tu peux|peux[- ]tu|tu pourrais|pourrais[- ]tu)|(?:je veux|je voudrais|j'aimerais) que tu|je veux|je voudrais|j'aimerais|il faut)[ ,]+)+/;
@@ -96,23 +101,43 @@ export function minutesIn(text: string): number | null {
 
 const words = (text: string) => normalize(text).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Le jeu ou le raccourci de ce nom, même écrit en partie. */
-function named(target: string, { games, shortcuts }: Known): Action | null {
+/** Ceux qui portent ce nom, même écrit en partie ou avec une faute. */
+export function matching<T extends { name: string }>(target: string, all: T[]): T[] {
   const wanted = words(target);
-  if (wanted.length === 0) return null;
-  const all: { name: string; action: Action }[] = [
-    ...games.map(({ id, name }) => ({ name, action: { type: "game", id, name } as const })),
-    ...shortcuts.map(({ id, name }) => ({ name, action: { type: "shortcut", id, name } as const })),
-  ];
-  const same = all.find(({ name }) => words(name).join(" ") === wanted.join(" "));
-  if (same) return same.action;
+  // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose, sauf si c'est le nom entier.
+  const same = all.filter(({ name }) => words(name).join(" ") === wanted.join(" "));
+  if (same.length || wanted.join("").length < 3) return wanted.length ? same.slice(0, 1) : [];
   const having = (same: (a: string, b: string) => boolean) => all.filter(({ name }) => wanted.every((w) => words(name).some((part) => same(w, part))));
   const exact = having((a, b) => a === b);
   // Un nom mal écrit, seulement quand aucun ne correspond vraiment.
-  const close = exact.length > 0 ? exact : having(almost);
-  // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose.
-  if (close.length === 0 || wanted.join("").length < 3) return null;
-  return close.length === 1 ? close[0].action : { type: "which", names: close.map((c) => c.name) };
+  return exact.length > 0 ? exact : having(almost);
+}
+
+const chosen = <T extends { name: string }>(found: T[], action: (one: T) => Action): Action | null =>
+  found.length === 0 ? null : found.length === 1 ? action(found[0]) : { type: "which", names: found.map((f) => f.name) };
+
+/** Des noms courants que le programme n'écrit pas. */
+const NICKNAMES: Record<string, string> = { "vs code": "visual studio code", vscode: "visual studio code", explorateur: "explorer", "le navigateur chrome": "chrome", teams: "microsoft teams", bloc: "bloc-notes" };
+const spoken = (target: string) => NICKNAMES[normalize(target)] ?? target;
+
+/** Le jeu ou le raccourci choisi dans Everdock. */
+function mine(target: string, { games, shortcuts }: Known): Action | null {
+  const own: { name: string; action: Action }[] = [
+    ...games.map(({ id, name }) => ({ name, action: { type: "game", id, name } as const })),
+    ...shortcuts.map(({ id, name }) => ({ name, action: { type: "shortcut", id, name } as const })),
+  ];
+  return chosen(matching(target, own), (o) => o.action);
+}
+const installed = (target: string, { apps = [] }: Known) => chosen(matching(spoken(target), apps), ({ id, name }) => ({ type: "open", id, name }));
+
+/** Ce qu'il faut ouvrir. Ce que la personne a choisi dans Everdock passe avant le menu Démarrer. */
+export const toOpen = (target: string, known: Known): Action | null => mine(target, known) ?? installed(target, known);
+
+/** Les apps qui tournent sous ce nom, ou sous celui de leur programme. Une seule ligne par app. */
+export function toRunning<T extends RunningApp>(target: string, running: T[]): T[] {
+  const byName = matching(spoken(target), running);
+  const found = byName.length ? byName : matching(spoken(target), running.map((r) => ({ name: r.app, r }))).map(({ r }) => r);
+  return found.filter((one, i) => found.findIndex((other) => other.app === one.app && other.name === one.name) === i);
 }
 
 const PLAY = "(?:mets|met|mettre|remets|remet|lancer?|lances|jouer?|joues|ecouter?|demarrer?)(?: moi)?";
@@ -258,10 +283,10 @@ function strict(raw: string, text: string, known: Known): Action | null {
     const target = t.replace(LAUNCH, "");
     const bare = target.replace(ARTICLE, "");
     // « The Last of Us » ou « Le Phare » : l'article peut faire partie du nom.
-    const direct = named(target, known) ?? named(bare, known);
-    if (direct) return direct;
+    const own = mine(target, known) ?? mine(bare, known);
+    if (own) return own;
     const tab = (Object.keys(TABS) as Tab[]).find((name) => TABS[name].test(bare));
-    if (tab) return { type: "tab", tab };
+    return tab ? { type: "tab", tab } : (installed(target, known) ?? installed(bare, known));
   }
   return null;
 }
@@ -303,102 +328,6 @@ export function opposite(action: Action, volumeBefore?: number): Action | null {
   }
 }
 
-/** Vrai si ces mots désignent un jeu ou un raccourci connu. */
-export const mentions = (target: string, known: Known) => named(target, known) !== null;
-
-export type Guess = { action: string; target: string; value: number };
-
-/** Ce que l'IA a compris, revérifié : une action connue, sur un jeu ou une app qui existe. */
-export function fromGuess({ action, target, value }: Guess, known: Known): Action | null {
-  const name = target === "awake" ? target : SWITCHES.find(([n, names]) => n === target || names.test(normalize(target)))?.[0];
-  switch (action) {
-    case "open":
-      return named(target, known);
-    case "volume":
-      return value >= 0 && value <= 100 ? { type: "volume", to: Math.round(value) } : null;
-    case "louder":
-    case "quieter":
-      return { type: "louder", by: (action === "louder" ? 1 : -1) * (value > 0 && value <= 100 ? Math.round(value) : 10) };
-    case "on":
-    case "off":
-      return name ? { type: "switch", name, on: action === "on" } : null;
-    case "play":
-    case "pause":
-    case "next":
-    case "previous":
-      return { type: "media", action };
-    case "timer":
-      return value >= 1 && value <= MAX_MINUTES ? { type: "timer", minutes: Math.round(value) } : null;
-    case "stop_timer":
-      return { type: "timerStop" };
-    case "lock":
-    case "sleep":
-    case "restart":
-    case "shutdown":
-      return { type: "power", action: action === "shutdown" ? "off" : action };
-    case "windows":
-      return { type: "windowsList" };
-    case "desktop":
-      return { type: "desktop" };
-    case "screenshot":
-      return { type: "screenshot" };
-    case "clipboard_read":
-      return { type: "clipboardRead" };
-    case "clipboard_clear":
-      return { type: "clipboardClear" };
-    case "brightness":
-      return value >= 0 && value <= 100 ? { type: "brightness", to: Math.round(value) } : null;
-    case "power_plan":
-      return target === "saver" || target === "balanced" || target === "high" ? { type: "powerPlan", mode: target } : null;
-    default:
-      return null;
-  }
-}
-
-/** Revérifie un appel d'outil natif émis par Ollama (`message.tool_calls`). */
-export function fromToolCall(name: string, args: Record<string, unknown>): Action | null {
-  const num = (k: string) => (typeof args[k] === "number" ? args[k] : Number(args[k]));
-  const str = (k: string) => (typeof args[k] === "string" ? args[k].trim() : "");
-  switch (name) {
-    case "set_volume": {
-      const to = num("percent");
-      return Number.isFinite(to) && to >= 0 && to <= 100 ? { type: "volume", to: Math.round(to) } : null;
-    }
-    case "control_media": {
-      const a = str("action");
-      return a === "play" || a === "pause" || a === "next" || a === "previous" ? { type: "media", action: a } : null;
-    }
-    case "start_timer": {
-      const minutes = num("minutes");
-      return Number.isFinite(minutes) && minutes >= 1 && minutes <= MAX_MINUTES ? { type: "timer", minutes: Math.round(minutes) } : null;
-    }
-    case "add_note": {
-      const text = str("text");
-      return text ? { type: "note", text } : null;
-    }
-    case "set_brightness": {
-      const to = num("percent");
-      return Number.isFinite(to) && to >= 0 && to <= 100 ? { type: "brightness", to: Math.round(to) } : null;
-    }
-    case "set_power_plan": {
-      const mode = str("mode");
-      return mode === "saver" || mode === "balanced" || mode === "high" ? { type: "powerPlan", mode } : null;
-    }
-    case "list_windows":
-      return { type: "windowsList" };
-    case "find_files": {
-      const query = str("query");
-      return query ? { type: "findFiles", query } : null;
-    }
-    case "run_routine": {
-      const id = str("id");
-      return id === "focus" || id === "gaming" || id === "evening" || id === "meeting" ? { type: "routine", id } : null;
-    }
-    default:
-      return null;
-  }
-}
-
 const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string]> = {
   sound: ["Le son est rétabli.", "Le son est coupé.", "couper le son"],
   mic: ["Le micro est activé.", "Le micro est coupé.", "couper le micro"],
@@ -407,7 +336,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
   dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
   awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
 };
-const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", parcels: "Colis", budget: "Budget", games: "Jeux", shop: "Boutique" };
+export const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", parcels: "Colis", budget: "Budget", games: "Jeux", shop: "Boutique" };
 
 export const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {
@@ -421,6 +350,8 @@ export function said(action: Action): string {
     case "game":
       return `Je lance ${quote(action.name)}. Bon jeu !`;
     case "shortcut":
+      return `J’ouvre ${quote(action.name)}.`;
+    case "open":
       return `J’ouvre ${quote(action.name)}.`;
     case "tab":
       return `Voilà l’onglet ${TAB_NAMES[action.tab]}.`;
@@ -448,6 +379,8 @@ export function said(action: Action): string {
       return action.name === "tasks" ? "J’ouvre le gestionnaire des tâches." : `J’ouvre les réglages ${SETTINGS[action.name]}.`;
     case "power":
       return { lock: "Je verrouille le PC.", sleep: "Je mets le PC en veille.", restart: "Je redémarre le PC.", off: "J’éteins le PC." }[action.action];
+    case "mcp":
+      return action.result ? `Réponse de ${quote(action.name)} :\n\n${action.result}` : `${quote(action.name)} a répondu.`;
     case "which":
       return `J’en ai trouvé plusieurs : ${action.names.slice(0, 5).map(quote).join(", ")}. Dis-moi lequel avec son nom complet.`;
     case "windowsList":
@@ -478,7 +411,7 @@ export function said(action: Action): string {
     case "powerPlan":
       return { saver: "Mode économie d’énergie activé.", balanced: "Mode équilibré activé.", high: "Mode haute performance activé." }[action.mode];
     case "killApp":
-      return `${quote(action.name)} fermé${action.count && action.count > 1 ? ` (${action.count} processus)` : ""}.`;
+      return `${quote(action.name)} est fermé.`;
     case "windowSnap": {
       const where = { left: "à gauche", right: "à droite", top: "en haut", bottom: "en bas" }[action.side];
       return `Fenêtre ${quote(action.title ?? action.target)} placée ${where}.`;
@@ -494,6 +427,9 @@ export function said(action: Action): string {
 
 /** Ce qui peut faire perdre un travail ou laisser sans souris demande un oui. */
 export function confirmation(action: Action): { question: string; button: string } | null {
+  // Ce que fait un outil ajouté n'est pas connu d'Everdock : la personne voit tout ce qui part.
+  if (action.type === "mcp")
+    return { question: `Utiliser l’outil ${quote(action.tool)} de ${quote(action.name)} avec ces réglages ?\n\n\`\`\`json\n${JSON.stringify(action.args, null, 2).replace(/`/g, "'")}\n\`\`\``, button: "Utiliser" };
   if (action.type === "killApp")
     return {
       question: `Fermer ${quote(action.name)} ? Pense à enregistrer ce qui y est ouvert.`,

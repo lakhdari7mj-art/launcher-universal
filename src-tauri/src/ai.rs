@@ -76,9 +76,8 @@ pub enum Outcome {
     Done(crate::notes::Note),
     Found { games: Vec<crate::finder::Suggestion> },
     Answered(crate::questions::Answer),
-    /// Le chat a fini, ou la personne l'a arrêté.
-    Said,
-    Ordered(crate::chat::Order),
+    /// L'IA a fini son tour. `calls` : les outils qu'elle demande.
+    Said { calls: Vec<crate::chat::Call> },
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,

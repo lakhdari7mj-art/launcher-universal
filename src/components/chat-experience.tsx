@@ -43,10 +43,11 @@ import { ThinkingBar } from "@/components/prompt-kit/thinking-bar";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { confirmation, said, type Action } from "@/lib/actions";
-import { describe, type ChatState, type Facts } from "@/lib/chat";
+import type { ChatState } from "@/lib/chat";
 import type { Game } from "@/lib/library";
 import type { OllamaState } from "@/lib/ollama";
-import { perf, programs, share } from "@/lib/pc";
+import { perf, share } from "@/lib/pc";
+import type { Facts } from "@/lib/tools";
 import { SECTION_THEMES, type SectionId } from "@/lib/theme";
 import type { TimerState } from "@/lib/timer";
 import { toast } from "@/lib/toast";
@@ -54,7 +55,7 @@ import type { AiTrouble as Trouble } from "@/lib/trouble";
 import { cn } from "@/lib/utils";
 import { joinTranscript, useVoice } from "@/lib/voice";
 
-export type ChatFactsInput = Omit<Facts, "now" | "perf" | "programs">;
+export type ChatFactsInput = Facts;
 export type ChatHands = {
   chat: ChatState;
   ollama: OllamaState;
@@ -95,7 +96,6 @@ export function ChatExperience({
   facts,
 }: ChatHands & { mode: "page" | "drawer"; facts: ChatFactsInput }) {
   const nowPerf = perf.use().value?.at(-1) ?? null;
-  const runningPrograms = programs.use().value;
   const messages = useAuiState((s) => s.thread.messages);
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const [input, setInput] = useState("");
@@ -133,11 +133,6 @@ export function ChatExperience({
       inlineVoice.start();
     }
   };
-
-  // Synchronise les faits temps réel uniquement tant que le chat (onglet ou tiroir) est affiché.
-  useEffect(() => {
-    chat.facts.current = () => describe({ ...facts, now: new Date(), perf: nowPerf, programs: runningPrograms });
-  });
 
   const sendPrompt = (text: string, spoken = false) => {
     const clean = text.trim();
@@ -816,8 +811,9 @@ function AssistantRow({
   const text = messageText(message);
   const custom = (message.metadata?.custom ?? {}) as {
     acted?: boolean;
-    ask?: Action;
+    ask?: Action[];
     actions?: Action[];
+    step?: string | null;
     trouble?: Trouble;
   };
   const acted = custom.acted === true;
@@ -860,7 +856,7 @@ function AssistantRow({
 
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         {waiting ? (
-          <WaitingThinking onStop={onStop} />
+          <WaitingThinking key={custom.step ?? ""} step={custom.step ?? null} onStop={onStop} />
         ) : hasCards ? (
           <ActionCards actions={executedActions!} ctx={actionCtx} />
         ) : null}
@@ -877,11 +873,11 @@ function AssistantRow({
           </MessageContent>
         )}
 
-        {ask && (
+        {ask && ask.length > 0 && (
           <ConfirmAction
             id={message.id}
             isLast={isLast}
-            action={ask}
+            actions={ask}
             chat={chat}
             ollama={ollama}
             run={run}
@@ -930,19 +926,15 @@ function AssistantRow({
 }
 
 /** Barre de réflexion prompt-kit (Loader wave + ThinkingBar TextShimmer). */
-function WaitingThinking({ onStop }: { onStop: () => void }) {
+/** `step` : ce que l'outil en cours fait, comme « Je lis tes mails… ». */
+function WaitingThinking({ step, onStop }: { step: string | null; onStop: () => void }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  const label =
-    seconds >= 4
-      ? `Chargement du modèle local Ollama… (${seconds} s)`
-      : seconds >= 2
-        ? `Réflexion en cours… (${seconds} s)`
-        : "Réflexion en cours…";
+  const label = `${step ?? "Je réfléchis…"}${seconds >= 3 ? ` (${seconds} s)` : ""}`;
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.035] px-3.5 py-2.5">
@@ -956,11 +948,11 @@ function WaitingThinking({ onStop }: { onStop: () => void }) {
 function ConfirmAction({
   id,
   isLast,
-  action,
+  actions,
   chat,
   run,
-}: ChatHands & { id: string; isLast: boolean; action: Action }) {
-  const button = confirmation(action)?.button;
+}: ChatHands & { id: string; isLast: boolean; actions: Action[] }) {
+  const button = (actions.length === 1 && confirmation(actions[0])?.button) || "Oui";
   const answer = chat.answers[id];
 
   if (answer) {
@@ -998,8 +990,12 @@ function ConfirmAction({
             size="sm"
             className="bg-[#f8c96b] bg-none text-[#1a1306] shadow-none hover:brightness-105"
             onClick={() => {
-              chat.answer(id, said(action));
-              void run(action).then((text) => chat.answer(id, text));
+              chat.answer(id, "Un instant…");
+              void (async () => {
+                const texts: string[] = [];
+                for (const action of actions) texts.push(await run(action));
+                chat.answer(id, texts.join(" "));
+              })();
             }}
           >
             {button}

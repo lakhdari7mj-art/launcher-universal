@@ -1,15 +1,17 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useRef } from "react";
 
-import { confirmation, fromGuess, fromToolCall, mentions, opposite, quote, said, understand, type Action, type Guess, type Tab } from "./actions";
+import { confirmation, opposite, quote, said, toRunning, understand, type Action, type Tab } from "./actions";
 import type { Act } from "./chat";
 import { getClipboardHistory, recordClipboard } from "./clipboard-history";
 import { normalize } from "./format";
 import type { Game } from "./library";
-import { sound, switches, type Sound } from "./pc";
+import { sound, switches, type Perf, type Program, type Sound, type Switches } from "./pc";
 import { withName, type Order } from "./playlists";
+import { callExtension, listExtensions } from "./mcp";
+import type { Reply as MailReply } from "./questions";
 import { getRoutine } from "./routines";
-import type { Shortcuts } from "./shortcuts";
+import { knownApps, type Shortcuts } from "./shortcuts";
 import {
   controlWindow,
   findFiles,
@@ -18,6 +20,7 @@ import {
   isSkillEnabled,
   killApp,
   listAudioOutputs,
+  listRunning,
   listWindows,
   packTitle,
   setAudioOutput,
@@ -28,50 +31,54 @@ import {
   skillPackFor,
   snapWindow,
   takeScreenshot,
+  type RunningApp,
 } from "./skills";
 import { getTracks, search, type SpotifyState } from "./spotify";
 import { load, store } from "./storage";
 import type { TimerState } from "./timer";
-import type { AiTrouble } from "./trouble";
-import { hint, soundsLikeOrder } from "./wording";
+import { localDay } from "./planning";
+import { samplePerf, samplePrograms } from "./samples";
+import type { Done, Facts, FoundMail, World } from "./tools";
 
-type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; spotify: SpotifyState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void };
-
-/** `executed` : ce que la carte du chat montre, rien si l'action n'a pas eu lieu. */
-type Done = { text: string; executed: Action | null };
+type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; spotify: SpotifyState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void; facts: Facts };
 
 const call = async (command: string, args: Record<string, unknown>) => {
   if (isTauri()) await invoke(command, args);
 };
 
-const WINDOW_ALIASES: Record<string, string[]> = {
-  "vs code": ["visual studio code", "code"],
-  vscode: ["visual studio code", "code"],
-  edge: ["msedge", "microsoft edge"],
-  explorateur: ["explorer", "explorateur de fichiers"],
-};
+const MAX_EXTENSION = 3000;
 
-function findWindow<T extends { app: string; title: string }>(windows: T[], target: string): T | undefined {
-  const needle = normalize(target);
-  const candidates = [needle, ...(WINDOW_ALIASES[needle] ?? [])];
-  const direct = windows.find((w) => {
-    const hay = `${normalize(w.app)} ${normalize(w.title)}`;
-    return candidates.some((c) => hay.includes(c));
-  });
-  if (direct) return direct;
-  const words = needle.split(/\s+/).filter((w) => w.length >= 2);
-  if (words.length === 0) return undefined;
-  return windows.find((w) => {
-    const hay = `${normalize(w.app)} ${normalize(w.title)}`;
-    return words.every((word) => hay.includes(word));
-  });
+const several = (found: RunningApp[]): Action => ({ type: "which", names: found.map((f) => f.name) });
+
+/** L'action avec l'app précise qu'elle vise. `null` : aucune app ouverte ne porte ce nom. */
+async function aimed(action: Action): Promise<Action | null> {
+  if (action.type === "killApp" && !action.app) {
+    const found = toRunning(action.name, await listRunning());
+    return found.length > 1 ? several(found) : found.length ? { ...action, name: found[0].name, app: found[0].app } : null;
+  }
+  if ((action.type === "windowAction" || action.type === "windowSnap") && !action.hwnd) {
+    const found = toRunning(action.target, await listWindows());
+    return found.length > 1 ? several(found) : found.length ? { ...action, target: found[0].name, hwnd: found[0].hwnd } : null;
+  }
+  return action;
 }
 
+const pcNow: World["pc"] = async () => {
+  if (!isTauri()) return { perf: samplePerf(), programs: samplePrograms, switches: null, volume: null };
+  const read = () => Promise.all([invoke<Perf>("get_perf").catch(() => null), invoke<Program[]>("get_programs").catch(() => [])]);
+  // L'occupation se mesure entre deux lectures.
+  await read();
+  await new Promise((done) => setTimeout(done, 500));
+  const [[perf, programs], state, audio] = await Promise.all([read(), invoke<Switches>("get_switches").catch(() => null), invoke<Sound>("get_sound").catch(() => null)]);
+  // Le morceau en cours reste ici : l'IA n'a pas le droit de le lire.
+  return { perf, programs, switches: state, volume: audio?.volume ?? null };
+};
+
 /** Fait ce que la personne a demandé dans le chat, avec les mêmes commandes que les boutons de l'app. */
-export function useActions({ games, shortcuts, timer, spotify, play, openTab }: Hands): {
+export function useActions({ games, shortcuts, timer, spotify, play, openTab, facts }: Hands): {
   act: Act;
   run: (action: Action) => Promise<string>;
-  runTool: (name: string, args: Record<string, unknown>) => Promise<Action | null>;
+  world: World;
 } {
   const known = { games, shortcuts: shortcuts.list ?? [] };
 
@@ -119,6 +126,9 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
         await shortcuts.open(shortcut);
         break;
       }
+      case "open":
+        await call("open_app", { id: action.id });
+        break;
       case "tab":
         openTab(action.tab);
         break;
@@ -186,11 +196,11 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
         return { text: said(resolved), executed: resolved };
       }
       case "windowAction": {
-        const windows = await listWindows();
-        const match = findWindow(windows, action.target);
-        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: action };
+        const match = (await listWindows()).find((w) => w.hwnd === action.hwnd);
+        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: null };
         await controlWindow(match.hwnd, action.action);
-        const resolved: Action = { ...action, hwnd: match.hwnd, title: match.title };
+        // Le nom, pas le titre : celui de Spotify est le morceau en cours.
+        const resolved: Action = { ...action, title: match.name };
         return { text: said(resolved), executed: resolved };
       }
       case "desktop":
@@ -235,16 +245,19 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
         await setPowerPlan(action.mode);
         break;
       case "killApp": {
-        const count = await killApp(action.name);
-        const resolved: Action = { type: "killApp", name: action.name, count };
-        return { text: said(resolved), executed: resolved };
+        if (!action.app) return { text: `${quote(action.name)} n’est pas ouvert.`, executed: null };
+        await killApp({ app: action.app, name: action.name });
+        break;
       }
       case "windowSnap": {
-        const windows = await listWindows();
-        const match = findWindow(windows, action.target);
-        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: action };
+        const match = (await listWindows()).find((w) => w.hwnd === action.hwnd);
+        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: null };
         await snapWindow(match.hwnd, action.side);
-        const resolved: Action = { ...action, hwnd: match.hwnd, title: match.title };
+        const resolved: Action = { ...action, title: match.name };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "mcp": {
+        const resolved: Action = { ...action, result: (await callExtension(action.server, action.tool, action.args)).slice(0, MAX_EXTENSION) };
         return { text: said(resolved), executed: resolved };
       }
       case "audioOutput": {
@@ -259,7 +272,7 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
           const resolved: Action = { type: "audioOutput", outputs };
           return { text: `Sortie « ${action.target} » non trouvée. Choisis-la ci-dessous :`, executed: resolved };
         }
-        await setAudioOutput(match.id).catch(() => {});
+        await setAudioOutput(match.id);
         const updated = outputs.map((o) => ({ ...o, active: o.id === match.id }));
         const resolved: Action = { type: "audioOutput", target: action.target, outputs: updated, selected: match.name };
         return { text: said(resolved), executed: resolved };
@@ -287,51 +300,63 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab }: 
     try {
       return await apply(action);
     } catch (e) {
-      return { text: `Je n’ai pas pu le faire : ${e}`, executed: null };
+      return { text: `Je n’ai pas pu le faire : ${e instanceof Error ? e.message : e}`, executed: null };
     }
   };
 
-  const run = async (action: Action) => (await runDetailed(action)).text;
+  const locked = (action: Action) => {
+    const pack = skillPackFor(action);
+    return isSkillEnabled(pack) ? null : `Le pack de skills **${packTitle(pack)}** est désactivé. Réactive-le dans le panneau Skills.`;
+  };
+  const target = (action: Action) => (action.type === "undo" ? (last.current?.undo ?? action) : action);
 
+  /** Une action déjà acceptée, ou qui ne demande pas d'accord. */
+  const perform = async (action: Action): Promise<Done> => {
+    const no = locked(target(action));
+    return no ? { text: no, executed: null } : runDetailed(action);
+  };
+  const run = async (action: Action) => (await perform(action)).text;
+
+  /** Les ordres simples, lus sans IA. Tout le reste est pour le moteur : ici, rien n'est deviné. */
   const act: Act = async (text, spoken) => {
-    let actions = understand(text, known, last.current?.action);
+    // Le menu Démarrer n'est lu que pour une phrase qui ouvre quelque chose.
+    const apps = /(?:ouvr|lance|lancer|demarr)/.test(normalize(text)) ? await knownApps() : [];
+    const read = understand(text, { ...known, apps }, last.current?.action);
     // Spotify interdit de commander ses titres à la voix : il faut l'écrire.
-    if (spoken && actions?.some((a) => a.type === "spotify")) return { text: "Spotify n’autorise pas les commandes vocales. Écris cette demande dans le chat, ou choisis la musique dans le lecteur en bas de la barre de gauche." };
-    if (!actions && isTauri() && soundsLikeOrder(text)) {
-      const names = [...known.games, ...known.shortcuts].map((k) => k.name);
-      const guess = await invoke<({ status: "ordered" } & Guess) | AiTrouble>("read_order", { text, names }).catch(() => null);
-      const action = guess?.status === "ordered" ? fromGuess(guess, known) : null;
-      actions = action && [action];
-    }
-    if (!actions) {
-      const help = hint(text, (target) => mentions(target, known));
-      return help ? { text: help } : null;
-    }
+    if (spoken && read?.some((a) => a.type === "spotify")) return { text: "Spotify n’autorise pas les commandes vocales. Écris cette demande dans le chat, ou choisis la musique dans le lecteur en bas de la barre de gauche." };
+    if (!read) return null;
+    const actions = (await Promise.all(read.map(aimed)).catch((): null[] => [])).flatMap((a) => a ?? []);
+    if (actions.length < read.length) return null;
     const lines: string[] = [];
     const executed: Action[] = [];
     for (const action of actions) {
-      const target = action.type === "undo" ? (last.current?.undo ?? action) : action;
-      const pack = skillPackFor(target);
-      if (!isSkillEnabled(pack)) {
-        lines.push(`Le pack de skills **${packTitle(pack)}** est désactivé. Réactive-le dans le panneau Skills.`);
-        continue;
-      }
-      const ask = confirmation(target);
+      const ask = locked(target(action)) ? null : confirmation(target(action));
       // Une seule question à la fois, et rien après elle : la suite dépend de la réponse.
-      if (ask) return { text: [...lines, ask.question].join("\n\n"), ask: target, actions: executed.length ? executed : undefined };
-      const res = await runDetailed(action);
+      if (ask) return { text: [...lines, ask.question].join("\n\n"), ask: [target(action)], actions: executed.length ? executed : undefined };
+      const res = await perform(action);
       lines.push(res.text);
       if (res.executed) executed.push(res.executed);
     }
     return { text: lines.join("\n\n"), actions: executed.length ? executed : undefined };
   };
-  const runTool = async (name: string, args: Record<string, unknown>): Promise<Action | null> => {
-    const action = fromToolCall(name, args);
-    if (!action) return null;
-    if (!isSkillEnabled(skillPackFor(action)) || confirmation(action)) return null;
-    const res = await runDetailed(action);
-    return res.executed;
+
+  /** Le vrai PC, pour les outils de l'IA. */
+  const world: World = {
+    now: () => new Date(),
+    facts: () => facts,
+    shortcuts: () => known.shortcuts,
+    apps: knownApps,
+    windows: async () => (await listWindows()).map(({ hwnd, app, name }) => ({ hwnd, app, name })),
+    running: listRunning,
+    pc: pcNow,
+    search: async ({ words, from, to }) => invoke<{ mails: FoundMail[]; found: number; missing: string | null }>("search_mails", { words, from, to, today: localDay(new Date()) }),
+    total: async (question, { from, to }) => {
+      const reply = await invoke<MailReply>("total_mails", { question, from, to, today: localDay(new Date()) }).catch(() => null);
+      return reply?.status === "answered" ? reply.amounts : null;
+    },
+    extensions: listExtensions,
+    act: perform,
   };
 
-  return { act, run, runTool };
+  return { act, run, world };
 }

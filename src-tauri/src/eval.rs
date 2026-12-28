@@ -131,98 +131,24 @@ fn mailbox(plan: &questions::Plan, limit: usize) -> Result<questions::Found, Str
     Ok(questions::Found { mails: found, count, missing: None })
 }
 
+/// Un total sur un mois que l'app n'a pas lu. Le chat et les autres questions se mesurent avec `src/eval`.
 #[test]
 #[ignore]
-fn eval_questions() {
-    // Ce que `money.ts` lit dans la question avant l'IA.
-    let ask = |question: &str| {
-        let hint = questions::Hint { total: question.to_lowercase().starts_with("combien"), from: question.contains("ce mois-ci").then(|| "2026-12-01".into()), ..Default::default() };
-        questions::answer(question, "2026-12-28", &hint, || false, |q| {
-            let answer = ai::ask(ai::OLLAMA, q);
-            if hint.total {
-                println!("    {answer:?}");
-            }
-            answer
-        }, mailbox)
-    };
-    let totals = [("Combien j'ai dépensé en jeux ce mois-ci ?", 38.36), ("Combien j'ai payé en transports ce mois-ci ?", 57.0), ("combien m'a coûté mon vélo", 1074.5)];
-    let texts = [
-        ("Où dois-je récupérer mon colis UPS et avant quand ?", vec!["29"]),
-        ("C'est quand mon rendez-vous chez le médecin ?", vec!["5 janvier", "14"]),
-        ("À quelle heure part mon train ?", vec!["8", "04"]),
-        ("Karim veut faire quoi samedi ?", vec!["dîner"]),
-        ("Quel est le numéro de suivi de mon clavier ?", vec!["XY123456789FR"]),
-        ("Quand se termine mon abonnement à la salle ?", vec!["31 janvier"]),
-        ("Quel est le nom du chien de Lina ?", vec![]),
-    ];
+fn eval_totals() {
+    let totals = [("Combien j'ai dépensé en jeux ?", 38.36), ("Combien j'ai payé en transports ?", 57.0), ("Combien m'a coûté mon vélo ?", 1074.5)];
+    let period = questions::Period { from: "2026-12-01".into(), to: "2026-12-28".into() };
     let mut good = 0;
     for (question, want) in totals {
-        match ask(question) {
+        match questions::total(question, "2026-12-28", &period, || false, |q| ai::ask(ai::OLLAMA, q), mailbox) {
             Outcome::Answered(a) => {
                 let sum: f64 = a.amounts.iter().filter(|a| !a.repeated).map(|a| a.value).sum();
                 let ok = (sum - want).abs() < 0.005;
                 good += ok as u32;
-                println!("{} {question} -> {sum:.2} pour {want:.2}, mots {:?}, {} mails lus, {:?}", if ok { "OK " } else { "NON" }, a.words, a.read, a.text);
+                println!("{} {question} -> {sum:.2} pour {want:.2}, mots {:?}, {} mails lus", if ok { "OK " } else { "NON" }, a.words, a.read);
             }
             other => println!("NON {question} : {other:?}"),
         }
     }
-    for (question, want) in &texts {
-        match ask(question) {
-            Outcome::Answered(a) => {
-                let text = a.text.clone().unwrap_or_default();
-                let ok = !text.is_empty() && want.iter().all(|w| text.to_lowercase().contains(&w.to_lowercase()));
-                good += ok as u32;
-                println!("{} {question} -> {text} ({} sources, mots {:?})", if ok { "OK " } else { "NON" }, a.sources.len(), a.words);
-            }
-            other => println!("NON {question} : {other:?}"),
-        }
-    }
-    println!("QUESTIONS : {good} justes sur {}", totals.len() + texts.len());
-}
-
-#[test]
-#[ignore]
-fn eval_orders() {
-    let names = ["Nuit Polaire", "Brume Haute", "Discord", "Rallye Mistral"].map(String::from);
-    let list = [
-        ("j'aimerais bien rejouer à Nuit Polaire là", "open"), ("tu peux mettre un peu moins fort ?", "quieter"), ("remet le son", "on"), ("vire le mute stp", "on"), ("coupe pas le son", "none"),
-        ("lance quelque chose de calme", "none"), ("éteins tout, je vais dormir", "shutdown"), ("c'est quoi mon mail le plus important ?", "none"), ("préviens-moi dans vingt-cinq minutes", "timer"),
-        ("je lance Brume Haute ou Nuit Polaire ce soir ?", "none"), ("mets la zik en pause", "pause"), ("ouvre discord", "open"),
-    ];
-    let mut good = 0;
-    for (text, want) in list {
-        let got = crate::chat::understand(ai::OLLAMA, text, &names);
-        let ok = matches!(&got, Outcome::Ordered(o) if o.action == want);
-        good += ok as u32;
-        println!("{} {text} -> {got:?}", if ok { "OK " } else { "NON" });
-    }
-    println!("ORDRES : {good} justes sur {}", list.len());
-    ai::release();
-}
-
-/// Le temps d'attente du chat : modèle froid, modèle préparé, question suivante.
-#[test]
-#[ignore]
-fn eval_speed() {
-    use crate::chat::{reply, warm, Message, Role};
-    let facts = |minute: u32| format!("{}\n\nIl est 12:{minute:02}.", (0..230).map(|i| format!("- mail {i} de Personne {}, « Sujet numéro {i} » : résumé inventé d'une phrase ou deux.", i % 17)).collect::<Vec<_>>().join("\n"));
-    let ask = |minute| {
-        let start = std::time::Instant::now();
-        let first = std::cell::Cell::new(None);
-        let messages = [Message { role: Role::User, content: "Réponds en un mot : quelle est la capitale de la France ?".into() }];
-        let outcome = reply(ai::OLLAMA, &messages, &facts(minute), || false, || false, |_| first.set(first.get().or(Some(start.elapsed()))));
-        (outcome, first.get().map(|d| d.as_secs_f32()))
-    };
-    ai::release();
-    std::thread::sleep(std::time::Duration::from_secs(3));
-    println!("Modèle froid : {:?}", ask(1));
-    ai::release();
-    std::thread::sleep(std::time::Duration::from_secs(3));
-    let start = std::time::Instant::now();
-    let outcome = warm(ai::OLLAMA, &facts(2));
-    println!("Préparation : {outcome:?} en {:.1} s", start.elapsed().as_secs_f32());
-    println!("Première question, modèle prêt : {:?}", ask(3));
-    println!("Question suivante : {:?}", ask(4));
+    println!("TOTAUX : {good} justes sur {}", totals.len());
     ai::release();
 }

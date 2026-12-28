@@ -471,38 +471,46 @@ fn saved_gmail() -> Option<Gmail> {
     secrets::read("gmail").and_then(|s| serde_json::from_str(&s).ok())
 }
 
-/// `today` : la date du PC, « AAAA-MM-JJ ».
-#[tauri::command(async)]
-fn ask_mails(question: String, today: String, from: Option<String>, to: Option<String>, total: bool, found: State<Found>) -> Result<ai::Outcome, String> {
+/// Cherche dans les deux boîtes. Une boîte en panne ne prive pas de l'autre, mais la réponse le dit.
+fn search_boxes(plan: &questions::Plan, limit: usize) -> Result<questions::Found, String> {
     let (gmail, outlook) = (saved_gmail(), saved_outlook());
     if gmail.is_none() && outlook.is_none() {
         return Err("Aucune boîte mail n’est connectée".into());
     }
+    let mut answer = questions::Found::default();
+    if let Some(gmail) = &gmail {
+        match mail::search(gmail, &questions::query(plan), limit) {
+            Ok((mails, count)) => (answer.mails, answer.count) = (mails, count),
+            Err(_) if outlook.is_some() => answer.missing = Some("Gmail"),
+            Err(e) => return Err(e),
+        }
+    }
+    if outlook.is_some() {
+        let more = open_outlook().and_then(|token| outlook::search(&token, &plan.words, &day(plan.from), &day(plan.to), limit, mail::SEARCH_BYTES));
+        match more {
+            Ok(more) => {
+                answer.count += more.len();
+                answer.mails.extend(more);
+                answer.mails.sort_by_key(|m| std::cmp::Reverse(m.date));
+            }
+            Err(_) if gmail.is_some() && answer.missing.is_none() => answer.missing = Some("Outlook"),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(answer)
+}
+
+/// Les mails qui contiennent ces mots, pour l'IA du chat. `from` et `to` : « AAAA-MM-JJ », compris.
+#[tauri::command(async)]
+fn search_mails(words: Vec<String>, today: String, from: Option<String>, to: Option<String>) -> Result<questions::Excerpts, String> {
+    questions::excerpts(&words, &today, from.as_deref(), to.as_deref(), search_boxes)
+}
+
+/// Un total sur des mois que l'app n'a pas encore lus. `today` : la date du PC, « AAAA-MM-JJ ».
+#[tauri::command(async)]
+fn total_mails(question: String, today: String, from: String, to: String, found: State<Found>) -> Result<ai::Outcome, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(questions::answer(&question, &today, &questions::Hint { from, to, total }, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |plan, limit| {
-        let mut answer = questions::Found::default();
-        // Une boîte en panne ne prive pas de l'autre, mais la réponse le dit.
-        if let Some(gmail) = &gmail {
-            match mail::search(gmail, &questions::query(plan), limit) {
-                Ok((mails, count)) => (answer.mails, answer.count) = (mails, count),
-                Err(_) if outlook.is_some() => answer.missing = Some("Gmail"),
-                Err(e) => return Err(e),
-            }
-        }
-        if outlook.is_some() {
-            let more = open_outlook().and_then(|token| outlook::search(&token, &plan.words, &day(plan.from), &day(plan.to), limit, mail::SEARCH_BYTES));
-            match more {
-                Ok(more) => {
-                    answer.count += more.len();
-                    answer.mails.extend(more);
-                    answer.mails.sort_by_key(|m| std::cmp::Reverse(m.date));
-                }
-                Err(_) if gmail.is_some() && answer.missing.is_none() => answer.missing = Some("Outlook"),
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(answer)
-    }))
+    Ok(questions::total(&question, &today, &questions::Period { from, to }, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), search_boxes))
 }
 
 #[tauri::command(async)]
@@ -774,33 +782,16 @@ fn disconnect_agenda() -> Result<(), String> {
 #[derive(Default)]
 struct Talk(AtomicU64);
 
+/// Un tour de conversation : l'IA répond, ou demande des outils que l'interface exécute avant le tour suivant.
 #[tauri::command(async)]
-fn chat(
-    messages: Vec<chat::Message>,
-    facts: String,
-    tools: Option<bool>,
-    pieces: Channel<chat::ChatChunk>,
-    talk: State<Talk>,
-    found: State<Found>,
-) -> Result<ai::Outcome, String> {
+fn converse(messages: Vec<serde_json::Value>, tools: serde_json::Value, pieces: Channel<String>, talk: State<Talk>, found: State<Found>) -> Result<ai::Outcome, String> {
     let mine = talk.0.fetch_add(1, Ordering::Relaxed) + 1;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     let stopped = || talk.0.load(Ordering::Relaxed) != mine;
     hold_ai(&games);
-    let outcome = chat::reply_stream(
-        ai::OLLAMA,
-        &messages,
-        &facts,
-        tools.unwrap_or(true),
-        || ai::playing(&games),
-        stopped,
-        |text| {
-            let _ = pieces.send(chat::ChatChunk::Text { text: text.into() });
-        },
-        |call| {
-            let _ = pieces.send(chat::ChatChunk::Tool { name: call.name.clone(), arguments: call.arguments.clone() });
-        },
-    );
+    let outcome = chat::converse(ai::OLLAMA, messages, &tools, || ai::playing(&games), stopped, |text| {
+        let _ = pieces.send(text.into());
+    });
     if outcome == ai::Outcome::Playing {
         ai::release();
     }
@@ -814,6 +805,10 @@ fn get_ollama_status() -> ai::OllamaStatus {
 
 #[tauri::command(async)]
 fn set_ollama_model(model: String, app: tauri::AppHandle) -> Result<String, String> {
+    // L'ancien modèle rend sa mémoire : deux à la fois ne tiennent pas sur la carte graphique.
+    if model.trim() != ai::current_model() {
+        ai::release();
+    }
     let saved = ai::set_model(&model)?;
     if let Ok(file) = cache_file(&app, "ollama-model.txt") {
         let _ = std::fs::write(file, &saved);
@@ -831,23 +826,13 @@ fn hold_ai(games: &[Game]) {
 
 /// Le chat s'ouvre : le modèle se charge pendant que la personne écrit.
 #[tauri::command(async)]
-fn warm_chat(facts: String, found: State<Found>) -> Result<(), String> {
+fn warm_chat(messages: Vec<serde_json::Value>, tools: serde_json::Value, found: State<Found>) -> Result<(), String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     if !ai::playing(&games) {
         hold_ai(&games);
-        chat::warm(ai::OLLAMA, &facts);
+        chat::warm(ai::OLLAMA, messages, &tools);
     }
     Ok(())
-}
-
-/// Ce que la personne demande de faire, quand les règles de `actions.ts` n'ont pas suffi.
-#[tauri::command(async)]
-fn read_order(text: String, names: Vec<String>, found: State<Found>) -> Result<ai::Outcome, String> {
-    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    if ai::playing(&games) {
-        return Ok(ai::Outcome::Playing);
-    }
-    Ok(chat::understand(ai::OLLAMA, &text, &names))
 }
 
 #[tauri::command]
@@ -1181,8 +1166,21 @@ fn set_power_plan(mode: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn kill_app(name: String) -> Result<usize, String> {
-    skills::kill_app(&name)
+fn kill_app(name: String, app: String, window: tauri::WebviewWindow) -> Result<usize, String> {
+    skills::kill_app(&name, &app, handle_of(&window)?)
+}
+
+/// Les apps qui tournent, avec ou sans fenêtre.
+#[tauri::command(async)]
+fn get_running_apps(window: tauri::WebviewWindow) -> Result<Vec<skills::Running>, String> {
+    Ok(skills::running(handle_of(&window)?))
+}
+
+/// Ouvre une app du menu Démarrer déjà listée.
+#[tauri::command(async)]
+fn open_app(id: String, dock: State<Dock>) -> Result<(), String> {
+    let app = dock.apps.lock().map_err(|e| e.to_string())?.iter().find(|a| a.id == id).cloned().ok_or("App introuvable")?;
+    shortcuts::open(&Shortcut { id: 0, name: app.name, kind: Kind::App, target: app.id })
 }
 
 #[tauri::command(async)]
@@ -1327,12 +1325,12 @@ pub fn run() {
             disconnect_agenda,
             summarize,
             get_older_mails,
-            ask_mails,
+            total_mails,
             find_games,
             get_owned,
             own_game,
-            chat,
-            read_order,
+            converse,
+            search_mails,
             stop_chat,
             get_stats,
             get_upcoming,
@@ -1385,6 +1383,8 @@ pub fn run() {
             set_brightness,
             set_power_plan,
             kill_app,
+            get_running_apps,
+            open_app,
             snap_window,
             list_audio_outputs,
             set_audio_output,

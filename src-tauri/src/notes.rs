@@ -399,9 +399,6 @@ mod tests {
                 other => return println!("L'IA n'a pas répondu : {other:?}"),
             }
         }
-        for text in ["j'aimerais bien rejouer à Nuit Polaire là", "tu peux mettre un peu moins fort ?", "coupe pas le son", "lance quelque chose de calme", "éteins tout, je vais dormir", "c'est quoi mon mail le plus important ?"] {
-            println!("{text} -> {:?}", crate::chat::understand(ai::OLLAMA, text, &["Nuit Polaire".into(), "Brume Haute".into(), "Discord".into()]));
-        }
         ai::release();
     }
 }

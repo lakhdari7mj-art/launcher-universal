@@ -133,12 +133,16 @@ function ActionCard({ action, ctx }: { action: Action; ctx: ActionCardContext })
     case "switch":
       return <SwitchActionCard action={action} ctx={ctx} />;
     case "shortcut":
-      return <ShortcutActionCard name={action.name} />;
+      return <ShortcutActionCard name={action.name} label="Raccourci ouvert" />;
+    case "open":
+      return <ShortcutActionCard name={action.name} label="App ouverte" />;
     case "tab":
       return <TabActionCard tab={action.tab} ctx={ctx} />;
     case "note":
     case "unnote":
       return <NoteActionCard action={action} ctx={ctx} />;
+    case "mcp":
+      return <ShortcutActionCard name={`${action.name} : ${action.tool}`} label="Outil ajouté" />;
     case "undo":
       return <UndoActionCard />;
     case "setting":
@@ -617,7 +621,7 @@ function SwitchActionCard({
 /* -------------------------------------------------------------------------- */
 /* 6. RACCOURCI — Carte fusée / lancement                                     */
 /* -------------------------------------------------------------------------- */
-function ShortcutActionCard({ name }: { name: string }) {
+function ShortcutActionCard({ name, label }: { name: string; label: string }) {
   return (
     <motion.div
       {...CARD_ENTER}
@@ -634,7 +638,7 @@ function ShortcutActionCard({ name }: { name: string }) {
           <Rocket className="size-4.5" />
         </motion.span>
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">Raccourci ouvert</p>
+          <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">{label}</p>
           <p className="truncate text-sm font-medium text-foreground">{name}</p>
         </div>
       </div>

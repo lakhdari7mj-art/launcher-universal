@@ -34,7 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToastHost } from "@/components/ui/toast";
 import { useAgenda } from "@/lib/agenda";
-import { describe, useChat } from "@/lib/chat";
+import { useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
 import { useIslandFeed, useIslandSettings } from "@/lib/island";
 import { useLibrary, type Game } from "@/lib/library";
@@ -129,24 +129,18 @@ export default function App() {
   }, [tab]);
 
   const spotify = useSpotify();
-  const { act, run, runTool } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
+  /** Ce que l'IA et ses outils peuvent lire. */
+  const chatFacts = { games, mail, agenda: agenda.moments, deals: deals.deals, owned: deals.owned, weather };
+  const { act, run, world } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab, facts: chatFacts });
+  chat.world.current = world;
   useEffect(() => {
     chat.act.current = async (text, spoken) => {
       const quick = quickAnswer(text, new Date(), weather);
       if (quick) return { text: quick, told: true };
       // Une somme dépensée est calculée par l'app, jamais par l'IA.
       const sum = mail.connected ? moneyAnswer(text, mail.ledger, mail.searched, mail.unfinished) : null;
-      return sum ? { text: moneyText(sum), told: true } : act(text, spoken);
+      return sum ? { text: moneyText(sum), told: true, outside: true } : act(text, spoken);
     };
-    chat.runTool.current = runTool;
-  });
-
-  // Fallback des faits pour les appels directs (ex. depuis Ctrl+K avant ouverture du chat).
-  const chatFacts = { games, mail, agenda: agenda.moments, deals: deals.deals, owned: deals.owned, weather };
-  useEffect(() => {
-    if (tab !== "chat" && !drawerOpen) {
-      chat.facts.current = () => describe({ ...chatFacts, now: new Date(), perf: null, programs: null });
-    }
   });
 
   const chatOpen = tab === "chat" || drawerOpen || voiceOpen;
@@ -381,7 +375,7 @@ export default function App() {
                     <PcTab games={games} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} onRunRoutine={runRoutine} />
                   </TabsContent>
                   <TabsContent value="mails">
-                    <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
+                    <MailsTab mail={mail} world={world} selected={openMail} onSelect={setOpenMail} />
                   </TabsContent>
                   <TabsContent value="games">
                     <GamesTab

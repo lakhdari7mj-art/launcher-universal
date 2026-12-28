@@ -31,6 +31,7 @@ const PROTECTED_PROCESSES: &[&str] = &[
     "everdock",
     "desktop-launcher",
     "ollama",
+    STORE_HOST,
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -38,6 +39,15 @@ pub struct WindowInfo {
     pub hwnd: isize,
     pub title: String,
     pub app: String,
+    /// Le nom que la personne connaît : « Google Chrome » pour « chrome ».
+    pub name: String,
+}
+
+/// Une app qui tourne, avec ou sans fenêtre.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Running {
+    pub app: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -124,40 +134,66 @@ pub fn is_protected(name: &str) -> bool {
     PROTECTED_PROCESSES.contains(&stem)
 }
 
-/// Ferme les processus correspondant au nom demandé, hors processus système protégés.
-pub fn kill_app(name: &str) -> Result<usize, String> {
-    let needle = normalize(name);
-    let needle = needle.strip_suffix(".exe").unwrap_or(&needle).trim();
-    if needle.len() < 2 {
-        return Err("Nom d’application trop court.".into());
-    }
-    if is_protected(needle) {
-        return Err(format!("Impossible de fermer « {name} » : c’est un processus système protégé."));
-    }
+/// Le programme qui porte les fenêtres des apps du Microsoft Store : l'arrêter les fermerait toutes.
+const STORE_HOST: &str = "applicationframehost";
+/// Le temps laissé à une app pour se fermer elle-même, ou pour demander quoi faire d'un travail en cours.
+const CLOSING: Duration = Duration::from_secs(3);
 
+/// Les apps qui tournent. Celles qui ont une fenêtre d'abord, puis les autres programmes installés par la personne.
+pub fn running(self_hwnd: isize) -> Vec<Running> {
+    let mut list: Vec<Running> = Vec::new();
+    for w in list_windows(self_hwnd) {
+        if !list.iter().any(|r| r.app == w.app && r.name == w.name) {
+            list.push(Running { app: w.app, name: w.name });
+        }
+    }
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, true);
-    let mut killed = 0usize;
-
     for process in sys.processes().values() {
-        let pname = process.name().to_string_lossy();
-        let norm = normalize(&pname);
-        let stem = norm.strip_suffix(".exe").unwrap_or(&norm);
-        if is_protected(stem) {
-            continue;
-        }
-        if stem == needle || stem.contains(needle) {
-            if process.kill() {
-                killed += 1;
-            }
+        let name = process.name().to_string_lossy();
+        let app = name.strip_suffix(".exe").unwrap_or(&name).to_string();
+        let system = process.exe().is_none_or(|exe| normalize(&exe.to_string_lossy()).contains(":\\windows\\"));
+        if !system && !is_protected(&app) && !list.iter().any(|r| r.app.eq_ignore_ascii_case(&app)) {
+            list.push(Running { name: app.clone(), app });
         }
     }
+    list
+}
 
-    if killed == 0 {
-        Err(format!("Aucune application ouverte ne correspond à « {name} »."))
-    } else {
-        Ok(killed)
+/// Ferme une app comme avec sa croix, puis arrête ce qui tourne encore sans fenêtre. `app` : un nom rendu par `running`.
+/// Une fenêtre qui reste ouverte demande sans doute quoi faire d'un travail en cours : rien n'est forcé.
+pub fn kill_app(name: &str, app: &str, self_hwnd: isize) -> Result<usize, String> {
+    let mine = || list_windows(self_hwnd).into_iter().filter(|w| w.app.eq_ignore_ascii_case(app) && w.name == name).collect::<Vec<_>>();
+    let windows = mine();
+    // L'explorateur et les apps du Store ont des fenêtres à elles, mais leur programme doit rester.
+    let stays = app.eq_ignore_ascii_case("explorer") || app.eq_ignore_ascii_case(STORE_HOST);
+    if is_protected(app) && !(stays && !windows.is_empty()) {
+        return Err(format!("« {name} » fait partie de Windows ou d’Everdock, et doit rester ouvert."));
     }
+    for w in &windows {
+        let _ = control_window(w.hwnd, "close");
+    }
+    let start = Instant::now();
+    while !windows.is_empty() && !mine().is_empty() {
+        if start.elapsed() > CLOSING {
+            return Err(format!("{name} attend ta réponse avant de se fermer. Il y a peut-être un travail à enregistrer."));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    if stays {
+        return Ok(windows.len());
+    }
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let same = |p: &sysinfo::Process| {
+        let name = p.name().to_string_lossy();
+        name.strip_suffix(".exe").unwrap_or(&name).eq_ignore_ascii_case(app)
+    };
+    let killed = sys.processes().values().filter(|p| same(p) && p.kill()).count();
+    if killed + windows.len() == 0 {
+        return Err(format!("{name} n’est pas ouvert."));
+    }
+    Ok(windows.len().max(1))
 }
 
 pub fn open_file(path: &Path, reveal: bool) -> Result<(), String> {
@@ -181,11 +217,15 @@ pub fn power_plan_guid(mode: &str) -> Option<&'static str> {
 #[cfg(windows)]
 mod win {
     use super::{WindowInfo, MAX_CLIPBOARD_CHARS, MAX_WINDOWS};
+    use std::collections::BTreeMap;
+    use std::ffi::c_void;
     use std::os::windows::process::CommandExt;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
     use windows::{
-        core::{BOOL, PWSTR},
+        core::{BOOL, PCWSTR, PWSTR},
         Win32::{
+            Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
             Foundation::{CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM},
             System::{
                 DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData},
@@ -233,8 +273,11 @@ mod win {
             if title.is_empty() || title == "Program Manager" || title == "Windows Input Experience" {
                 return BOOL(1);
             }
-            let app = process_name(hwnd).unwrap_or_else(|| "Windows".into());
-            state.list.push(WindowInfo { hwnd: hwnd.0 as isize, title, app });
+            let path = process_path(hwnd);
+            let app = path.as_ref().and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned())).unwrap_or_else(|| "Windows".into());
+            // Une app du Store n'a pas de programme à elle : sa fenêtre porte son nom.
+            let name = if app.eq_ignore_ascii_case(super::STORE_HOST) { title.clone() } else { path.and_then(|p| described(&p)).unwrap_or_else(|| app.clone()) };
+            state.list.push(WindowInfo { hwnd: hwnd.0 as isize, title, app, name });
             BOOL(if state.list.len() >= MAX_WINDOWS { 0 } else { 1 })
         }
 
@@ -246,7 +289,41 @@ mod win {
         collect.list
     }
 
-    unsafe fn process_name(hwnd: HWND) -> Option<String> {
+    /// Le nom écrit par l'éditeur dans le programme, lu une seule fois par programme.
+    fn described(path: &Path) -> Option<String> {
+        static KNOWN: Mutex<BTreeMap<PathBuf, Option<String>>> = Mutex::new(BTreeMap::new());
+        let mut known = KNOWN.lock().ok()?;
+        known.entry(path.to_path_buf()).or_insert_with(|| description(path)).clone()
+    }
+
+    fn description(path: &Path) -> Option<String> {
+        let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let file = wide(&path.to_string_lossy());
+        let mut value: *mut c_void = std::ptr::null_mut();
+        let mut length = 0u32;
+        // SAFETY : les textes finissent par zéro, `data` a la taille demandée par Windows et vit jusqu'à la fin de la lecture.
+        unsafe {
+            let size = GetFileVersionInfoSizeW(PCWSTR(file.as_ptr()), None);
+            if size == 0 {
+                return None;
+            }
+            let mut data = vec![0u8; size as usize];
+            GetFileVersionInfoW(PCWSTR(file.as_ptr()), None, size, data.as_mut_ptr().cast()).ok()?;
+            let translation = wide("\\VarFileInfo\\Translation");
+            if !VerQueryValueW(data.as_ptr().cast(), PCWSTR(translation.as_ptr()), &mut value, &mut length).as_bool() || length < 4 {
+                return None;
+            }
+            let [language, page] = value.cast::<[u16; 2]>().read_unaligned();
+            let key = wide(&format!("\\StringFileInfo\\{language:04x}{page:04x}\\FileDescription"));
+            if !VerQueryValueW(data.as_ptr().cast(), PCWSTR(key.as_ptr()), &mut value, &mut length).as_bool() || length == 0 {
+                return None;
+            }
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(value.cast::<u16>(), length as usize));
+            Some(text.trim_end_matches('\0').trim().to_string()).filter(|t| !t.is_empty() && t.chars().count() <= 60)
+        }
+    }
+
+    unsafe fn process_path(hwnd: HWND) -> Option<PathBuf> {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         if pid == 0 {
@@ -260,8 +337,7 @@ mod win {
         if !ok {
             return None;
         }
-        let path = PathBuf::from(String::from_utf16_lossy(&buf[..size as usize]));
-        Some(path.file_stem()?.to_string_lossy().into_owned())
+        Some(PathBuf::from(String::from_utf16_lossy(&buf[..size as usize])))
     }
 
     pub fn control_window(hwnd_val: isize, action: &str) -> Result<(), String> {

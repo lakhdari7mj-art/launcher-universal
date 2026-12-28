@@ -10,7 +10,11 @@ export type WindowInfo = {
   hwnd: number;
   title: string;
   app: string;
+  /** Le nom que la personne connaît : « Google Chrome » pour « chrome ». */
+  name: string;
 };
+/** Une app qui tourne, avec ou sans fenêtre. */
+export type RunningApp = Pick<WindowInfo, "app" | "name">;
 
 export type FoundFile = {
   path: string;
@@ -160,9 +164,11 @@ export function skillPackFor(action: Action): SkillPackId {
     case "tab":
     case "setting":
     case "routine":
+    case "mcp":
       return "productivity";
     case "game":
     case "shortcut":
+    case "open":
     case "power":
     case "which":
       return "gaming";
@@ -216,10 +222,10 @@ export function useSkills() {
 
 /* ---------------- Appels natifs Tauri + aperçu réaliste hors Windows ---------------- */
 let mockWindows: WindowInfo[] = [
-  { hwnd: 101, title: "Spotify — Marée basse", app: "Spotify" },
-  { hwnd: 102, title: "Visual Studio Code — launcher-universal", app: "Code" },
-  { hwnd: 103, title: "Discord — #general", app: "Discord" },
-  { hwnd: 104, title: "Google Chrome — Everdock", app: "chrome" },
+  { hwnd: 101, title: "Spotify — Marée basse", app: "Spotify", name: "Spotify" },
+  { hwnd: 102, title: "Visual Studio Code — launcher-universal", app: "Code", name: "Visual Studio Code" },
+  { hwnd: 103, title: "Discord — #general", app: "Discord", name: "Discord" },
+  { hwnd: 104, title: "Google Chrome — Everdock", app: "chrome", name: "Google Chrome" },
 ];
 let mockClipboard = "https://github.com/lakhdari7mj-art/launcher-universal";
 let mockBrightness = 72;
@@ -329,9 +335,14 @@ export async function setAudioOutput(id: string): Promise<void> {
   mockAudioOutputs = mockAudioOutputs.map((o) => ({ ...o, active: o.id === id }));
 }
 
-export async function killApp(name: string): Promise<number> {
-  if (isTauri()) return invoke<number>("kill_app", { name });
-  const before = mockWindows.length;
-  mockWindows = mockWindows.filter((w) => !w.app.toLowerCase().includes(name.toLowerCase()) && !w.title.toLowerCase().includes(name.toLowerCase()));
-  return Math.max(1, before - mockWindows.length);
+/** Les apps ouvertes d'abord, puis celles qui tournent sans fenêtre. */
+export async function listRunning(): Promise<RunningApp[]> {
+  if (isTauri()) return invoke<RunningApp[]>("get_running_apps");
+  return mockWindows.map(({ app, name }) => ({ app, name }));
+}
+
+export async function killApp({ app, name }: RunningApp): Promise<number> {
+  if (isTauri()) return invoke<number>("kill_app", { name, app });
+  mockWindows = mockWindows.filter((w) => w.app !== app);
+  return 1;
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { confirmation, fromToolCall, understand } from "./actions";
+import { confirmation, understand } from "./actions";
 import { clearClipboardHistory, getClipboardHistory, recordClipboard } from "./clipboard-history";
 import { isSkillEnabled, setSkillEnabled, skillPackFor } from "./skills";
 
@@ -43,7 +43,7 @@ test("demande toujours confirmation pour fermer une application et associe chaqu
   expect(isSkillEnabled("windows")).toBe(true);
 });
 
-test("reconnaît snap fenêtres, sorties audio, historique presse-papiers, modes/routines et tool-calling Ollama", () => {
+test("reconnaît snap fenêtres, sorties audio, historique presse-papiers et modes/routines", () => {
   expect(understand("Mets VS Code à gauche", known)).toEqual([{ type: "windowSnap", target: "vs code", side: "left" }]);
   expect(understand("Colle Chrome à droite", known)).toEqual([{ type: "windowSnap", target: "chrome", side: "right" }]);
   expect(understand("Passe sur le casque", known)).toEqual([{ type: "audioOutput", target: "casque" }]);
@@ -52,10 +52,6 @@ test("reconnaît snap fenêtres, sorties audio, historique presse-papiers, modes
   expect(understand("Lance le mode Focus", known)).toEqual([{ type: "routine", id: "focus" }]);
   expect(understand("Passe en mode Gaming", known)).toEqual([{ type: "routine", id: "gaming" }]);
   expect(understand("Active le mode Soir", known)).toEqual([{ type: "routine", id: "evening" }]);
-
-  expect(fromToolCall("set_volume", { percent: 45 })).toEqual({ type: "volume", to: 45 });
-  expect(fromToolCall("run_routine", { id: "focus" })).toEqual({ type: "routine", id: "focus" });
-  expect(fromToolCall("unknown_tool", {})).toBeNull();
 
   clearClipboardHistory();
   recordClipboard("Premier extrait");

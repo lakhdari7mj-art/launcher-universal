@@ -14,6 +14,7 @@ export type McpServerConfig = {
 export type McpTool = {
   name: string;
   description: string;
+  schema?: unknown;
 };
 
 export type McpProbeResult = {
@@ -119,4 +120,26 @@ export function useMcpServers() {
   }, []);
 
   return { servers, probes, probing, addServer, removeServer, toggleServer, probeServer };
+}
+
+export type Extension = { id: string; name: string; tools: McpTool[] };
+const KEPT_MS = 10 * 60_000;
+let read: { key: string; at: number; list: Promise<Extension[]> } | null = null;
+const activeServers = async () => (isTauri() ? (await invoke<McpServerConfig[]>("get_mcp_servers")).filter((s) => s.enabled) : []);
+
+/** Les outils des serveurs activés. Chaque serveur est lancé pour répondre : la liste est gardée dix minutes. */
+export async function listExtensions(): Promise<Extension[]> {
+  const servers = await activeServers();
+  const key = JSON.stringify(servers);
+  if (read?.key !== key || Date.now() - read.at > KEPT_MS) {
+    const probes = servers.map(async (config) => ({ id: config.id, name: config.name, tools: (await invoke<McpProbeResult>("probe_mcp_server", { config })).tools }));
+    read = { key, at: Date.now(), list: Promise.all(probes) };
+  }
+  return read.list;
+}
+
+export async function callExtension(id: string, tool: string, args: Record<string, unknown>): Promise<string> {
+  const config = (await activeServers()).find((s) => s.id === id);
+  if (!config) throw new Error("Ce serveur MCP n’est plus activé.");
+  return invoke<string>("call_mcp_tool", { config, tool, arguments: args });
 }
