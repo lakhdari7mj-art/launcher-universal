@@ -91,7 +91,7 @@ export const sampleLedger = (): Ledger =>
     buy("s3", "Amazon", "amazon.fr", 9, "46,99 €", { delivery: "shipped", parcel: "EX40018", date: now - 86400 }),
     buy("s4", "Steam", "steampowered.com", 12, "29,99 €"),
     buy("s5", "SNCF Connect", "sncf-connect.com", 15, "57,00 €"),
-    buy("s6", "Pharmacie Exemple", "example.com", 18, "12,35 €", { spending: "leisure" }),
+    buy("s6", "Pharmacie Exemple", "example.com", 18, "12,35 €", { spending: "insurance" }),
     buy("s7", "Fnac", "fnac.com", 20, "15,00 €", { payment: "refund" }),
     pays("a1", "Netflix", "netflix.com", 11, "13,49 €", "month"),
     pays("a2", "Netflix", "netflix.com", 41, "13,49 €", "month"),

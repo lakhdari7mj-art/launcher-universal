@@ -1,4 +1,4 @@
-import { Bus, ChevronLeft, ChevronRight, CircleEllipsis, ExternalLink, Gamepad2, HeartPulse, House, Repeat, ShoppingBag, Utensils, type LucideIcon } from "lucide-react";
+import { Bus, ChevronLeft, ChevronRight, CircleEllipsis, ExternalLink, Gamepad2, HeartPulse, House, Repeat, ShoppingBag, Ticket, Utensils, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
@@ -21,7 +21,8 @@ const LOOK: Record<Spending, { label: string; Icon: LucideIcon; color: string }>
   subscriptions: { label: "Abonnements", Icon: Repeat, color: "#9085e9" },
   transport: { label: "Transport et voyages", Icon: Bus, color: "#199e70" },
   bills: { label: "Logement et factures", Icon: House, color: "#e66767" },
-  leisure: { label: "Santé et loisirs", Icon: HeartPulse, color: "#0f9bb5" },
+  insurance: { label: "Assurances et santé", Icon: HeartPulse, color: "#d9c36a" },
+  leisure: { label: "Sport et loisirs", Icon: Ticket, color: "#0f9bb5" },
   other: { label: "Divers", Icon: CircleEllipsis, color: "#7d8a94" },
 };
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";

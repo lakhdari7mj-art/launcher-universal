@@ -24,13 +24,12 @@ const MAX_TASKS: usize = 5;
 
 /// Les mêmes noms que dans `purchases.ts`.
 const PAYMENTS: [&str; 3] = ["paid", "due", "refund"];
-const DELIVERIES: [&str; 5] = ["ordered", "shipped", "arriving", "pickup", "delivered"];
 
 /// Les mêmes noms que dans `subscriptions.ts`.
 const PERIODS: [&str; 5] = ["week", "month", "quarter", "year", "ended"];
 
 /// Les mêmes noms que dans `spending.ts`.
-const SPENDINGS: [&str; 7] = ["meals", "shopping", "games", "transport", "bills", "leisure", "other"];
+const SPENDINGS: [&str; 8] = ["meals", "shopping", "games", "transport", "bills", "insurance", "leisure", "other"];
 
 /// Une chose à faire, pour le planning.
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -118,15 +117,15 @@ fn request(mail: &Mail, received: &str, known: Option<&str>) -> Value {
 « raison » : pourquoi cette action compte, en une phrase de quinze mots au plus. \
 Pour « samedi » ou « demain », prends la date dans le calendrier donné avec le mail, à partir du jour de réception. \
 « echeance » : la date limite de l'action, au format AAAA-MM-JJ. \
-« montant » : ce qui est payé, à payer ou remboursé en tout, livraison et taxes comprises, recopié comme dans le mail avec sa devise. Jamais le prix d'un seul article quand il y a un total. \
+« montant » : ce qui est payé, à payer ou remboursé en tout, livraison et taxes comprises, recopié comme dans le mail avec sa devise. Jamais le prix d'un seul article quand il y a un total, ni un numéro de client, d'adhérent ou de dossier. \
 « marchand » : le nom du magasin ou de l'organisme qui reçoit l'argent, recopié. Dans un reçu PayPal ou Klarna, c'est le vendeur payé, jamais PayPal ou Klarna. \
 « commande » : le numéro de commande, recopié, ou celui de la facture s'il n'y a pas de commande. « colis » : le numéro de suivi, recopié. \
 « date » : le jour du rendez-vous, de la livraison ou de l'événement, au format AAAA-MM-JJ. Jamais le jour où le mail a été envoyé, sauf si l'événement est ce jour-là. \
-« paiement » : ce que devient « montant » : paid s'il est payé ou sera prélevé tout seul (commande confirmée, reçu, facture prélevée), due si la personne doit encore le payer, refund s'il lui est remboursé, none sans montant ou pour un simple prix, une promotion, une offre ou un devis. \
-« abonnement » : vrai si ce paiement revient tous les mois ou tous les ans. \
+« paiement » : ce que devient « montant » : paid s'il est payé ou sera prélevé tout seul (commande confirmée, reçu, facture prélevée), due si la personne doit encore le payer, refund s'il lui est remboursé, par exemple dans un relevé de remboursement de mutuelle, none sans montant ou pour un simple prix, une promotion, une offre ou un devis. \
+« abonnement » : vrai si la personne paie cette somme tous les mois ou tous les ans, jamais pour un remboursement ou un relevé. \
 « periode » : pour un abonnement, week, month, quarter ou year selon le rythme du paiement ; ended si le mail dit qu'il est résilié ou se termine ; none sinon. \
 « service » : le nom de cet abonnement comme dans le mail, par exemple « Netflix ». « prochain » : le jour où il sera prélevé ou renouvelé, au format AAAA-MM-JJ, seulement s'il est écrit. \
-« depense » : à quoi sert l'argent : meals pour un repas ou des courses alimentaires ; shopping pour un objet acheté en magasin ou en ligne ; games pour un jeu vidéo, une clé Steam, Xbox ou PlayStation, une extension ou de la monnaie de jeu, même acheté par PayPal ; transport pour un trajet, un voyage ou un hôtel ; bills pour le logement, l'énergie, internet, le téléphone, une assurance ou une administration ; leisure pour la santé, le sport, un spectacle ou une sortie ; other pour le reste. \
+« depense » : à quoi sert l'argent : meals pour un repas ou des courses alimentaires ; shopping pour un objet acheté en magasin ou en ligne ; games pour un jeu vidéo, une clé Steam, Xbox ou PlayStation, une extension ou de la monnaie de jeu, même acheté par PayPal ; transport pour un trajet, un voyage ou un hôtel ; bills pour le logement, l'énergie, internet, le téléphone ou une administration ; insurance pour une assurance, une mutuelle, un médecin ou une pharmacie ; leisure pour le sport, un spectacle ou une sortie ; other pour le reste. \
 « livraison » : où en est un colis que la personne attend : ordered commandé et pas encore parti, shipped expédié, arriving livré aujourd'hui ou en cours de livraison, pickup à retirer en point relais, delivered livré ou déjà remis ; none sans objet à livrer, par exemple un jeu téléchargé, et pour un repas ou des courses livrés dans la journée. \
 « taches » : tout ce que la personne a à faire ou à prévoir d'après ce mail, une ligne par chose, pour son planning. Compte aussi un rendez-vous déjà fixé et un colis à recevoir ou à retirer, même si le mail ne demande rien. \
 « titre » : la tâche en huit mots au plus, en commençant par un verbe à l'infinitif et en nommant la personne ou l'organisme, sans la date, par exemple « Aller chez le dentiste ». \
@@ -214,12 +213,16 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
     let payment = payment.filter(|_| amount.is_some());
     let tasks = tasks(answer, mail, received);
     let date = day("date");
-    let recurring = payment.is_some() && answer["abonnement"] == true;
-    // « Arrive mercredi » n'est pas encore « en cours de livraison » : l'IA confond les deux.
-    let coming = date.iter().chain(tasks.iter().filter(|t| t.kind == "parcel").filter_map(|t| t.day.as_ref())).max().is_some_and(|d| reading::days(d) > Some(received));
+    // Un relevé de remboursements rend de l'argent, il n'en prend pas.
+    let spent = ["cotisation", "prélev", "payé", "payer", "régler", "facture", "commande", "achat", "paid", "charged", "invoice"];
+    let whole = format!("{}\n{}", mail.subject, mail.body).to_lowercase();
+    let repaid = (whole.contains("rembours") || whole.contains("refund")) && !spent.iter().any(|w| whole.contains(w));
+    let payment = payment.map(|p| if repaid { "refund" } else { p });
+    let recurring = matches!(payment, Some("paid" | "due")) && answer["abonnement"] == true;
     let text = mail.body.to_lowercase();
-    let left = ["expédi", "en route", "shipped", "suivi", "tracking"].iter().any(|w| text.contains(w));
-    let delivery = known("livraison", &DELIVERIES).map(|d| if d == "arriving" && coming { if left { "shipped" } else { "ordered" } } else { d });
+    let (order, parcel) = (number("commande"), number("colis"));
+    // L'IA dit s'il y a un colis. L'étape, elle, vient de ce que le mail affirme.
+    let delivery = known("livraison", &reading::STEPS).map(|guess| reading::parcel_step(guess, mail, parcel.is_some() && parcel != order));
     // Le jour d'un prélèvement annoncé, que l'IA range parfois avec les rendez-vous.
     let next = day("prochain").or_else(|| date.clone().or_else(|| day("echeance")).filter(|d| recurring && text.contains("prélev") && reading::days(d) > Some(received)));
     // Ce qui est payé ou livré n'est plus à faire, même si l'IA l'écrit.
@@ -240,8 +243,8 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
         action,
         category,
         amount,
-        order: number("commande"),
-        parcel: number("colis"),
+        order,
+        parcel,
         date,
         tasks: if idle { Vec::new() } else { tasks.into_iter().filter(|t| !settled(t)).collect() },
     })
@@ -350,6 +353,17 @@ mod tests {
         // Sans montant écrit dans le mail, pas de dépense.
         let free = super::read(&answer(json!({ "montant": "99,99 €", "paiement": "paid" })), &tests::mail("Merci."), SENT, None).unwrap();
         assert_eq!((free.payment, free.amount), (None, None));
+    }
+
+    #[test]
+    fn a_health_insurer_is_not_a_subscription() {
+        let read = |body: &str| super::read(&answer(json!({ "montant": "48120733 €", "paiement": "paid", "abonnement": true, "depense": "insurance" })), &Mail { subject: "Ma santé".into(), ..mail(body) }, SENT, None).unwrap();
+        let paid = read("Votre cotisation est disponible. N° adhérent : 48120733 €");
+        assert_eq!((paid.payment, paid.amount, paid.recurring), (None, None, false));
+        let back = read("Remboursement de vos soins : 23,40 €. N° adhérent : 48120733");
+        assert_eq!((back.payment, back.amount.as_deref(), back.recurring), (Some("refund"), Some("23,40 €"), false));
+        let due = read("Votre cotisation de 45,50 € sera prélevée le 5 janvier.");
+        assert_eq!((due.payment, due.amount.as_deref(), due.spending), (Some("paid"), Some("45,50 €"), Some("insurance")));
     }
 
     #[test]

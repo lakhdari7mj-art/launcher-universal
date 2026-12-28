@@ -67,3 +67,8 @@ it("ne garde ni un repas, ni une livraison annoncée il y a plusieurs jours", ()
   expect(expenses(all)).toHaveLength(1);
   expect(settledMails(all, { hier: true }, now)).toEqual({ arrived: new Set(["annoncé", "hier"]), paid: new Set(["repas"]) });
 });
+
+it("ne ramène pas un colis en arrière pour une facture tardive", () => {
+  const found = parcels(ledger(entry("envoi", 2, { delivery: "shipped", order: "EX-9" }), entry("facture", 1, { delivery: "ordered", order: "EX-9" })), {}, now);
+  expect(found.map((p) => p.state)).toEqual(["shipped"]);
+});
