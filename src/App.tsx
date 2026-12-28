@@ -1,4 +1,5 @@
 import { AssistantRuntimeProvider, useAuiState } from "@assistant-ui/react";
+import { listen } from "@tauri-apps/api/event";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -24,6 +25,7 @@ import { PcTab } from "@/components/pc-tab";
 import { PlanningTab } from "@/components/planning-tab";
 import { ShopTab } from "@/components/shop-tab";
 import { SidebarMusic } from "@/components/widgets/sidebar-music";
+import { SkillsPanel } from "@/components/skills-panel";
 import { TitleBar } from "@/components/title-bar";
 import { VoicePrompt } from "@/components/voice-prompt";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,8 @@ import { useIslandFeed, useIslandSettings } from "@/lib/island";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { Running, useAwake, useMotion } from "@/lib/motion";
+import { useOllama } from "@/lib/ollama";
+import { getRoutine, type RoutineId } from "@/lib/routines";
 import { useShortcuts } from "@/lib/shortcuts";
 import { load, store } from "@/lib/storage";
 import { GROUPS, SECTION_THEMES, SECTIONS, type SectionId } from "@/lib/theme";
@@ -63,6 +67,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(() => load("rail-expanded", false));
 
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
@@ -77,6 +82,7 @@ export default function App() {
   const weather = useWeather();
   const timer = useTimer();
   const chat = useChat();
+  const ollama = useOllama();
 
   const play = (game: Game, fromChat = false) => {
     mail.pause();
@@ -121,9 +127,10 @@ export default function App() {
   }, [tab]);
 
   const spotify = useSpotify();
-  const { act, run } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
+  const { act, run, runTool } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
   useEffect(() => {
     chat.act.current = act;
+    chat.runTool.current = runTool;
   });
 
   // Fallback des faits pour les appels directs (ex. depuis Ctrl+K avant ouverture du chat).
@@ -141,6 +148,31 @@ export default function App() {
     },
     [tab, chat.runtime],
   );
+
+  const runRoutine = useCallback(
+    (id: RoutineId) => {
+      const routine = getRoutine(id);
+      askAi(`Lance le ${routine.name.toLowerCase()}`);
+    },
+    [askAi],
+  );
+
+  // Raccourcis globaux Windows (Alt+Espace -> Palette, Alt+Maj+V -> Voix) émis depuis Rust même fenêtre réduite.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const stopPalette = listen("everdock:palette", () => {
+      setVoiceOpen(false);
+      setPaletteOpen(true);
+    });
+    const stopVoice = listen("everdock:voice", () => {
+      setPaletteOpen(false);
+      setVoiceOpen(true);
+    });
+    return () => {
+      void stopPalette.then((u) => u());
+      void stopVoice.then((u) => u());
+    };
+  }, []);
 
   const toggleVoice = useCallback(() => {
     setPaletteOpen(false);
@@ -277,15 +309,20 @@ export default function App() {
                 onRunAction={run}
                 onAskAi={askAi}
                 onStartVoice={() => setVoiceOpen(true)}
+                onOpenSkills={() => setSkillsOpen(true)}
+                onRunRoutine={runRoutine}
               />
               <VoicePrompt open={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(text) => askAi(text, true)} />
+              <SkillsPanel open={skillsOpen} onOpenChange={setSkillsOpen} onRunExample={askAi} />
               <ChatDrawer
                 open={drawerOpen && tab !== "chat"}
                 chat={chat}
+                ollama={ollama}
                 run={run}
                 timer={timer}
                 onOpenGame={openGame}
                 onOpenTab={openTab}
+                onOpenSkills={() => setSkillsOpen(true)}
                 facts={chatFacts}
                 onClose={() => setDrawerOpen(false)}
                 onExpand={() => openTab("chat")}
@@ -322,10 +359,11 @@ export default function App() {
                       onOpenGame={openGame}
                       onOpenMail={showMail}
                       onOpenTab={openTab}
+                      onRunRoutine={runRoutine}
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab games={games} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
+                    <PcTab games={games} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} onRunRoutine={runRoutine} />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
@@ -354,7 +392,16 @@ export default function App() {
                     <ShopTab deals={deals} wishlist={wishlist} />
                   </TabsContent>
                   <TabsContent value="chat">
-                    <ChatTab chat={chat} run={run} timer={timer} onOpenGame={openGame} onOpenTab={openTab} facts={chatFacts} />
+                    <ChatTab
+                      chat={chat}
+                      ollama={ollama}
+                      run={run}
+                      timer={timer}
+                      onOpenGame={openGame}
+                      onOpenTab={openTab}
+                      onOpenSkills={() => setSkillsOpen(true)}
+                      facts={chatFacts}
+                    />
                   </TabsContent>
                 </main>
               </div>

@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   CloudSun,
   Copy,
   Cpu,
@@ -40,9 +41,11 @@ import { ScrollButton } from "@/components/prompt-kit/scroll-button";
 import { SystemMessage } from "@/components/prompt-kit/system-message";
 import { ThinkingBar } from "@/components/prompt-kit/thinking-bar";
 import { Button } from "@/components/ui/button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { confirmation, said, type Action } from "@/lib/actions";
 import { describe, type ChatState, type Facts } from "@/lib/chat";
 import type { Game } from "@/lib/library";
+import type { OllamaState } from "@/lib/ollama";
 import { perf, programs, share } from "@/lib/pc";
 import { SECTION_THEMES, type SectionId } from "@/lib/theme";
 import type { TimerState } from "@/lib/timer";
@@ -54,6 +57,7 @@ import { joinTranscript, useVoice } from "@/lib/voice";
 export type ChatFactsInput = Omit<Facts, "now" | "perf" | "programs">;
 export type ChatHands = {
   chat: ChatState;
+  ollama: OllamaState;
   run: (action: Action) => Promise<string>;
   timer: TimerState;
   onOpenGame: (game: Game) => void;
@@ -83,6 +87,7 @@ const messageText = (msg: ThreadMessage) =>
 export function ChatExperience({
   mode,
   chat,
+  ollama,
   run,
   timer,
   onOpenGame,
@@ -168,7 +173,7 @@ export function ChatExperience({
 
   return (
     <div data-section="chat" className="relative flex min-h-0 flex-1 flex-col">
-      <ContextStrip facts={facts} nowPerf={nowPerf} compact={compact} onSelectPrompt={sendPrompt} disabled={isRunning} />
+      <ContextStrip facts={facts} nowPerf={nowPerf} ollama={ollama} compact={compact} onSelectPrompt={sendPrompt} disabled={isRunning} />
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         {messages.length === 0 ? (
@@ -217,6 +222,7 @@ export function ChatExperience({
                     isLast={isLast}
                     compact={compact}
                     chat={chat}
+                    ollama={ollama}
                     run={run}
                     timer={timer}
                     onOpenGame={onOpenGame}
@@ -350,7 +356,7 @@ export function ChatExperience({
         {!compact && (
           <p className="mt-2 flex items-center justify-between px-3 text-[11px] text-muted-foreground/65">
             <span>Entrée pour envoyer · Maj+Entrée pour un saut de ligne</span>
-            <span>Conversation éphémère en mémoire locale</span>
+            <span>{chat.privateMode ? "Mode privé (éphémère)" : "Historique local sur ton PC"}</span>
           </p>
         )}
       </div>
@@ -375,12 +381,14 @@ function AutoScrollOnNewMessage({ count }: { count: number }) {
 function ContextStrip({
   facts,
   nowPerf,
+  ollama,
   compact,
   onSelectPrompt,
   disabled,
 }: {
   facts: ChatFactsInput;
   nowPerf: ReturnType<typeof perf.use>["value"] extends (infer T)[] | null | undefined ? T | null : null;
+  ollama: OllamaState;
   compact: boolean;
   onSelectPrompt: (prompt: string) => void;
   disabled: boolean;
@@ -438,6 +446,9 @@ function ContextStrip({
     return out;
   }, [facts, nowPerf, compact]);
 
+  const { status } = ollama;
+  const models = status.installed.length > 0 ? status.installed : [status.activeModel];
+
   return (
     <div
       className={cn(
@@ -445,9 +456,46 @@ function ContextStrip({
         compact ? "flex-wrap px-4 py-2.5" : "overflow-x-auto px-6 py-3 [scrollbar-width:none]",
       )}
     >
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[rgb(144_156_255/0.14)] px-2.5 py-1 text-[11px] font-medium text-[#cbd1ff] ring-1 ring-inset ring-[rgb(144_156_255/0.26)]">
-        <Lock aria-hidden className="size-3" />
-        Local · Ollama
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            title={status.online ? `Ollama en ligne · Modèle ${status.activeModel}` : "Ollama hors ligne — cliquer pour vérifier"}
+            onClick={() => void ollama.refresh()}
+            className="press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[rgb(144_156_255/0.14)] px-2.5 text-[11px] font-medium text-[#cbd1ff] ring-1 ring-inset ring-[rgb(144_156_255/0.28)] outline-none hover:bg-[rgb(144_156_255/0.22)] focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden
+              className={cn("size-1.5 rounded-full", status.online ? "bg-[#5ce0b8]" : "bg-[#f8c96b]")}
+            />
+            <span className="max-w-[14ch] truncate font-mono">{status.activeModel}</span>
+            <ChevronDown aria-hidden className="size-3 opacity-75" />
+          </button>
+        </MenuTrigger>
+        <MenuContent align="start" className="w-60">
+          <p className="px-3 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground">
+            {status.online ? "Modèles Ollama locaux" : "Ollama semble arrêté"}
+          </p>
+          {models.map((model) => {
+            const active = model === status.activeModel;
+            const inVram = status.loaded.includes(model);
+            return (
+              <MenuItem
+                key={model}
+                onSelect={() => {
+                  void ollama.selectModel(model).then(() => toast(`Modèle IA : ${model}`, { tone: "success", duration: 2000 }));
+                }}
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{model}</span>
+                {inVram && <span className="rounded-full bg-[rgb(76_214_174/0.16)] px-1.5 py-0.5 text-[10px] text-[#8ef0d2]">VRAM</span>}
+                {active && <Check className="size-4 text-[#9da8ff]" />}
+              </MenuItem>
+            );
+          })}
+        </MenuContent>
+      </Menu>
+      <span className="sr-only">
+        <Lock /> Local
       </span>
       {pills.map(({ key, Icon, tint, text, prompt }) => (
         <PromptSuggestion
@@ -748,6 +796,7 @@ function AssistantRow({
   isLast,
   compact,
   chat,
+  ollama,
   run,
   timer,
   onOpenGame,
@@ -834,6 +883,7 @@ function AssistantRow({
             isLast={isLast}
             action={ask}
             chat={chat}
+            ollama={ollama}
             run={run}
             timer={timer}
             onOpenGame={onOpenGame}
@@ -921,7 +971,7 @@ function ConfirmAction({
         icon={<CheckCircle2 className="size-4 text-[#5ce0b8]" />}
         className="border-[rgb(76_214_174/0.28)] bg-[rgb(76_214_174/0.09)] text-[#9ef5db]"
       >
-        {answer}
+        {answer.replace(/\*\*/g, "")}
       </SystemMessage>
     );
   }

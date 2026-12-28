@@ -5,14 +5,16 @@ import { Commands, type Animations } from "@/components/commands";
 import { IslandPanel } from "@/components/island-panel";
 import { PcActions } from "@/components/pc-actions";
 import { PerfPanel } from "@/components/perf";
+import { RoutinesBar } from "@/components/routines-bar";
 import { TitleIcon } from "@/components/ui/card";
 import { ProgramsWidget } from "@/components/widgets/programs";
 import { formatMinutes } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { perf } from "@/lib/pc";
+import type { RoutineId } from "@/lib/routines";
 
 /** La machine : la régler, voir ce qu'elle fait, puis ce qui l'occupe. */
-export function PcTab({ games, animations }: { games: Game[]; animations: Animations }) {
+export function PcTab({ games, animations, onRunRoutine }: { games: Game[]; animations: Animations; onRunRoutine: (id: RoutineId) => void }) {
   return (
     <>
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 pr-6 pl-2">
@@ -29,6 +31,7 @@ export function PcTab({ games, animations }: { games: Game[]; animations: Animat
         </div>
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
+        <RoutinesBar onRun={onRunRoutine} />
         <Commands animations={animations} />
         <PerfPanel />
         <IslandPanel />

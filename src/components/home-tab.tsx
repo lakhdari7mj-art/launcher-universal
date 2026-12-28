@@ -4,6 +4,7 @@ import { Brief } from "@/components/brief";
 import type { DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { PerfSummary } from "@/components/perf";
+import { RoutinesBar } from "@/components/routines-bar";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { TitleIcon } from "@/components/ui/card";
@@ -11,6 +12,7 @@ import { useWidgets, WidgetsBoard, WidgetsMenu } from "@/components/widgets/boar
 import { formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
+import type { RoutineId } from "@/lib/routines";
 import type { Shortcuts } from "@/lib/shortcuts";
 import type { SpotifyState } from "@/lib/spotify";
 import { SECTION_THEMES } from "@/lib/theme";
@@ -31,6 +33,7 @@ export function HomeTab({
   onOpenGame,
   onOpenMail,
   onOpenTab,
+  onRunRoutine,
 }: {
   games: Game[];
   launch: Launch;
@@ -44,6 +47,7 @@ export function HomeTab({
   onOpenGame: (game: Game) => void;
   onOpenMail: (id: string) => void;
   onOpenTab: (tab: "pc" | "games") => void;
+  onRunRoutine: (id: RoutineId) => void;
 }) {
   const widgets = useWidgets();
   // Le premier est déjà en grand au-dessus.
@@ -58,6 +62,7 @@ export function HomeTab({
         <WidgetsMenu {...widgets} />
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
+        <RoutinesBar onRun={onRunRoutine} />
         <WidgetsBoard hidden={widgets.hidden} spotify={spotify} weather={weather} timer={timer} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(380px,46vh,560px)]" /> : empty}
