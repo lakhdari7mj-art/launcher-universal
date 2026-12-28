@@ -52,7 +52,7 @@ export function DiskSpace({ drives, games }: { drives: Drive[]; games: Game[] })
           size={low ? "default" : "icon"}
           aria-label={low ? undefined : "Espace disque"}
           title="Espace disque"
-          className={cn("h-12 rounded-[14px]", low ? "text-destructive" : "w-12")}
+          className={cn("h-12 rounded-lg", low ? "text-destructive" : "w-12")}
         >
           <HardDrive className="size-5!" />
           {low && "Disque presque plein"}

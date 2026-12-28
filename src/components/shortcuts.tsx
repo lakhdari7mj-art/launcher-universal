@@ -33,7 +33,7 @@ function Icon({ load, name, kind, className }: { load: () => Promise<string | nu
 }
 
 const TILE = "press flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl px-0.5 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
-const PLATE = "grid size-16 place-items-center rounded-[18px] control";
+const PLATE = "grid size-16 place-items-center rounded-[22px] control";
 
 export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; className?: string }) {
   const { list } = shortcuts;
@@ -94,7 +94,7 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
           ))}
           <li>
             <button type="button" onClick={() => setAdding(true)} className={cn(TILE, "text-foreground/80 hover:text-foreground")}>
-              <span className="grid size-16 place-items-center rounded-[18px] border border-dashed border-white/30">
+              <span className="grid size-16 place-items-center rounded-[22px] border border-dashed border-white/30">
                 <Plus aria-hidden strokeWidth={1.6} className="size-7" />
               </span>
               <span className="text-sm leading-tight">Ajouter</span>

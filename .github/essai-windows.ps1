@@ -49,6 +49,11 @@ $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
 [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
 $image.Save("$PWD\essai\capture.png")
+# Les coins laissent voir ce qu'il y a derrière, et rien n'est tracé autour.
+$frame = $root.Current.BoundingRectangle
+$pixel = { param($x, $y) $image.GetPixel([int]($frame.X + $x), [int]($frame.Y + $y)).Name }
+"Fenêtre : $($frame.X), $($frame.Y), $($frame.Width) x $($frame.Height), écran $($screen.Width) x $($screen.Height)"
+"Coin : $(& $pixel 1 1) $(& $pixel 3 3) $(& $pixel 6 6) $(& $pixel 7 7) $(& $pixel 8 8) $(& $pixel 12 12), juste dehors $(& $pixel -3 -3), milieu du haut $(& $pixel 400 0) $(& $pixel 400 1) $(& $pixel 400 3)"
 
 # L'onglet PC, avec les vraies mesures et les vraies apps de la machine.
 function Save-Screen($file) {

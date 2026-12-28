@@ -54,7 +54,7 @@ export function DealList({ state: { deals, failed, refresh }, limit }: { state: 
                 className="rise mx-1 flex items-center gap-3.5 rounded-md px-2 py-3 outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
               >
                 <span className="relative shrink-0">
-                  <span className="block h-14 w-20 overflow-hidden rounded-[10px] bg-secondary">
+                  <span className="block h-14 w-20 overflow-hidden rounded-md bg-secondary">
                     {deal.image ? (
                       <img
                         src={deal.image}

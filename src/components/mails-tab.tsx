@@ -44,7 +44,7 @@ function Views({ view, onChange, state }: { view: View; onChange: (view: View) =
             onClick={() => onChange(value)}
             className={cn("press relative flex h-11 shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left hover:bg-secondary", FOCUS)}
           >
-            {value === view && <Glider group="mail-view" radius={12} className="control-on" />}
+            {value === view && <Glider group="mail-view" radius={18} className="control-on" />}
             <Icon aria-hidden strokeWidth={1.8} className="relative size-5 shrink-0" style={{ color }} />
             <span className="relative flex-1 whitespace-nowrap">{label}</span>
             <span className="relative text-sm text-foreground/75 tabular-nums">{total}</span>
@@ -66,7 +66,7 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
       onClick={onPick}
       className={cn("press relative flex w-full shrink-0 cursor-pointer gap-3 rounded-lg px-3 py-3 text-left hover:bg-secondary", FOCUS)}
     >
-      {open && <Glider group="mail" radius={12} className="control-on" />}
+      {open && <Glider group="mail" radius={18} className="control-on" />}
       <span className="relative self-start">
         <Avatar name={mail.from} />
         {category && (

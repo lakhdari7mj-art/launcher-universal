@@ -33,9 +33,9 @@ export function Tiles<T extends string>({
           <ToggleGroup.Item
             key={option}
             value={option}
-            className="group/tile press relative min-w-0 cursor-pointer rounded-[14px] control outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+            className="group/tile press relative min-w-0 cursor-pointer rounded-lg control outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
           >
-            {option === value && <Glider group={id} radius={14} className="control-on" />}
+            {option === value && <Glider group={id} radius={18} className="control-on" />}
             <span className="relative flex size-full flex-col items-center justify-center gap-2 px-2">{content}</span>
           </ToggleGroup.Item>
         ))}

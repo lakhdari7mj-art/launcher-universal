@@ -131,7 +131,7 @@ export function Brief({
           }}
           className={cn(ROW, "mt-auto border-t border-white/10 pt-5 rounded-none")}
         >
-          <span className="block h-14 w-22 shrink-0 overflow-hidden rounded-[10px] bg-secondary">
+          <span className="block h-14 w-22 shrink-0 overflow-hidden rounded-md bg-secondary">
             {deal.image ? (
               <img
                 src={deal.image}

@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { sampleMails, sampleNotes } from "./samples";
-import { obvious, type Category } from "./sorting";
+import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
 import { formatReceived } from "./format";
 
@@ -68,6 +68,15 @@ export function categoryOf(mail: Mail, senders: Record<string, Category>, notes:
   const address = mail.address.toLowerCase();
   // L’adresse vient du mail : sans cette vérification, « constructor » trouverait autre chose qu’un choix.
   return (Object.hasOwn(senders, address) ? senders[address] : null) ?? obvious(mail) ?? notes[mail.id]?.category ?? null;
+}
+
+/** Un rendez-vous passé n'attend plus rien. Une somme due reste à payer, même en retard. */
+export function isOver(mail: Mail, note: Note, now = new Date()): boolean {
+  if (note.amount && note.deadline) return false;
+  const known = [note.date, note.deadline].filter((d) => d !== null).sort().at(-1);
+  // L'IA écrit parfois le jour dans une phrase sans le ranger à part.
+  const day = known ?? writtenDay([mail.subject, note.action, note.reason, note.summary].join(" "), new Date(mail.date * 1000));
+  return day !== null && formatDay(day, now).past;
 }
 
 /** Ce qui presse d'abord, puis le plus récent. */
@@ -220,7 +229,7 @@ export function useMails(gamesReady: boolean) {
       useful,
       news: all.filter((m) => categories.get(m.id) === "news"),
       todo: byDeadline(
-        useful.filter((m) => notes[m.id]?.action && !done[m.id]),
+        useful.filter((m) => notes[m.id]?.action && !done[m.id] && !isOver(m, notes[m.id])),
         notes,
       ),
     };

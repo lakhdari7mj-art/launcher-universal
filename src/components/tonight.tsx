@@ -205,9 +205,9 @@ export function Tonight({ games, launch, onOpenGame }: { games: Game[]; launch: 
               maxLength={300}
               value={wish}
               onChange={(e) => setWish(e.target.value)}
-              className="h-13 min-w-60 flex-1 basis-80 rounded-[14px]"
+              className="h-13 min-w-60 flex-1 basis-80 rounded-lg"
             />
-            <Button type="submit" size="lg" className="rounded-[14px]" disabled={busy}>
+            <Button type="submit" size="lg" className="rounded-lg" disabled={busy}>
               <Sparkles />
               {busy ? "Je regarde tes jeux…" : "Choisis pour moi"}
             </Button>

@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.16.1
+## État de la version 0.16.2
 
 | Partie | Source |
 | --- | --- |

@@ -49,7 +49,7 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
           </p>
           <div className="grid grid-cols-4 gap-2.5">
             {CHOICES.map((m) => (
-              <Button key={m} variant="secondary" className="h-16 flex-col gap-0 rounded-[14px] px-1" onClick={() => start(m)}>
+              <Button key={m} variant="secondary" className="h-16 flex-col gap-0 rounded-lg px-1" onClick={() => start(m)}>
                 <span className="text-2xl leading-none font-light">{m}</span>
                 <span className="text-sm font-normal text-foreground/80">min</span>
               </Button>

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { byDeadline, categoryOf, type Mail, type Note } from "./mails";
-import { formatDay, formatDeadline, obvious } from "./sorting";
+import { byDeadline, categoryOf, isOver, type Mail, type Note } from "./mails";
+import { formatDay, formatDeadline, obvious, writtenDay } from "./sorting";
 
 const mail = (address: string, subject: string, more: Partial<Mail> = {}): Mail => ({
   id: subject, address, subject, from: "", body: "", html: null, link: "", date: 0, unread: false, list: false, ad: false, ...more,
@@ -51,4 +51,18 @@ it("dit les échéances simplement", () => {
   expect(formatDeadline("2027-01-05", now)).toBe("Avant le 5 janvier");
   expect(formatDeadline("2026-12-20", now)).toBe("Date passée");
   expect(formatDay("2026-12-29", now)).toMatchObject({ text: "mardi", soon: true, past: false });
+});
+
+it("retire un rendez-vous passé, pas une facture en retard", () => {
+  const now = new Date(2026, 11, 28, 12);
+  const received = mail("a@example.com", "Rappel", { date: new Date(2026, 11, 22).getTime() / 1000 });
+  const over = (more: Partial<Note>) => isOver(received, { summary: "", action: "Venir", reason: null, deadline: null, amount: null, date: null, ...more } as Note, now);
+  expect(over({ date: "2026-12-24" })).toBe(true);
+  expect(over({ date: "2026-12-28" })).toBe(false);
+  expect(over({ date: "2026-12-20", deadline: "2026-12-30" })).toBe(false);
+  expect(over({ amount: "29,99 €", deadline: "2026-12-24" })).toBe(false);
+  expect(over({ reason: "Rappel pour ton rendez-vous du 24 décembre à 13h00." })).toBe(true);
+  expect(over({ summary: "Commandé le 24 décembre, rendez-vous le 4 janvier." })).toBe(false);
+  expect(over({})).toBe(false);
+  expect(writtenDay("le 1er janvier", new Date(2026, 11, 30))).toBe("2027-01-01");
 });

@@ -61,7 +61,7 @@ export function describe({ now, games, mail, deals, weather, perf, programs }: F
       recent.slice(0, MAX_MAILS).map((m) => {
         const note = notes[m.id];
         const state = [m.unread && "non lu", done[m.id] && "déjà traité"].filter(Boolean).join(", ");
-        const action = note?.action && !done[m.id] ? ` À faire : ${note.action}${note.deadline ? ` avant le ${note.deadline}` : ""}.` : "";
+        const action = note?.action && todo.includes(m) ? ` À faire : ${note.action}${note.deadline ? ` avant le ${note.deadline}` : ""}.` : "";
         return oneLine(`${formatMailDate(m.date, now)}, de ${m.from}, « ${m.subject} »${state && ` (${state})`} : ${note?.summary ?? m.body.slice(0, 200)}${action}`);
       }),
       "Aucun mail récent.",

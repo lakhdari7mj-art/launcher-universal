@@ -601,6 +601,20 @@ fn open_setting(name: String) -> Result<(), String> {
     power::open_setting(&name)
 }
 
+/// Windows 11 arrondit un peu les fenêtres et les entoure d'un trait. L'app dessine ses propres coins, plus ronds.
+#[cfg(windows)]
+fn leave_corners_to_the_app(window: &tauri::WebviewWindow) {
+    use windows::Win32::{
+        Foundation::HWND,
+        Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND},
+    };
+    let Ok(handle) = window.hwnd() else { return };
+    for (attribute, value) in [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND.0 as u32), (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE)] {
+        // SAFETY : Windows lit les quatre octets de `value`. Windows 10 ne connaît pas ces réglages et les refuse.
+        let _ = unsafe { DwmSetWindowAttribute(HWND(handle.0), attribute, (&raw const value).cast(), 4) };
+    }
+}
+
 pub fn run() {
     let context = tauri::generate_context!();
     if std::env::args().any(|a| a == alerts::CHECK) {
@@ -617,6 +631,13 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .setup(|_app| {
+            #[cfg(windows)]
+            if let Some(window) = _app.get_webview_window("main") {
+                leave_corners_to_the_app(&window);
+            }
+            Ok(())
+        })
         .manage(Found::default())
         .manage(Mailbox::default())
         .manage(Talk::default())

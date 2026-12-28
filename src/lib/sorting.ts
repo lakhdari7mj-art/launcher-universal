@@ -69,6 +69,21 @@ export function formatDay(day: string, now = new Date()): { text: string; soon: 
   return { text, soon: days >= 0 && days <= 2, past: days < 0 };
 }
 
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const WRITTEN = new RegExp(`(\\d{1,2})(?:er)?\\s+(${MONTHS.join("|")})(?:\\s+(\\d{4}))?`, "gi");
+
+/** Le dernier jour écrit dans un texte, « 24 décembre » par exemple. Sans année, le plus proche de `near`. */
+export function writtenDay(text: string, near: Date): string | null {
+  const days = [...text.matchAll(WRITTEN)].map(([, date, name, year]) => {
+    const month = MONTHS.indexOf(name.toLowerCase());
+    const guess = [-1, 0, 1].map((shift) => new Date(near.getFullYear() + shift, month, Number(date)));
+    const away = (d: Date) => Math.abs(d.getTime() - near.getTime());
+    const day = year ? new Date(Number(year), month, Number(date)) : guess.reduce((best, d) => (away(d) < away(best) ? d : best));
+    return day.toLocaleDateString("sv-SE");
+  });
+  return days.sort().at(-1) ?? null;
+}
+
 /** « Avant le 31 décembre », « Pour demain » ou « Date passée ». */
 export function formatDeadline(day: string, now = new Date()): string {
   const { text, past } = formatDay(day, now);

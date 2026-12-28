@@ -70,7 +70,7 @@ function Row({ release }: { release: Release }) {
           <span className="block text-[13px] leading-tight text-muted-foreground">{release.date ? "Dans le mois" : "À définir"}</span>
         )}
       </span>
-      <span className="h-13 w-22 shrink-0 overflow-hidden rounded-[10px] bg-secondary">
+      <span className="h-13 w-22 shrink-0 overflow-hidden rounded-md bg-secondary">
         {release.image && (
           <img
             src={release.image}

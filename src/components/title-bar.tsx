@@ -12,7 +12,11 @@ export function TitleBar() {
   useEffect(() => {
     if (!isTauri()) return;
     const window = getCurrentWindow();
-    const update = () => void window.isMaximized().then(setMaximized);
+    const update = () => void window.isMaximized().then((full) => {
+      setMaximized(full);
+      // En plein écran, plus de coins ronds : on verrait le bureau derrière.
+      document.documentElement.classList.toggle("maximized", full);
+    });
     update();
     const unlisten = window.onResized(update);
     return () => void unlisten.then((stop) => stop());
@@ -29,7 +33,7 @@ export function TitleBar() {
 
   return (
     // Au-dessus des boîtes de dialogue, pour que la fenêtre reste toujours manipulable.
-    <header data-tauri-drag-region className="pointer-events-auto relative z-60 flex h-10 shrink-0 items-center justify-between">
+    <header data-tauri-drag-region className="pointer-events-auto relative z-60 flex h-10 shrink-0 items-center justify-between pr-2">
       <p className="pointer-events-none pl-5 text-[13px] text-foreground/65">
         Desktop Launcher {version}
         {!isTauri() && ", aperçu avec des données fictives"}

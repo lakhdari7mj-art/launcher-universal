@@ -129,7 +129,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
         }}
         className="flex min-w-0 flex-1 items-center gap-3.5 rounded-md px-2 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <span className="h-14 w-20 shrink-0 overflow-hidden rounded-[10px] bg-secondary">
+        <span className="h-14 w-20 shrink-0 overflow-hidden rounded-md bg-secondary">
           {wish.image ? (
             <img
               src={wish.image}
