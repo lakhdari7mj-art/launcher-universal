@@ -126,6 +126,7 @@ pub fn games(root: &Path) -> Vec<Game> {
                 launch: format!("steam://rungameid/{id}"),
                 header: artwork(root, id, &["library_header.jpg", "header.jpg"]),
                 hero: artwork(root, id, &["library_hero.jpg"]),
+                cover: artwork(root, id, &["library_600x900.jpg", "library_capsule.jpg"]),
             });
         }
     }
@@ -168,6 +169,7 @@ mod tests {
         );
         write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
         write(root.join("appcache/librarycache/20_header.jpg"), "x");
+        write(root.join("appcache/librarycache/10/def/library_capsule.jpg"), "x");
 
         assert_eq!(steam_id(root), Some(76561197960265729));
         let mut found = games(root);
@@ -175,6 +177,6 @@ mod tests {
         assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Beta"]);
         assert_eq!((found[0].last_played, found[0].playtime_minutes, found[0].size_bytes), (Some(900), Some(125), Some(5000)));
         assert_eq!((found[1].last_played, found[1].playtime_minutes), (Some(100), None));
-        assert!(found[0].hero.is_some() && found[0].header.is_none() && found[1].header.is_some());
+        assert!(found[0].hero.is_some() && found[0].header.is_none() && found[0].cover.is_some() && found[1].cover.is_none() && found[1].header.is_some());
     }
 }

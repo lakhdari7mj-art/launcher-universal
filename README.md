@@ -2,12 +2,13 @@
 
 Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.14.1
+## État de la version 0.15.0
 
 | Partie | Source |
 | --- | --- |
 | Raccourcis | Apps du menu Démarrer avec leur icône, fichiers et dossiers choisis dans la fenêtre de Windows, sites |
 | Performances | Compteurs de Windows : processeur, carte graphique (charge, mémoire, température), mémoire, disques, réseau. La température du processeur manque : Windows ne la donne pas sans pilote ajouté |
+| Commandes | Son, micro, Wi-Fi, Bluetooth, mode sombre et veille, par Windows. Ce que le PC n'a pas n'est pas affiché |
 | Musique et son | Lecteur en cours et volume, par Windows |
 | Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
@@ -32,7 +33,7 @@ Outlook n'est pas connecté.
 - Le reste n'a pas de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
-- Le fond, tiré de l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
+- Le fond, presque noir et à peine teinté par l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
 - Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis.
 
@@ -50,7 +51,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), les commandes (`switches.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

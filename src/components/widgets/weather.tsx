@@ -6,7 +6,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
-import { findCities, sky, type City, type WeatherState } from "@/lib/weather";
+import { findCities, sky, type City, type Weather, type WeatherState } from "@/lib/weather";
 
 const SOURCE = "https://open-meteo.com/";
 const degrees = (value: number) => `${Math.round(value)}°`;
@@ -51,31 +51,10 @@ export function WeatherWidget({ state }: { state: WeatherState }) {
             <>
               <p className="flex flex-1 items-center gap-4">
                 <now.Icon aria-hidden strokeWidth={1.3} className="size-16 text-ring" />
-                <span className="font-heading text-[56px] leading-none font-semibold tracking-[-0.03em]">{degrees(weather.temperature)}</span>
+                <span className="text-[56px] leading-none font-light tracking-[-0.03em]">{degrees(weather.temperature)}</span>
                 <span className="text-lg leading-snug">{now.label}</span>
               </p>
-              <ul className="grid grid-cols-5 gap-1 text-center">
-                {weather.days.map((d, i) => {
-                  const { Icon, label } = sky(d.code);
-                  return (
-                    <li key={d.date} className="flex flex-col items-center gap-1.5">
-                      <span className="text-sm text-foreground/80">{i === 0 ? "auj." : weekday(d.date)}</span>
-                      <Icon role="img" aria-label={label} strokeWidth={1.6} className="size-6" />
-                      <span className="tabular-nums">
-                        <strong className="font-semibold">{degrees(d.high)}</strong> <span className="text-muted-foreground">{degrees(d.low)}</span>
-                      </span>
-                      <span className="flex h-5 items-center gap-1 text-sm text-foreground/80 tabular-nums" title="Risque de pluie">
-                        {d.rain !== null && d.rain >= 20 && (
-                          <>
-                            <Umbrella aria-label="Risque de pluie" className="size-3.5" />
-                            {d.rain} %
-                          </>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+              <Week days={weather.days} />
             </>
           )}
           <a
@@ -91,6 +70,54 @@ export function WeatherWidget({ state }: { state: WeatherState }) {
         </>
       )}
     </Card>
+  );
+}
+
+/** Les cinq jours, reliés par la courbe des températures les plus hautes. */
+function Week({ days }: { days: Weather["days"] }) {
+  const highs = days.map((d) => d.high);
+  const [low, top] = [Math.min(...highs), Math.max(...highs)];
+  const points = highs.map((h, i) => ({ x: ((i + 0.5) / highs.length) * 100, y: top === low ? 50 : 88 - ((h - low) / (top - low)) * 76 }));
+  // Une courbe souple, tangente horizontale à chaque jour.
+  const line = points.map((p, i) => {
+    if (i === 0) return `M${p.x} ${p.y}`;
+    const before = points[i - 1];
+    const middle = (before.x + p.x) / 2;
+    return `C${middle} ${before.y} ${middle} ${p.y} ${p.x} ${p.y}`;
+  });
+  return (
+    <div className="tile rounded-xl px-2 py-4">
+      <div aria-hidden className="relative mb-3 h-11">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+          <path d={line.join("")} fill="none" stroke="#8ed8f5" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {points.map((p) => (
+          <span key={p.x} className="absolute -m-1 size-2 rounded-full bg-[#d8f3ff]" style={{ left: `${p.x}%`, top: `${p.y}%` }} />
+        ))}
+      </div>
+      <ul className="flex text-center">
+        {days.map((d, i) => {
+          const { Icon, label } = sky(d.code);
+          return (
+            <li key={d.date} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+              <span className="text-sm text-foreground/80">{i === 0 ? "auj." : weekday(d.date)}</span>
+              <Icon role="img" aria-label={label} strokeWidth={1.4} className="size-6" />
+              <span className="tabular-nums">
+                {degrees(d.high)} <span className="text-sm text-muted-foreground">{degrees(d.low)}</span>
+              </span>
+              <span className="flex h-5 items-center gap-1 text-sm text-foreground/80 tabular-nums" title="Risque de pluie">
+                {d.rain !== null && d.rain >= 20 && (
+                  <>
+                    <Umbrella aria-label="Risque de pluie" className="size-3.5" />
+                    {d.rain} %
+                  </>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

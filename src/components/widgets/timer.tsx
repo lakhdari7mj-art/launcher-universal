@@ -33,7 +33,7 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
       <CardTitle className="min-h-11">Minuteur</CardTitle>
       {running ? (
         <>
-          <p className="flex flex-1 items-center font-heading text-[56px] leading-none font-semibold tracking-[-0.03em] tabular-nums">{formatLeft(running.end - now)}</p>
+          <p className="flex flex-1 items-center text-[56px] leading-none font-light tracking-[-0.03em] tabular-nums">{formatLeft(running.end - now)}</p>
           <Bar value={Math.min(100, ((running.end - now) / (running.minutes * 60_000)) * 100)} />
           <div className="flex items-center justify-between gap-3">
             <span className="text-foreground/80">Fin à {new Date(running.end).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -50,7 +50,7 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
           <div className="grid grid-cols-4 gap-2.5">
             {CHOICES.map((m) => (
               <Button key={m} variant="secondary" className="h-16 flex-col gap-0 rounded-[14px] px-1" onClick={() => start(m)}>
-                <span className="font-heading text-2xl leading-none font-semibold">{m}</span>
+                <span className="text-2xl leading-none font-light">{m}</span>
                 <span className="text-sm font-normal text-foreground/80">min</span>
               </Button>
             ))}

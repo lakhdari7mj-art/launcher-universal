@@ -1,10 +1,11 @@
-import { ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
-import { curve, followBehind, followsBehind, perf, share, shortName, type Perf } from "@/lib/pc";
+import { curve, followBehind, followsBehind, perf, share, shortName, trend, type Perf } from "@/lib/pc";
 import { cn } from "@/lib/utils";
 
 const HOT = 85;
@@ -19,15 +20,15 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
   const main = curve(values, top);
   const other = second && curve(second, top);
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="h-20 w-full overflow-visible border-b border-white/15">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="h-32 w-full overflow-visible border-b border-white/12">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--primary)" stopOpacity="0.38" />
-          <stop offset="1" stopColor="var(--primary)" stopOpacity="0.03" />
+          <stop offset="0" stopColor="#4fb4ee" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#4fb4ee" stopOpacity="0" />
         </linearGradient>
       </defs>
       {main && <path d={main.area} fill={`url(#${id})`} />}
-      {main && <path d={main.line} fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      {main && <path d={main.line} fill="none" stroke="#c4ecff" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
       {other && (
         <path d={other.line} fill="none" stroke="var(--foreground)" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
       )}
@@ -35,61 +36,118 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
   );
 }
 
+/** Un demi-cadran gradué. */
+function Gauge({ value, alert, className }: { value: number; alert?: boolean; className?: string }) {
+  const id = useId();
+  const color = alert ? "var(--destructive)" : "#5fc4ff";
+  const arc = "M22 100A78 78 0 0 1 178 100";
+  return (
+    <svg viewBox="0 0 200 106" aria-hidden className={cn("mx-auto block h-32 max-w-full overflow-visible", className)}>
+      <defs>
+        <linearGradient id={id} x1="22" y1="0" x2="178" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor={color} stopOpacity="0.25" />
+          <stop offset="0.6" stopColor={color} />
+          <stop offset="1" stopColor="#c4f0ff" />
+        </linearGradient>
+      </defs>
+      <path d="M12 100A88 88 0 0 1 188 100" fill="none" stroke="#fff" strokeOpacity="0.32" strokeWidth="4" pathLength="100" strokeDasharray="0.35 1.898" />
+      <path d={arc} fill="none" stroke="#fff" strokeOpacity="0.07" strokeWidth="14" />
+      <path
+        d={arc}
+        fill="none"
+        stroke={`url(#${id})`}
+        strokeWidth="14"
+        pathLength="100"
+        strokeDasharray="100 200"
+        style={{ strokeDashoffset: 100 - Math.min(100, Math.max(1, value)) }}
+        className="transition-[stroke-dashoffset] duration-500 ease-out"
+      />
+    </svg>
+  );
+}
+
+/** Le dessin en haut, le chiffre en bas à gauche, le détail à droite. */
 function Metric({
   title,
-  value,
-  detail,
   about,
+  value,
+  unit,
+  direction,
+  detail,
   alert,
   children,
 }: {
   title: string;
-  value: string;
-  detail?: React.ReactNode;
   about?: string;
+  value: string;
+  unit?: string;
+  direction?: ReturnType<typeof trend>;
+  detail?: React.ReactNode;
   alert?: boolean;
   children: React.ReactNode;
 }) {
+  const Arrow = direction === "up" ? ArrowUp : ArrowDown;
   return (
-    <section className="flex min-w-0 flex-col">
-      <h3 className="text-lg leading-tight">{title}</h3>
-      <p className="truncate text-sm text-muted-foreground" title={about}>
+    <section className="tile flex min-w-0 flex-col rounded-xl p-5">
+      <h3>{title}</h3>
+      <p className="mt-0.5 truncate text-sm text-muted-foreground" title={about}>
         {about || "\u00a0"}
       </p>
-      <p className={cn("mt-3 font-heading text-[40px] leading-none font-semibold tracking-[-0.02em] tabular-nums", alert && "text-destructive")}>{value}</p>
-      <p className="mt-1.5 mb-3 min-h-6 text-foreground/80 tabular-nums">{detail}</p>
-      <div className="mt-auto">{children}</div>
+      <div className="my-5 flex flex-1 flex-col justify-end">{children}</div>
+      <div className="flex items-end justify-between gap-3">
+        <p className={cn("flex shrink-0 items-baseline gap-1.5", alert && "text-destructive")}>
+          <span className="text-[44px] leading-none font-light tracking-[-0.03em] tabular-nums">{value}</span>
+          <span className="text-foreground/75">{unit}</span>
+          {direction && <Arrow role="img" aria-label={direction === "up" ? "En hausse" : "En baisse"} strokeWidth={1.75} className="size-4 self-center text-live" />}
+        </p>
+        <p className="min-w-0 pb-0.5 text-right text-sm leading-snug text-muted-foreground tabular-nums">{detail}</p>
+      </div>
     </section>
   );
 }
+
+/** Une petite case : un nom, un chiffre, une précision. */
+function Small({ title, value, unit, detail, alert, children }: { title: string; value: string; unit?: string; detail?: string; alert?: boolean; children?: React.ReactNode }) {
+  return (
+    <li className="tile flex min-w-0 flex-[1_1_210px] flex-col gap-2.5 rounded-xl px-5 py-4">
+      <h3 className="text-sm">{title}</h3>
+      <div className="flex items-end justify-between gap-3">
+        <p className={cn("shrink-0", alert && "text-destructive")}>
+          <span className="text-[28px] leading-none font-light tracking-[-0.02em] tabular-nums">{value}</span> <span className="text-sm text-foreground/75">{unit}</span>
+        </p>
+        <p className="text-right text-sm leading-tight text-muted-foreground tabular-nums">{detail}</p>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** « 3,4 Mo/s » : le nombre et son unité, à part. */
+const split = (text: string) => text.split(/\s(?=\S+$)/) as [string, string];
 
 export function PerfPanel() {
   const { value, failed } = perf.use();
   const [behind, setBehind] = useState(followsBehind);
   const now = value?.at(-1);
   return (
-    <Card className="gap-6 rounded-2xl p-6 sm:p-7">
+    <Card className="gap-4">
       <CardHeader>
         <CardTitle>Performances</CardTitle>
-        <label className="flex cursor-pointer items-center gap-3 text-sm text-foreground/80">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={behind}
+          onClick={() => {
+            followBehind(!behind);
+            setBehind(!behind);
+          }}
+          className="flex h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm text-foreground/80 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        >
           Continuer en arrière-plan
-          <input
-            type="checkbox"
-            role="switch"
-            checked={behind}
-            onChange={(e) => {
-              followBehind(e.target.checked);
-              setBehind(e.target.checked);
-            }}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden
-            className="relative h-6 w-11 rounded-full field peer-checked:bg-primary/80 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring after:absolute after:top-1 after:left-1 after:size-4 after:rounded-full after:bg-foreground after:transition-[translate] after:duration-200 after:ease-out peer-checked:after:translate-x-5"
-          />
-        </label>
+          <SwitchMark on={behind} />
+        </button>
       </CardHeader>
-      {!now && !failed && <Skeleton className="h-56 bg-secondary" />}
+      {!now && !failed && <Skeleton className="h-96 bg-secondary" />}
       {failed && (
         <p role="alert" className="text-destructive">
           Windows n’a pas donné les mesures. Nouvel essai dans quelques secondes.
@@ -103,67 +161,85 @@ export function PerfPanel() {
 function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
   const memory = share(now.memoryUsed, now.memoryTotal);
   const gpu = now.gpu;
+  const [rate, rateUnit] = split(formatRate(now.down));
+  const [sent, sentUnit] = split(formatRate(now.up));
   const busiest = Math.max(LEAST_RATE, ...all.flatMap((p) => [p.down, p.up]));
   return (
     <>
-      <div className="grid gap-x-9 gap-y-8 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric title="Processeur" about={shortName(now.cpuName)} value={percent(now.cpu)} detail={`${now.threads} fils de calcul`}>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric
+          title="Processeur"
+          about={shortName(now.cpuName)}
+          value={String(Math.round(now.cpu))}
+          unit="%"
+          direction={trend(all.map((p) => p.cpu), 3)}
+          detail={`${now.threads} fils de calcul`}
+        >
           <Curve values={all.map((p) => p.cpu)} top={100} />
         </Metric>
         <Metric
           title="Carte graphique"
-          about={gpu?.name}
-          value={gpu ? percent(gpu.load) : "Inconnue"}
-          detail={
-            gpu && (
-              <>
-                {gpu.temperature !== null && <span className={cn("mr-3", gpu.temperature >= HOT && "text-destructive")}>{Math.round(gpu.temperature)} °C</span>}
-                {formatSize(gpu.memoryUsed)} sur {formatSize(gpu.memoryTotal)}
-              </>
-            )
-          }
+          about={gpu?.name ?? "Aucune mesure disponible"}
+          value={gpu ? String(Math.round(gpu.load)) : "?"}
+          unit={gpu ? "%" : undefined}
+          direction={trend(all.map((p) => p.gpu?.load ?? 0), 3)}
+          detail={gpu && `${formatSize(gpu.memoryUsed)} sur ${formatSize(gpu.memoryTotal)}`}
         >
-          <Curve values={all.map((p) => p.gpu?.load ?? 0)} top={100} />
+          <Gauge value={gpu?.load ?? 0} />
         </Metric>
         <Metric
           title="Mémoire"
           about={`${formatSize(now.memoryTotal)} au total`}
-          value={percent(memory)}
+          value={String(Math.round(memory))}
+          unit="%"
+          direction={trend(all.map((p) => share(p.memoryUsed, p.memoryTotal)), 1)}
           alert={memory >= FULL}
           detail={`${formatSize(now.memoryUsed)} utilisés`}
         >
-          <Curve values={all.map((p) => share(p.memoryUsed, p.memoryTotal))} top={100} />
+          <Gauge value={memory} alert={memory >= FULL} />
         </Metric>
-        <Metric title="Réseau" about="Réception, et envoi en pointillé" value={formatRate(now.down)} detail={`${formatRate(now.up)} en envoi`}>
+        <Metric
+          title="Réseau"
+          about="Réception, et envoi en pointillé"
+          value={rate}
+          unit={rateUnit}
+          direction={trend(all.map((p) => p.down), LEAST_RATE / 5)}
+        >
           <Curve values={all.map((p) => p.down)} second={all.map((p) => p.up)} top={busiest} />
         </Metric>
       </div>
-      {now.drives.length > 0 && (
-        <ul className="grid gap-x-9 gap-y-4 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
-          {now.drives.map((d) => {
-            const used = share(d.total - d.free, d.total);
-            return (
-              <li key={d.name}>
-                <p className="mb-1.5 flex justify-between gap-3">
-                  <strong className="font-semibold">Disque {d.name}</strong>
-                  <span className={cn("text-foreground/80", used >= FULL && "text-destructive")}>
-                    {formatSize(d.free)} libres sur {formatSize(d.total)}
-                  </span>
-                </p>
-                <Bar value={used} full={used >= FULL} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ul className="flex flex-wrap gap-4">
+        {gpu && gpu.temperature !== null && (
+          <Small
+            title="Température graphique"
+            value={String(Math.round(gpu.temperature))}
+            unit="°C"
+            alert={gpu.temperature >= HOT}
+            detail={gpu.temperature >= HOT ? "Elle chauffe beaucoup" : "Normale"}
+          >
+            <Bar value={gpu.temperature} full={gpu.temperature >= HOT} />
+          </Small>
+        )}
+        {now.drives.map((d) => {
+          const used = share(d.total - d.free, d.total);
+          return (
+            <Small key={d.name} title={`Disque ${d.name}`} value={String(Math.round(used))} unit="%" alert={used >= FULL} detail={`${formatSize(d.free)} libres sur ${formatSize(d.total)}`}>
+              <Bar value={used} full={used >= FULL} />
+            </Small>
+          );
+        })}
+        <Small title="Envoi" value={sent} unit={sentUnit}>
+          <Bar value={share(now.up, busiest)} />
+        </Small>
+      </ul>
     </>
   );
 }
 
 export function Bar({ value, full }: { value: number; full?: boolean }) {
   return (
-    <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-secondary">
-      <span className={cn("block h-full rounded-full", full ? "bg-destructive" : "bg-primary")} style={{ width: `${Math.max(1, value)}%` }} />
+    <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-secondary">
+      <span className={cn("block h-full rounded-full", full ? "bg-destructive" : "bg-linear-to-r from-[#2a6f96] to-[#7fd4ff]")} style={{ width: `${Math.max(1, value)}%` }} />
     </span>
   );
 }
@@ -172,37 +248,37 @@ export function Bar({ value, full }: { value: number; full?: boolean }) {
 export function PerfSummary({ onOpen, className }: { onOpen: () => void; className?: string }) {
   const { value, failed } = perf.use();
   const now = value?.at(-1);
-  const rows: [string, number, string | null][] = now
+  const main: [string, number, string | undefined][] = now
     ? [
-        ["Processeur", now.cpu, null],
-        ...(now.gpu ? [["Carte graphique", now.gpu.load, now.gpu.temperature === null ? null : `${Math.round(now.gpu.temperature)} °C`] as [string, number, string | null]] : []),
-        ["Mémoire", share(now.memoryUsed, now.memoryTotal), null],
+        ["Processeur", now.cpu, undefined],
+        ["Mémoire", share(now.memoryUsed, now.memoryTotal), undefined],
       ]
     : [];
+  if (now?.gpu) main.splice(1, 0, ["Graphique", now.gpu.load, now.gpu.temperature === null ? undefined : `${Math.round(now.gpu.temperature)} °C`]);
   return (
-    <Card className={cn("rounded-2xl p-0", className)}>
+    <Card className={cn("p-0", className)}>
       <button
         type="button"
         onClick={onOpen}
         className="group flex h-full w-full cursor-pointer flex-col gap-4 rounded-[inherit] p-6 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
       >
-        <span className="flex min-h-11 items-center justify-between font-heading text-[26px] font-semibold">
+        <span className="flex min-h-11 items-center justify-between text-lg font-medium">
           Ton PC
           <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
         </span>
-        {!now && (failed ? <span className="text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="h-24 bg-secondary" />)}
-        {rows.map(([name, load, extra]) => (
-          <span key={name} className="block">
-            <span className="mb-1.5 flex justify-between gap-3">
-              <span>
-                {name}
-                {extra && <span className="ml-2 text-sm text-muted-foreground tabular-nums">{extra}</span>}
+        {!now && (failed ? <span className="text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="h-24 w-full bg-secondary" />)}
+        <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-5 empty:hidden">
+          {main.map(([name, load, extra]) => (
+            <span key={name} className="min-w-0 text-center">
+              <span className="relative block">
+                <Gauge value={load} className="h-auto w-full max-w-40" />
+                <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{percent(load)}</span>
               </span>
-              <strong className="font-semibold tabular-nums">{percent(load)}</strong>
+              <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>
+              <span className="block text-sm text-muted-foreground tabular-nums">{extra ?? "\u00a0"}</span>
             </span>
-            <Bar value={load} />
-          </span>
-        ))}
+          ))}
+        </span>
       </button>
     </Card>
   );

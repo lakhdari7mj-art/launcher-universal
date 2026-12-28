@@ -16,6 +16,7 @@ mod secrets;
 mod shortcuts;
 mod stats;
 mod steam;
+mod switches;
 mod times;
 mod tonight;
 mod upcoming;
@@ -91,6 +92,13 @@ fn get_library(found: State<Found>) -> Result<Library, String> {
         .collect();
     *found.0.lock().map_err(|e| e.to_string())? = games.clone();
     Ok(Library { games, drives, steam_found: steam_root.is_some() })
+}
+
+/// L'image en hauteur d'un jeu, s'il en a une.
+#[tauri::command(async)]
+fn get_game_cover(id: String, found: State<Found>) -> Result<Response, String> {
+    let file = found.game(&id)?.cover.ok_or("Aucune image")?;
+    std::fs::read(file).map(Response::new).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -529,8 +537,13 @@ fn set_volume(percent: u32) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn set_muted(on: bool) -> Result<(), String> {
-    media::mute(on)
+fn get_switches(awake: State<Mutex<switches::Awake>>) -> Result<switches::Switches, String> {
+    switches::read(&*awake.lock().map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+fn set_switch(name: String, on: bool, awake: State<Mutex<switches::Awake>>) -> Result<(), String> {
+    switches::set(&name, on, &mut *awake.lock().map_err(|e| e.to_string())?)
 }
 
 #[tauri::command(async)]
@@ -583,9 +596,11 @@ pub fn run() {
         .manage(Mailbox::default())
         .manage(Watch::default())
         .manage(Dock::default())
+        .manage(Mutex::<switches::Awake>::default())
         .invoke_handler(tauri::generate_handler![
             get_library,
             get_image,
+            get_game_cover,
             get_size,
             launch_game,
             game_running,
@@ -622,7 +637,8 @@ pub fn run() {
             get_sound,
             get_cover,
             set_volume,
-            set_muted,
+            get_switches,
+            set_switch,
             control_media,
             find_cities,
             get_weather,

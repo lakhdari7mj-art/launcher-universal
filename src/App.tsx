@@ -24,6 +24,7 @@ import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
+import icon from "../src-tauri/icons/64x64.png";
 
 const TABS = [
   ["home", "Home", House],
@@ -106,15 +107,13 @@ export default function App() {
             <TitleBar />
             <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
             <div className="flex min-h-0 flex-1">
-              <motion.nav layoutRoot aria-label="Navigation" className="flex w-21 shrink-0 flex-col items-center justify-between pt-2 pb-4">
-                <TabsList aria-label="Onglets">
+              <motion.nav layoutRoot aria-label="Navigation" className="glass mr-4 mb-5 ml-4 flex w-16 shrink-0 flex-col items-center justify-between overflow-hidden rounded-2xl py-4 [--glow:50%_40%]">
+                <img src={icon} alt="" draggable={false} className="mb-6 size-9" />
+                <TabsList aria-label="Onglets" className="mb-auto">
                   {TABS.map(([value, label, Icon]) => (
-                    <TabsTrigger key={value} value={value}>
-                      {tab === value && (
-                        <Glider group="tab" radius={14} className="absolute! glass" />
-                      )}
-                      <Icon strokeWidth={1.8} />
-                      <span>{label}</span>
+                    <TabsTrigger key={value} value={value} aria-label={label} title={label}>
+                      {tab === value && <Glider group="tab" radius={0} className="absolute! border-l-[3px] border-white bg-linear-to-r from-white/14 to-transparent" />}
+                      <Icon strokeWidth={1.6} />
                       {value === "mails" && unread && <span aria-hidden className="absolute! top-2 right-4 size-2 rounded-full bg-primary" />}
                     </TabsTrigger>
                   ))}
@@ -157,7 +156,7 @@ export default function App() {
                   />
                 </TabsContent>
                 <TabsContent value="pc">
-                  <PcTab shortcuts={shortcuts} weather={weather} timer={timer} />
+                  <PcTab shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
                 </TabsContent>
                 <TabsContent value="mails">
                   <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
@@ -190,7 +189,7 @@ function MotionNotice({ choose }: { choose: (on: boolean) => void }) {
   return (
     <div
       role="status"
-      className="rise fixed bg-popover right-6 bottom-6 left-27 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border p-4"
+      className="rise fixed bg-popover right-6 bottom-6 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border p-4"
     >
       <p className="flex-1 basis-60">Windows est réglé pour réduire les animations, donc le fond reste immobile.</p>
       <Button onClick={() => choose(true)}>Animer quand même</Button>

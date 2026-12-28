@@ -10,7 +10,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
     <span
       aria-hidden
       style={{ background: color }}
-      className={cn("grid size-10 shrink-0 place-items-center rounded-full font-heading text-lg font-semibold text-[#12191d]", className)}
+      className={cn("grid size-10 shrink-0 place-items-center rounded-full text-lg font-medium text-[#12191d]", className)}
     >
       {letter}
     </span>

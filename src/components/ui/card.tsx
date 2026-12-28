@@ -7,7 +7,7 @@ function Card({ className, ...props }: React.ComponentProps<typeof MagicCard>) {
   return (
     <MagicCard
       data-slot="card"
-      className={cn("glass flex min-w-0 flex-col gap-3.5 rounded-xl px-7 py-6 text-card-foreground", className)}
+      className={cn("glass flex min-w-0 flex-col gap-3.5 rounded-2xl p-6 text-card-foreground", className)}
       {...props}
     />
   );
@@ -24,7 +24,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function CardTitle({ className, ...props }: React.ComponentProps<"h2">) {
-  return <h2 data-slot="card-title" className={cn("flex items-center gap-3 text-[26px]", className)} {...props} />;
+  return <h2 data-slot="card-title" className={cn("flex items-center gap-3 text-lg", className)} {...props} />;
 }
 
 export { Card, CardHeader, CardTitle };

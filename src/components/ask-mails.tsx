@@ -104,7 +104,7 @@ function Result({ answer }: { answer: Answer }) {
       {answer.text ? (
         <p className="max-w-[75ch] text-lg">{answer.text}</p>
       ) : answer.amounts.length > 0 ? (
-        <p className="font-heading text-2xl font-semibold tabular-nums">{formatPrice(total(answer.amounts, kept), "EUR")}</p>
+        <p className="text-2xl font-light tabular-nums">{formatPrice(total(answer.amounts, kept), "EUR")}</p>
       ) : (
         <p>{answer.found === 0 ? "Aucun mail trouvé." : "Aucun paiement en euros trouvé dans ces mails."}</p>
       )}

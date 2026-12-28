@@ -44,7 +44,7 @@ export function GamesTab({
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 pr-6 pb-6 pl-2 tall:overflow-visible">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[34px] tracking-[-0.015em]">
+        <h1 className="text-[28px]">
           Games
           {current && (
             <span className="ml-3 font-sans text-base font-normal tracking-normal text-muted-foreground">

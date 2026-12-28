@@ -1,15 +1,17 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Music, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { sound, type Sound } from "@/lib/pc";
+import { sound, switches, type Sound } from "@/lib/pc";
+import { sampleCover } from "@/lib/samples";
+import { cn } from "@/lib/utils";
 
 /** La pochette, relue seulement quand le titre change. */
 function useCover(track: Sound["track"]) {
-  const [cover, setCover] = useState<string | null>(null);
+  const [cover, setCover] = useState<string | null>(isTauri() ? null : sampleCover);
   const key = track && `${track.artist}|${track.title}`;
   useEffect(() => {
     if (!key || !isTauri()) return;
@@ -55,21 +57,24 @@ export function MusicWidget() {
   const mute = () => {
     const on = !value?.muted;
     sound.set((s) => ({ ...s, muted: on }));
-    if (isTauri()) void invoke("set_muted", { on }).catch(() => null);
+    if (isTauri()) void invoke("set_switch", { name: "sound", on: !on }).then(() => switches.refresh(), () => null);
   };
 
   return (
-    <Card>
+    <Card className={cn("isolate", cover && track && "overflow-hidden text-shadow-[0_1px_10px_rgb(0_0_0/0.7)]")}>
+      {/* La pochette remplit la carte. Le voile garde le texte lisible, même sur une image blanche. */}
+      {cover && track && (
+        <div aria-hidden className="absolute inset-0 -z-10">
+          <img src={cover} alt="" draggable={false} className="rise size-full object-cover [--from:0px]" />
+          <div className="absolute inset-0 rounded-[inherit] bg-[linear-gradient(to_top,rgb(7_9_11/0.94),rgb(7_9_11/0.76)_42%,rgb(7_9_11/0.2)_72%,rgb(7_9_11/0.55))] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" />
+        </div>
+      )}
       <CardTitle className="min-h-11">Musique et son</CardTitle>
       {!value && <Skeleton className="h-28 bg-secondary" />}
       {value && !track && <p className="max-w-[40ch] flex-1 text-muted-foreground">Rien en lecture. Lance un morceau ou une vidéo, il apparaîtra ici.</p>}
       {track && (
-        <div className="flex flex-1 items-center gap-4.5">
-          <span className="grid size-26 shrink-0 place-items-center overflow-hidden rounded-xl bg-secondary">
-            {cover ? <img src={cover} alt="" draggable={false} className="size-full object-cover" /> : <Music aria-hidden strokeWidth={1.4} className="size-10 text-ring" />}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-heading text-xl leading-tight font-semibold" title={track.title}>
+        <div className="flex min-w-0 flex-1 flex-col justify-end">
+            <p className="truncate text-2xl leading-tight font-medium" title={track.title}>
               {track.title}
             </p>
             <p className="truncate text-foreground/80">{track.artist || "Artiste inconnu"}</p>
@@ -84,7 +89,6 @@ export function MusicWidget() {
                 <SkipForward className="size-5!" />
               </Button>
             </div>
-          </div>
         </div>
       )}
       {value && value.volume !== null && (

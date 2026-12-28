@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import { poll } from "./poll";
-import { samplePerf, samplePrograms, sampleSound } from "./samples";
+import { samplePerf, samplePrograms, sampleSound, sampleSwitches } from "./samples";
 import { load, store } from "./storage";
 
 export type Perf = {
@@ -23,6 +23,9 @@ export type Perf = {
 export type Program = { name: string; cpu: number; memory: number };
 export type Sound = { volume: number | null; muted: boolean; track: { title: string; artist: string; playing: boolean } | null };
 
+/** `null` : ce PC n'a pas cet élément. */
+export type Switches = Record<"sound" | "mic" | "wifi" | "bluetooth" | "dark" | "awake", boolean | null>;
+
 /** Points gardés pour les courbes. */
 export const HISTORY = 60;
 const BEHIND_MS = 5000;
@@ -43,6 +46,14 @@ export const perf = poll(
 export const programs = poll(async () => (isTauri() ? invoke<Program[]>("get_programs") : samplePrograms), { every: 6000, light: null });
 
 export const sound = poll(async () => (isTauri() ? invoke<Sound>("get_sound") : sampleSound), { every: 3000, light: 10_000 });
+
+export const switches = poll(async () => (isTauri() ? invoke<Switches>("get_switches") : sampleSwitches), { every: 5000, light: 15_000 });
+
+/** Le sens d'une mesure depuis une dizaine de secondes. `null` : stable. */
+export function trend(values: number[], least: number): "up" | "down" | null {
+  const change = values.length < 6 ? 0 : values[values.length - 1] - values[values.length - 6];
+  return Math.abs(change) < least ? null : change > 0 ? "up" : "down";
+}
 
 /** « Intel(R) Core(TM) i7 CPU @ 3.40GHz » devient « Intel Core i7 ». */
 export function shortName(name: string): string {

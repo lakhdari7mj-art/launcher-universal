@@ -60,10 +60,10 @@ export function Brief({
       <div
         aria-hidden
         className="absolute -top-28 -right-24 -z-10 size-80 rounded-full"
-        style={{ background: `radial-gradient(closest-side, rgb(${glow} / 0.32), transparent)` }}
+        style={{ background: `radial-gradient(closest-side, rgb(${glow} / 0.15), transparent)` }}
       />
       <header className="flex items-center justify-between gap-3">
-        <h2 className="text-[26px] tracking-[-0.01em]">Ton point du jour</h2>
+        <h2 className="text-lg">Ton point du jour</h2>
         <Icon aria-hidden strokeWidth={1.6} className="size-8" style={{ color: `rgb(${glow})` }} />
       </header>
       {!connected ? (
@@ -74,7 +74,7 @@ export function Brief({
       ) : (
         <>
           <p className="flex items-center gap-4">
-            {inbox && count > 0 && <span className="font-heading text-[64px] leading-[0.85] font-semibold tracking-[-0.04em]">{count}</span>}
+            {inbox && count > 0 && <span className="text-[64px] leading-[0.85] font-light tracking-[-0.04em]">{count}</span>}
             <span className="max-w-[20ch] text-lg leading-snug">{text}</span>
           </p>
           {!inbox && <Skeleton className="h-16 bg-secondary" />}
@@ -147,7 +147,7 @@ export function Brief({
           </span>
           <span className="min-w-0 flex-1 text-sm">
             <span className="block text-foreground/80">{deal.percent === 100 ? "Offert en ce moment" : "Meilleure promo du moment"}</span>
-            <strong className="block truncate font-heading text-lg leading-tight font-semibold">{deal.name}</strong>
+            <strong className="block truncate text-lg leading-tight font-medium">{deal.name}</strong>
             <span className="block text-foreground/80">
               <strong className="mr-2 font-semibold text-ring">
                 {deal.percent === 100 ? "Gratuit" : `${formatPrice(deal.price, deal.currency)}, -${deal.percent} %`}

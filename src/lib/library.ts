@@ -170,6 +170,51 @@ export function gameThumb(id: string): Promise<string | null> {
   return thumb;
 }
 
+const covers = new Map<string, Promise<string | null>>();
+
+/** L'image en hauteur. À défaut, l'image large est montrée entière, au centre, sur un fond tiré d'elle-même. */
+export function gameCover(id: string): Promise<string | null> {
+  if (!isTauri()) return Promise.resolve(null);
+  let cover = covers.get(id);
+  if (!cover) {
+    cover = invoke<ArrayBuffer>("get_game_cover", { id })
+      .then((bytes) => URL.createObjectURL(new Blob([bytes])))
+      .catch(async () => {
+        const url = await gameImage(id, false);
+        return url && centred(url).catch(() => null);
+      });
+    covers.set(id, cover);
+  }
+  return cover;
+}
+
+export async function centred(url: string): Promise<string | null> {
+  const [width, height] = [450, 600];
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d")!;
+  const draw = (scale: number) =>
+    context.drawImage(
+      image,
+      (width - image.naturalWidth * scale) / 2,
+      (height - image.naturalHeight * scale) / 2,
+      image.naturalWidth * scale,
+      image.naturalHeight * scale,
+    );
+  const [fit, fill] = [Math.min(width / image.naturalWidth, height / image.naturalHeight), Math.max(width / image.naturalWidth, height / image.naturalHeight)];
+  // Flouté une seule fois, ici : à l'écran ce n'est qu'une image.
+  context.filter = "blur(24px) brightness(0.7)";
+  draw(fill * 1.15);
+  context.filter = "none";
+  draw(fit);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.88));
+  return blob && URL.createObjectURL(blob);
+}
+
 const details = new Map<string, Promise<Details | null>>();
 
 /** `null` si le magasin Steam ne connaît pas ce jeu. */

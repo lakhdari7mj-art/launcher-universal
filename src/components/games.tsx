@@ -79,7 +79,7 @@ export function GameHero({
       <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-5">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
-          <h2 className="text-[clamp(36px,4.6vw,60px)] leading-[1.02] tracking-[-0.02em] text-balance break-words">{game.name}</h2>
+          <h2 className="text-[clamp(36px,4.2vw,56px)] leading-[1.04] font-light tracking-[-0.025em] text-balance break-words">{game.name}</h2>
           <p className="mt-2 flex items-center gap-2 text-foreground/85">
             <StoreIcon store={game.store} />
             {game.store}
@@ -146,7 +146,7 @@ export function GameGrid({
                   />
                   <StoreBadge store={game.store} className="absolute top-3 right-3" />
                   <span className="absolute inset-x-0 bottom-0 px-4 pb-3.5">
-                    <strong className="line-clamp-2 font-heading text-xl leading-tight font-semibold">{game.name}</strong>
+                    <strong className="line-clamp-2 text-xl leading-tight font-medium">{game.name}</strong>
                     <span className="mt-0.5 flex justify-between gap-2 text-sm text-foreground/80">
                       <span className="truncate">
                         {info === "last" ? formatLastPlayed(game.lastPlayed) : game.sizeBytes === null ? "" : formatSize(game.sizeBytes)}

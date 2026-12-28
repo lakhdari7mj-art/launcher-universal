@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { gameImage, gameThumb, type Game } from "@/lib/library";
+import { gameCover, gameImage, gameThumb, type Game } from "@/lib/library";
 import { cn } from "@/lib/utils";
 
 type Scene = { sky: string; sun: [number, number, number, string]; layers: [string, string][] };
@@ -87,16 +87,17 @@ export function sceneFor(id: string) {
   return SCENES[(hash >>> 7) % SCENES.length];
 }
 
-export function GameArt({ game, hero = false, className }: { game: Game; hero?: boolean; className?: string }) {
+/** `hero` : grande image large. `tall` : image en hauteur, pour une carte. */
+export function GameArt({ game, hero = false, tall = false, className }: { game: Game; hero?: boolean; tall?: boolean; className?: string }) {
   // L'image est rangée avec son jeu, pour ne jamais montrer celle du jeu précédent.
   const [image, setImage] = useState<{ id: string; url: string | null } | null>(null);
   useEffect(() => {
     let current = true;
-    void (hero ? gameImage(game.id, true) : gameThumb(game.id)).then((url) => current && setImage({ id: game.id, url }));
+    void (tall ? gameCover(game.id) : hero ? gameImage(game.id, true) : gameThumb(game.id)).then((url) => current && setImage({ id: game.id, url }));
     return () => {
       current = false;
     };
-  }, [game.id, hero]);
+  }, [game.id, hero, tall]);
 
   const ready = image?.id === game.id ? image : null;
   if (!ready) return <div aria-hidden className={cn("bg-secondary", className)} />;

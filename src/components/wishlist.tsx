@@ -145,7 +145,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-heading text-lg leading-tight font-semibold">{wish.name}</span>
+          <span className="block truncate text-lg leading-tight font-medium">{wish.name}</span>
           <span className="block truncate text-[15px] text-muted-foreground">
             {wish.target !== null
               ? `Alerte à ${formatPrice(wish.target, wish.currency)}`
@@ -158,7 +158,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
           {wish.percent > 0 && (
             <strong
               className={cn(
-                "inline-block rounded-md px-2 py-0.5 font-heading text-[15px] font-bold",
+                "inline-block rounded-md px-2 py-0.5 text-[15px] font-semibold",
                 wish.wantedPrice ? "bg-linear-to-br from-[#cfe6ff] to-primary text-primary-foreground" : "bg-foreground/15",
               )}
             >

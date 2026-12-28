@@ -46,7 +46,7 @@ export function HomeTab({
   return (
     <>
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
-        <h1 className="text-[34px] tracking-[-0.015em]">Bonjour Abder</h1>
+        <h1 className="text-[28px]">Bonjour Abder</h1>
         <p className="flex items-center gap-4 text-foreground/75">
           {weather.weather && weather.city && now && (
             <button
@@ -74,7 +74,7 @@ export function HomeTab({
         {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
           <section className="flex flex-col gap-4.5">
-            <h2 className="text-[26px]">Derniers jeux joués</h2>
+            <h2 className="text-lg">Derniers jeux joués</h2>
             <GameGrid games={recent} info="last" onPick={onOpenGame} />
           </section>
         )}
@@ -106,7 +106,7 @@ export function HomeTab({
                   className="rise cursor-pointer rounded-md px-2 py-3 text-left outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   <span className="flex justify-between gap-3">
-                    <strong className="truncate font-heading text-lg leading-tight font-semibold">{m.from}</strong>
+                    <strong className="truncate text-lg leading-tight font-medium">{m.from}</strong>
                     <span className="text-sm whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
                   </span>
                   <span className="line-clamp-2 text-foreground/85">{notes[m.id]?.summary ?? m.subject}</span>

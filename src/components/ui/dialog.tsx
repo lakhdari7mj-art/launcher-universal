@@ -32,7 +32,7 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
 }
 
 function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return <DialogPrimitive.Title data-slot="dialog-title" className={cn("pr-10 text-[26px]", className)} {...props} />;
+  return <DialogPrimitive.Title data-slot="dialog-title" className={cn("pr-10 text-[22px]", className)} {...props} />;
 }
 
 function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Description>) {

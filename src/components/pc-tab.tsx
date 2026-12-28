@@ -2,6 +2,7 @@ import { LayoutGrid } from "lucide-react";
 import { useState } from "react";
 
 import { PcActions } from "@/components/pc-actions";
+import { Commands, type Animations } from "@/components/commands";
 import { PerfPanel } from "@/components/perf";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,17 @@ const WIDGETS = [
 ] as const;
 type Widget = (typeof WIDGETS)[number][0];
 
-export function PcTab({ shortcuts, weather, timer }: { shortcuts: Shortcuts; weather: WeatherState; timer: TimerState }) {
+export function PcTab({
+  shortcuts,
+  weather,
+  timer,
+  animations,
+}: {
+  shortcuts: Shortcuts;
+  weather: WeatherState;
+  timer: TimerState;
+  animations: Animations;
+}) {
   // Les widgets masqués sont notés, pas ceux affichés : un nouveau widget se montre de lui-même.
   const [hidden, setHidden] = useState<Widget[]>(() => load("widgets-hidden", []));
   const toggle = (widget: Widget, on: boolean) => {
@@ -45,7 +56,7 @@ export function PcTab({ shortcuts, weather, timer }: { shortcuts: Shortcuts; wea
   return (
     <>
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 pr-6 pl-2">
-        <h1 className="text-[34px] tracking-[-0.015em]">
+        <h1 className="text-[28px]">
           PC
           <Uptime />
         </h1>
@@ -53,10 +64,11 @@ export function PcTab({ shortcuts, weather, timer }: { shortcuts: Shortcuts; wea
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
         <ShortcutsCard shortcuts={shortcuts} />
+        <Commands animations={animations} />
         <PerfPanel />
         <section className="flex flex-col gap-4.5">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[26px]">Widgets</h2>
+            <h2 className="text-lg">Widgets</h2>
             <Menu>
               <MenuTrigger asChild>
                 <Button variant="secondary">

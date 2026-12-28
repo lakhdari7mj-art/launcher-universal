@@ -29,7 +29,7 @@ mod windows_sound {
         },
         Storage::Streams::DataReader,
         Win32::{
-            Media::Audio::{eConsole, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator},
+            Media::Audio::{eCapture, eConsole, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator},
             System::Com::{CoCreateInstance, CLSCTX_ALL},
         },
     };
@@ -38,11 +38,12 @@ mod windows_sound {
         Manager::RequestAsync()?.join()?.GetCurrentSession()
     }
 
-    fn output() -> Result<IAudioEndpointVolume> {
+    /// La sortie audio, ou le micro.
+    fn endpoint(mic: bool) -> Result<IAudioEndpointVolume> {
         // SAFETY : appels COM sur un fil préparé par `com`.
         unsafe {
             let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)
+            devices.GetDefaultAudioEndpoint(if mic { eCapture } else { eRender }, eConsole)?.Activate(CLSCTX_ALL, None)
         }
     }
 
@@ -54,7 +55,7 @@ mod windows_sound {
 
     pub fn now() -> std::result::Result<Sound, String> {
         com::media(|| {
-            let output = output().ok();
+            let output = endpoint(false).ok();
             // SAFETY : deux lectures simples.
             let volume = output.as_ref().and_then(|o| unsafe { o.GetMasterVolumeLevelScalar() }.ok()).map(|v| (v * 100.0).round() as u32);
             let muted = output.as_ref().and_then(|o| unsafe { o.GetMute() }.ok()).is_some_and(|m| m.as_bool());
@@ -64,7 +65,7 @@ mod windows_sound {
 
     pub fn set_volume(percent: u32) -> std::result::Result<(), String> {
         com::media(move || {
-            let output = output()?;
+            let output = endpoint(false)?;
             // SAFETY : la valeur reste entre 0 et 1.
             unsafe {
                 output.SetMasterVolumeLevelScalar(percent.min(100) as f32 / 100.0, std::ptr::null())?;
@@ -73,9 +74,15 @@ mod windows_sound {
         })
     }
 
-    pub fn mute(on: bool) -> std::result::Result<(), String> {
+    pub fn mute(mic: bool, on: bool) -> std::result::Result<(), String> {
         // SAFETY : appel COM simple.
-        com::media(move || unsafe { output()?.SetMute(on, std::ptr::null()) })
+        com::media(move || unsafe { endpoint(mic)?.SetMute(on, std::ptr::null()) })
+    }
+
+    /// Faux si coupé, `None` sans appareil. À appeler sur un fil préparé par `com`.
+    pub fn sounding(mic: bool) -> Option<bool> {
+        // SAFETY : une lecture simple.
+        endpoint(mic).ok().and_then(|e| unsafe { e.GetMute() }.ok()).map(|m| !m.as_bool())
     }
 
     pub fn control(action: String) -> std::result::Result<(), String> {
@@ -113,9 +120,6 @@ mod elsewhere {
         Ok(super::Sound { volume: None, muted: false, track: None })
     }
     pub fn set_volume(_: u32) -> Result<(), String> {
-        Err(NO.into())
-    }
-    pub fn mute(_: bool) -> Result<(), String> {
         Err(NO.into())
     }
     pub fn control(_: String) -> Result<(), String> {

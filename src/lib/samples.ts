@@ -1,7 +1,7 @@
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Note, Notes } from "./mails";
-import type { Perf, Program, Sound } from "./pc";
+import type { Perf, Program, Sound, Switches } from "./pc";
 import type { Answer, Source } from "./questions";
 import type { InstalledApp, Shortcut } from "./shortcuts";
 import type { Stats } from "./stats";
@@ -208,6 +208,9 @@ export const samplePrograms: Program[] = [
 
 export const sampleSound: Sound = { volume: 42, muted: false, track: { title: "Marée basse", artist: "Orchestre Exemple", playing: true } };
 
+/** Une pochette claire : le cas le plus difficile pour lire le texte posé dessus. */
+export const sampleCover = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#f3ead8" d="M0 0h300v300H0z"/><circle cx="150" cy="130" r="66" fill="#e4727f"/><path fill="#2f6f8f" d="M0 170q75-34 150 0t150 0v130H0z"/><path fill="#8fc7cf" d="M0 214q75-34 150 0t150 0v86H0z"/></svg>')}`;
+
 export const sampleShortcuts: Shortcut[] = ["Navigateur", "Discussion", "Musique", "Éditeur de code", "Vidéo"].map((name, i): Shortcut => ({ id: i + 1, name, kind: "app", target: name }))
   .concat([{ id: 6, name: "Téléchargements", kind: "folder", target: "a" }, { id: 7, name: "example.com", kind: "site", target: "https://example.com/" }]);
 
@@ -222,3 +225,5 @@ export const sampleWeather: Weather = {
   temperature: 7.4, code: 2, daylight: true,
   days: [[2, 3, 9, 10], [61, 4, 8, 85], [3, 2, 7, 25], [0, -1, 6, 0], [71, -2, 2, 60]].map(([code, low, high, rain], i) => ({ date: inDays(i), code, low, high, rain })),
 };
+
+export const sampleSwitches: Switches = { sound: true, mic: false, wifi: true, bluetooth: true, dark: true, awake: false };

@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 vi.mock("./poll", () => ({ poll: () => ({}) }));
 vi.mock("./samples", () => ({}));
 
-const { curve, share, shortName } = await import("./pc");
+const { curve, share, shortName, trend } = await import("./pc");
 const { formatLeft } = await import("./timer");
 const { formatRate } = await import("./format");
 
@@ -25,4 +25,11 @@ test("affiche parts, débits et temps restant", () => {
   expect(formatRate(3.4 * 1024 ** 2)).toBe("3,4 Mo/s");
   expect(formatRate(0)).toBe("0 Ko/s");
   expect([formatLeft(245_000), formatLeft(3_729_000), formatLeft(-5)]).toEqual(["4:05", "1:02:09", "0:00"]);
+});
+
+test("donne le sens d'une mesure, sans réagir au bruit", () => {
+  expect(trend([10, 20, 30, 40, 50], 3)).toBeNull();
+  expect(trend([10, 0, 0, 0, 0, 30], 3)).toBe("up");
+  expect(trend([30, 0, 0, 0, 0, 10], 3)).toBe("down");
+  expect(trend([10, 0, 0, 0, 0, 11], 3)).toBeNull();
 });

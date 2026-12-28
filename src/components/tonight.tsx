@@ -59,7 +59,7 @@ function Hand({ games, busy }: { games: Game[]; busy: boolean }) {
             HAND[Math.min((i + turn) % games.length, HAND.length - 1)],
           )}
         >
-          <GameArt game={game} className="size-full" />
+          <GameArt game={game} tall className="size-full" />
         </div>
       ))}
     </div>
@@ -129,7 +129,7 @@ export function Tonight({ games, launch, onOpenGame }: { games: Game[]; launch: 
     return (
       <Card key="picks" className="rise shrink-0 gap-5 p-6 sm:p-7">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[30px] tracking-[-0.015em]">Ce soir, je te propose</h2>
+          <h2 className="text-lg">Ce soir, je te propose</h2>
           <div className="flex flex-wrap gap-2.5">
             <Button variant="secondary" onClick={() => setAnswer(null)}>
               <SlidersHorizontal />
@@ -168,7 +168,7 @@ export function Tonight({ games, launch, onOpenGame }: { games: Game[]; launch: 
         }}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          <h2 className="text-[clamp(30px,2.6vw,40px)] tracking-[-0.02em]">Je joue à quoi ce soir ?</h2>
+          <h2 className="text-[28px]">Je joue à quoi ce soir ?</h2>
           <Tiles
             label="J’ai du temps pour"
             value={time}
@@ -180,7 +180,7 @@ export function Tonight({ games, launch, onOpenGame }: { games: Game[]; launch: 
             options={TIMES.map(([value, count, unit]) => [
               value,
               <span className="flex h-19 flex-wrap items-baseline justify-center gap-x-2 content-center">
-                <span className="font-heading text-[32px] leading-none font-semibold">{count}</span>
+                <span className="text-[32px] leading-none font-light">{count}</span>
                 <span>{unit}</span>
               </span>,
             ])}

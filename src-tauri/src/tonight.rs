@@ -89,7 +89,7 @@ mod tests {
     use crate::games::Store;
 
     fn game(id: &str, playtime: Option<u64>) -> (Game, Option<Details>) {
-        (Game { id: id.into(), name: format!("Jeu {id}"), store: Store::Steam, size_bytes: None, last_played: Some(86400), playtime_minutes: playtime, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None }, None)
+        (Game { id: id.into(), name: format!("Jeu {id}"), store: Store::Steam, size_bytes: None, last_played: Some(86400), playtime_minutes: playtime, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None }, None)
     }
 
     #[test]

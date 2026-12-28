@@ -83,7 +83,7 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
         </span>
         {waiting ? (
           <>
-            <strong className="mt-0.5 block font-heading text-lg leading-tight font-semibold">{note.action}</strong>
+            <strong className="mt-0.5 block text-lg leading-tight font-medium">{note.action}</strong>
             <span className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{note.reason ?? note.summary}</span>
             {note.deadline && <Deadline day={note.deadline} className="mt-2" />}
           </>
@@ -110,14 +110,14 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
   if (!inbox)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
+        <h1 className="text-[28px]">Mails</h1>
         <Skeleton className="h-96" />
       </div>
     );
   if (!inbox.gmail)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
+        <h1 className="text-[28px]">Mails</h1>
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte Gmail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">
@@ -149,7 +149,7 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
 
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 panes:overflow-visible">
-      <h1 className="text-[34px] tracking-[-0.015em]">Mails</h1>
+      <h1 className="text-[28px]">Mails</h1>
       <AskMails />
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">

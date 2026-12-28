@@ -72,12 +72,12 @@ export function DealList({ state: { deals, failed, refresh }, limit }: { state: 
                   <StoreBadge store={deal.store} className="absolute -right-1.5 -bottom-1.5 size-6 bg-[#0a1217]" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-heading text-lg leading-tight font-semibold">{deal.name}</span>
+                  <span className="block truncate text-lg leading-tight font-medium">{deal.name}</span>
                   {deal.near && <span className="block truncate text-[15px] text-muted-foreground">Proche de {deal.near}</span>}
                   <span className="block truncate text-[15px] text-muted-foreground">{formatDealEnd(deal.ends)}</span>
                 </span>
                 <span className="text-right whitespace-nowrap">
-                  <strong className="inline-block rounded-md bg-linear-to-br from-[#cfe6ff] to-primary px-2 py-0.5 font-heading text-[15px] font-bold text-primary-foreground">
+                  <strong className="inline-block rounded-md bg-linear-to-br from-[#cfe6ff] to-primary px-2 py-0.5 text-[15px] font-semibold text-primary-foreground">
                     {deal.percent === 100 ? "Offert" : `-${deal.percent} %`}
                   </strong>
                   <span className="mt-1 block text-[15px]">

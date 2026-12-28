@@ -8,13 +8,14 @@ import { animate } from "@/lib/ticker";
 const WIDTH = 256;
 
 /** Une lueur va et vient entre deux places. En part du grand côté ; `right` et `bottom` partent du bord opposé. */
+const LIGHTS = ["#2f8fc0", "#1f7f92", "#3a6fb8"];
 const PATHS = [
-  { seconds: 18, alpha: 0.58, from: [0.175, 0.095, 1], to: [0.555, 0.235, 1.25] },
-  { seconds: 23, alpha: 0.58, bottom: true, from: [0.855, 0.085, 1], to: [0.335, -0.095, 1.2] },
-  { seconds: 15, alpha: 0.48, right: true, from: [-0.125, 0.155, 0.9], to: [-0.425, 0.395, 1.3] },
+  { seconds: 18, alpha: 0.13, from: [0.175, 0.095, 1], to: [0.555, 0.235, 1.25] },
+  { seconds: 23, alpha: 0.13, bottom: true, from: [0.855, 0.085, 1], to: [0.335, -0.095, 1.2] },
+  { seconds: 15, alpha: 0.11, right: true, from: [-0.125, 0.155, 0.9], to: [-0.425, 0.395, 1.3] },
 ];
 
-/** Les couleurs du jeu et trois lueurs qui dérivent. Un seul petit dessin opaque : rien à superposer sur tout l'écran. */
+/** L'image du jeu, presque éteinte, et trois lueurs bleu-vert qui dérivent. Un seul petit dessin opaque : rien à superposer sur tout l'écran. */
 export function Sky({ look }: { look: Look }) {
   const running = useContext(Running);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -26,13 +27,13 @@ export function Sky({ look }: { look: Look }) {
     const draw = (elapsed = 0) => {
       time.current += elapsed / 1000;
       const { width, height } = element;
-      const { image, lights } = look;
+      const { image } = look;
       const cover = Math.max(width / image.width, height / image.height);
       context.globalAlpha = 1;
       context.drawImage(image, (width - image.width * cover) / 2, (height - image.height * cover) / 2, image.width * cover, image.height * cover);
       const shade = context.createLinearGradient(0, 0, 0, height);
-      shade.addColorStop(0, "rgb(10 18 23 / 0.62)");
-      shade.addColorStop(1, "rgb(10 18 23 / 0.82)");
+      shade.addColorStop(0, "rgb(7 9 11 / 0.94)");
+      shade.addColorStop(1, "rgb(7 9 11 / 0.965)");
       context.fillStyle = shade;
       context.fillRect(0, 0, width, height);
       const side = Math.max(width, height);
@@ -40,7 +41,7 @@ export function Sky({ look }: { look: Look }) {
         const way = (1 - Math.cos((time.current / seconds) * Math.PI)) / 2;
         const [x, y, scale] = from.map((start, n) => start + (to[n] - start) * way);
         context.globalAlpha = alpha;
-        spot(context, lights[i], x * side + (right ? width : 0), y * side + (bottom ? height : 0), 0.375 * side * scale, 0.275 * side * scale);
+        spot(context, LIGHTS[i], x * side + (right ? width : 0), y * side + (bottom ? height : 0), 0.375 * side * scale, 0.275 * side * scale);
       });
     };
     const observer = new ResizeObserver(() => {

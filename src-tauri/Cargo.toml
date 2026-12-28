@@ -1,6 +1,6 @@
 [package]
 name = "desktop-launcher"
-version = "0.14.1"
+version = "0.15.0"
 description = "Tableau de bord du PC"
 edition = "2021"
 
@@ -30,6 +30,7 @@ mail-parser = "0.9"
 winreg = "0.55"
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",
+  "Devices_Radios",
   "Media_Control",
   "Storage_Streams",
   "UI_Notifications",

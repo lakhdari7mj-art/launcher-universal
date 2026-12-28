@@ -31,7 +31,7 @@ export function PlayStats({ games }: { games: Game[] }) {
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="scroll-area max-h-[calc(100%-6rem)] max-w-[min(920px,calc(100%-2rem))] gap-6 bg-[#141f25] p-6 select-text sm:p-8">
-          <DialogTitle className="text-[30px] tracking-[-0.015em]">Tes statistiques</DialogTitle>
+          <DialogTitle className="text-[22px]">Tes statistiques</DialogTitle>
           <DialogDescription className="sr-only">Temps de jeu et succès Steam</DialogDescription>
           <Content games={games} />
         </DialogContent>
@@ -164,7 +164,7 @@ function WeekChart({ stats, title }: { stats: Stats; title: (id: number) => Titl
     <section aria-label="Temps de jeu par semaine">
       <div className="flex min-h-22 flex-col">
         <p className="text-muted-foreground">{last ? "Cette semaine" : `Semaine du ${shortDay(week.start)}`}</p>
-        <p className="font-heading text-[34px] leading-tight font-semibold">{week.known ? formatMinutes(week.minutes) : "Inconnu"}</p>
+        <p className="text-[34px] leading-tight font-light">{week.known ? formatMinutes(week.minutes) : "Inconnu"}</p>
         <p className="truncate text-muted-foreground">
           {week.games.length > 0 ? names(week.games).join(", ") : week.known ? "Aucune partie notée" : "Avant les premières notes de l’app"}
         </p>

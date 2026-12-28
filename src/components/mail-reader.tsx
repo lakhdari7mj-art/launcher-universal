@@ -95,7 +95,7 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/10 pt-4">
           <div className="min-w-0 flex-1 basis-64">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <strong className={cn("font-heading text-xl leading-tight font-semibold", isDone && "text-foreground/60 line-through")}>
+              <strong className={cn("text-xl leading-tight font-medium", isDone && "text-foreground/60 line-through")}>
                 {note.action}
               </strong>
               {note.deadline && !isDone && <Deadline day={note.deadline} />}
@@ -128,7 +128,7 @@ export function MailReader({ mail, state }: { mail: Mail; state: MailState }) {
   return (
     <div className="flex h-full flex-col [--from:6px] *:rise [&>:nth-child(2)]:[--i:1.5]">
       <header className="flex flex-col gap-4 border-b px-5 pt-5 pb-4 sm:px-7">
-        <h2 className="line-clamp-2 text-[26px] tracking-[-0.01em] break-words">{mail.subject}</h2>
+        <h2 className="line-clamp-2 text-[22px] break-words">{mail.subject}</h2>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
           <Avatar name={mail.from} className="size-12 text-xl" />
           <div className="min-w-0 flex-1 basis-60">
