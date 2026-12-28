@@ -5,6 +5,7 @@ import { CleanupButton } from "@/components/cleanup";
 import { PcActions } from "@/components/pc-actions";
 import { Commands, type Animations } from "@/components/commands";
 import { PerfPanel } from "@/components/perf";
+import { RoutinesBar } from "@/components/routines-bar";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { TitleIcon } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import { WeatherWidget } from "@/components/widgets/weather";
 import { formatMinutes } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { perf } from "@/lib/pc";
+import type { RoutineId } from "@/lib/routines";
 import type { Shortcuts } from "@/lib/shortcuts";
 import { load, store } from "@/lib/storage";
 import type { TimerState } from "@/lib/timer";
@@ -37,12 +39,14 @@ export function PcTab({
   weather,
   timer,
   animations,
+  onRunRoutine,
 }: {
   games: Game[];
   shortcuts: Shortcuts;
   weather: WeatherState;
   timer: TimerState;
   animations: Animations;
+  onRunRoutine?: (id: RoutineId) => void;
 }) {
   // Les widgets masqués sont notés, pas ceux affichés : un nouveau widget se montre de lui-même.
   const [hidden, setHidden] = useState<Widget[]>(() => load("widgets-hidden", []));
@@ -74,6 +78,7 @@ export function PcTab({
         </div>
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
+        {onRunRoutine && <RoutinesBar onRun={onRunRoutine} />}
         <ShortcutsCard shortcuts={shortcuts} />
         <Commands animations={animations} />
         <PerfPanel />

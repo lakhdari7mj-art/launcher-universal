@@ -1,7 +1,10 @@
 import {
+  Blocks,
   CalendarDays,
+  Clipboard,
   CornerDownLeft,
   Gamepad2,
+  Headphones,
   House,
   Lock,
   Mail,
@@ -24,10 +27,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Action } from "@/lib/actions";
+import { useClipboardHistory } from "@/lib/clipboard-history";
 import { formatPlaytime, normalize } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
+import { ROUTINES, type RoutineId } from "@/lib/routines";
 import type { Shortcuts } from "@/lib/shortcuts";
+import { setClipboard } from "@/lib/skills";
 import { SECTION_THEMES, type SectionId } from "@/lib/theme";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -45,6 +51,8 @@ type PaletteProps = {
   onRunAction: (action: Action) => Promise<string>;
   onAskAi: (prompt: string) => void;
   onStartVoice: () => void;
+  onOpenSkills: () => void;
+  onRunRoutine: (id: RoutineId) => void;
 };
 
 type Entry = {
@@ -86,9 +94,12 @@ export function CommandPalette({
   onRunAction,
   onAskAi,
   onStartVoice,
+  onOpenSkills,
+  onRunRoutine,
 }: PaletteProps) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const clipboardItems = useClipboardHistory();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -138,6 +149,22 @@ export function CommandPalette({
       });
     }
 
+    if (match("skills tools outils packs windows fenetres presse papiers luminosite")) {
+      out.push({
+        id: "open-skills",
+        group: "Assistant IA",
+        title: "Skills & Tools PC",
+        subtitle: "Activer, désactiver et tester les packs de contrôle Windows",
+        badge: "Skills",
+        Icon: Blocks,
+        tint: SECTION_THEMES.pc.accent,
+        run: () => {
+          onClose();
+          onOpenSkills();
+        },
+      });
+    }
+
     // Navigation rapide
     const tabs: SectionId[] = ["home", "pc", "mails", "planning", "purchases", "games", "chat"];
     for (const id of tabs) {
@@ -158,8 +185,27 @@ export function CommandPalette({
       });
     }
 
+    // Modes / Routines en 1 clic
+    for (const routine of ROUTINES) {
+      if (!match(`${routine.name} ${routine.subtitle} mode routine ${routine.aliases.join(" ")}`)) continue;
+      out.push({
+        id: `routine:${routine.id}`,
+        group: "Modes & Routines",
+        title: routine.name,
+        subtitle: routine.subtitle,
+        badge: "Mode",
+        Icon: Sparkles,
+        tint: routine.tint,
+        run: () => {
+          onClose();
+          onRunRoutine(routine.id);
+        },
+      });
+    }
+
     // Actions rapides PC
     const quickActions: { id: string; title: string; subtitle: string; Icon: LucideIcon; tint: string; action: Action }[] = [
+      { id: "act:audio", title: "Changer de sortie audio", subtitle: "Basculer entre casque, enceintes et écran", Icon: Headphones, tint: SECTION_THEMES.purchases.accent, action: { type: "audioOutput" } },
       { id: "act:mute", title: "Couper le son", subtitle: "Désactive l’audio Windows", Icon: VolumeX, tint: SECTION_THEMES.pc.accent, action: { type: "switch", name: "sound", on: false } },
       { id: "act:unmute", title: "Rétablir le son", subtitle: "Réactive l’audio Windows", Icon: Volume2, tint: SECTION_THEMES.pc.accent, action: { type: "switch", name: "sound", on: true } },
       { id: "act:mic", title: "Couper le micro", subtitle: "Coupe l’entrée micro", Icon: MicOff, tint: SECTION_THEMES.pc.accent, action: { type: "switch", name: "mic", on: false } },
@@ -246,8 +292,26 @@ export function CommandPalette({
       });
     }
 
+    // Historique du presse-papiers
+    const matchingClips = clipboardItems.filter((c) => match(`presse papiers clipboard copie ${c.text}`)).slice(0, q ? 5 : 2);
+    for (const clip of matchingClips) {
+      out.push({
+        id: `clip:${clip.id}`,
+        group: "Presse-papiers",
+        title: clip.text,
+        subtitle: "Cliquer pour recopier",
+        badge: "Copier",
+        Icon: Clipboard,
+        tint: SECTION_THEMES.planning.accent,
+        run: () => {
+          onClose();
+          void setClipboard(clip.text).then(() => toast("Élément recopié", { tone: "success", duration: 1800 }));
+        },
+      });
+    }
+
     return out;
-  }, [query, games, shortcuts, mail, onClose, onAskAi, onStartVoice, onOpenTab, onRunAction, onLaunchGame, onOpenGame, onOpenMail]);
+  }, [query, games, shortcuts, mail, clipboardItems, onClose, onAskAi, onStartVoice, onOpenSkills, onRunRoutine, onOpenTab, onRunAction, onLaunchGame, onOpenGame, onOpenMail]);
 
   useEffect(() => {
     setActive(0);

@@ -4,6 +4,7 @@ import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { PerfSummary } from "@/components/perf";
+import { RoutinesBar } from "@/components/routines-bar";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Tonight } from "@/components/tonight";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
+import type { RoutineId } from "@/lib/routines";
 import type { Shortcuts } from "@/lib/shortcuts";
 import { SECTION_THEMES } from "@/lib/theme";
 import { sky, type WeatherState } from "@/lib/weather";
@@ -29,6 +31,7 @@ export function HomeTab({
   onOpenTab,
   onOpenPalette,
   onToggleChat,
+  onRunRoutine,
 }: {
   games: Game[];
   launch: Launch;
@@ -42,6 +45,7 @@ export function HomeTab({
   onOpenTab: (tab: "pc" | "mails" | "games") => void;
   onOpenPalette?: () => void;
   onToggleChat?: () => void;
+  onRunRoutine?: (id: RoutineId) => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
   const { inbox, notes, todo, useful } = mail;
@@ -95,6 +99,7 @@ export function HomeTab({
       </header>
 
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
+        {onRunRoutine && <RoutinesBar onRun={onRunRoutine} className="shrink-0" />}
         <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(380px,52vh,600px)]" /> : empty}
           <Brief mail={mail} deals={deals} onOpenMail={onOpenMail} />

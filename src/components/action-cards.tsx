@@ -1,22 +1,40 @@
 import {
   Activity,
+  AppWindow,
   ArrowUpRight,
+  BatteryCharging,
   Bluetooth,
   BluetoothOff,
   CalendarDays,
+  Camera,
   Check,
+  Clipboard,
+  ClipboardCheck,
+  ClipboardX,
   Coffee,
+  Copy,
   Disc3,
+  FileSearch,
+  FolderOpen,
   Gamepad2,
+  Gauge,
+  Headphones,
+  History,
   House,
+  LayoutGrid,
+  Leaf,
   Lock,
   Mail,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Minus,
   Monitor,
   Moon,
   NotebookPen,
+  PanelLeft,
+  PanelRight,
   Pause,
   Play,
   Plus,
@@ -30,14 +48,18 @@ import {
   SkipForward,
   Sliders,
   Sparkles,
+  Speaker,
   Sun,
   Timer,
   TimerOff,
   Trash2,
+  Video,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
+  X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -48,12 +70,28 @@ import { StoreIcon } from "@/components/store-icon";
 import { Button } from "@/components/ui/button";
 import { SwitchMark } from "@/components/ui/switch-mark";
 import type { Action, Tab } from "@/lib/actions";
-import { formatPlaytime } from "@/lib/format";
+import { clearClipboardHistory, type ClipboardEntry } from "@/lib/clipboard-history";
+import { formatPlaytime, formatSize } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import { isLight } from "@/lib/motion";
 import { sound, type Switches } from "@/lib/pc";
+import { getRoutine, type RoutineId } from "@/lib/routines";
+import {
+  controlWindow,
+  openFoundFile,
+  setAudioOutput,
+  setBrightness,
+  setClipboard,
+  setPowerPlan,
+  type AudioOutput,
+  type FoundFile,
+  type PowerPlanMode,
+  type SnapSide,
+  type WindowInfo,
+} from "@/lib/skills";
 import { SECTION_THEMES, type SectionId } from "@/lib/theme";
 import { formatLeft, type TimerState } from "@/lib/timer";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export type ActionCardContext = {
@@ -113,6 +151,36 @@ function ActionCard({ action, ctx }: { action: Action; ctx: ActionCardContext })
       return <PowerActionCard action={action.action} />;
     case "which":
       return <WhichActionCard names={action.names} ctx={ctx} />;
+    case "windowsList":
+      return <WindowsListCard initialWindows={action.windows ?? []} />;
+    case "windowAction":
+      return <WindowActionCard action={action} />;
+    case "desktop":
+      return <DesktopCard />;
+    case "screenshot":
+      return <ScreenshotCard />;
+    case "clipboardRead":
+    case "clipboardClear":
+    case "clipboardWrite":
+      return <ClipboardCard action={action} />;
+    case "findFiles":
+      return <FilesSearchCard query={action.query} files={action.files ?? []} />;
+    case "brightness":
+      return <BrightnessCard initial={action.to} />;
+    case "brightnessDelta":
+      return <BrightnessCard initial={action.by > 0 ? 75 : 45} />;
+    case "powerPlan":
+      return <PowerPlanCard initialMode={action.mode} />;
+    case "killApp":
+      return <KillAppCard name={action.name} count={action.count} />;
+    case "windowSnap":
+      return <WindowSnapCard title={action.title ?? action.target} side={action.side} />;
+    case "audioOutput":
+      return <AudioOutputCard initialOutputs={action.outputs ?? []} selected={action.selected} />;
+    case "clipboardHistory":
+      return <ClipboardHistoryCard initialItems={action.items ?? []} />;
+    case "routine":
+      return <RoutineActionCard id={action.id} steps={action.steps ?? []} />;
   }
 }
 
@@ -820,6 +888,732 @@ function WhichActionCard({ names, ctx }: { names: string[]; ctx: ActionCardConte
           </Button>
         ))}
       </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 13. FENÊTRES OUVERTES — Liste interactive Focus / Réduire / Fermer         */
+/* -------------------------------------------------------------------------- */
+function WindowsListCard({ initialWindows }: { initialWindows: WindowInfo[] }) {
+  const [list, setList] = useState(initialWindows);
+
+  const act = (win: WindowInfo, mode: "focus" | "minimize" | "close") => {
+    void controlWindow(win.hwnd, mode)
+      .then(() => {
+        if (mode === "close") setList((old) => old.filter((w) => w.hwnd !== win.hwnd));
+        toast(
+          mode === "focus"
+            ? `Fenêtre ${win.app} affichée`
+            : mode === "minimize"
+              ? `Fenêtre ${win.app} réduite`
+              : `Fenêtre ${win.app} fermée`,
+          { tone: "accent", duration: 2000 },
+        );
+      })
+      .catch(() => toast("Action impossible sur cette fenêtre", { tone: "error" }));
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#7cc4ff]/26 bg-[#101622] p-4"
+      style={{ backgroundImage: "radial-gradient(95% 110% at 0% 0%, rgb(96 184 255 / 0.14), transparent 65%)" }}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8.5 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]">
+            <AppWindow className="size-4" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">Fenêtres ouvertes</p>
+            <p className="text-xs text-muted-foreground tabular-nums">{list.length} fenêtre{list.length > 1 ? "s" : ""} active{list.length > 1 ? "s" : ""}</p>
+          </div>
+        </div>
+      </div>
+
+      {list.length === 0 ? (
+        <p className="rounded-xl bg-black/25 px-3 py-2.5 text-xs text-muted-foreground">Aucune autre fenêtre ouverte.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {list.slice(0, 8).map((win) => (
+            <li
+              key={win.hwnd}
+              className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 ring-1 ring-inset ring-white/7"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{win.app}</p>
+                <p className="truncate text-xs text-muted-foreground">{win.title}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Afficher au premier plan"
+                  aria-label={`Afficher ${win.app}`}
+                  onClick={() => act(win, "focus")}
+                  className="size-7.5 rounded-lg hover:bg-[rgb(96_184_255/0.18)] hover:text-[#bae4ff]"
+                >
+                  <Maximize2 className="size-3.5!" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Réduire"
+                  aria-label={`Réduire ${win.app}`}
+                  onClick={() => act(win, "minimize")}
+                  className="size-7.5 rounded-lg"
+                >
+                  <Minimize2 className="size-3.5!" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Fermer la fenêtre"
+                  aria-label={`Fermer ${win.app}`}
+                  onClick={() => act(win, "close")}
+                  className="size-7.5 rounded-lg hover:bg-destructive/18 hover:text-destructive"
+                >
+                  <X className="size-3.5!" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
+  );
+}
+
+function WindowActionCard({ action }: { action: Extract<Action, { type: "windowAction" }> }) {
+  const labels = {
+    focus: { tag: "Premier plan", Icon: Maximize2 },
+    minimize: { tag: "Fenêtre réduite", Icon: Minimize2 },
+    maximize: { tag: "Fenêtre agrandie", Icon: Maximize2 },
+    close: { tag: "Fenêtre fermée", Icon: X },
+  }[action.action];
+  const Icon = labels.Icon;
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="flex items-center gap-3 rounded-2xl border border-[#7cc4ff]/26 bg-[#101622] p-3.5"
+    >
+      <span className="grid size-10 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]">
+        <Icon className="size-4.5" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">{labels.tag}</p>
+        <p className="truncate text-sm font-medium text-foreground">{action.title ?? action.target}</p>
+      </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 14. BUREAU & CAPTURE D'ÉCRAN                                               */
+/* -------------------------------------------------------------------------- */
+function DesktopCard() {
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="flex items-center gap-3 rounded-2xl border border-[#7cc4ff]/26 bg-[#101622] p-3.5"
+      style={{ backgroundImage: "radial-gradient(90% 110% at 0% 0%, rgb(96 184 255 / 0.16), transparent 65%)" }}
+    >
+      <span className="grid size-10 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]">
+        <LayoutGrid className="size-4.5" />
+      </span>
+      <div>
+        <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">Bureau Windows</p>
+        <p className="text-sm font-medium text-foreground">Toutes les fenêtres ont été masquées</p>
+      </div>
+    </motion.div>
+  );
+}
+
+function ScreenshotCard() {
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="relative overflow-hidden rounded-2xl border border-[#7cc4ff]/28 bg-[#101622] p-3.5"
+      style={{ backgroundImage: "radial-gradient(90% 110% at 0% 0%, rgb(96 184 255 / 0.18), transparent 65%)" }}
+    >
+      <motion.div
+        aria-hidden
+        initial={{ opacity: 0.45 }}
+        animate={{ opacity: 0 }}
+        transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+        className="pointer-events-none absolute inset-0 bg-white"
+      />
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-xl bg-[rgb(96_184_255/0.18)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.32)]">
+          <Camera className="size-4.5" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">Capture d’écran</p>
+          <p className="text-sm font-medium text-foreground">Outil Capture Windows prêt</p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 15. PRESSE-PAPIERS — Aperçu + Copier / Vider                               */
+/* -------------------------------------------------------------------------- */
+function ClipboardCard({ action }: { action: Extract<Action, { type: "clipboardRead" | "clipboardClear" | "clipboardWrite" }> }) {
+  const [cleared, setCleared] = useState(action.type === "clipboardClear");
+  const [copied, setCopied] = useState(false);
+  const content = action.type === "clipboardClear" ? "" : (action.text ?? "");
+
+  const clear = () => {
+    setCleared(true);
+    void setClipboard("").then(() => toast("Presse-papiers vidé", { tone: "success", duration: 1800 }));
+  };
+
+  const copy = () => {
+    if (!content) return;
+    void setClipboard(content).then(() => {
+      setCopied(true);
+      toast("Copié dans le presse-papiers", { tone: "success", duration: 1800 });
+      window.setTimeout(() => setCopied(false), 1600);
+    });
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#f8c96b]/26 bg-[#171512] p-4"
+      style={{ backgroundImage: "radial-gradient(95% 110% at 0% 0%, rgb(245 190 88 / 0.14), transparent 65%)" }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8.5 place-items-center rounded-xl bg-[rgb(245_190_88/0.16)] text-[#fde4ab] ring-1 ring-inset ring-[rgb(245_190_88/0.3)]">
+            {cleared ? <ClipboardX className="size-4" /> : action.type === "clipboardWrite" ? <ClipboardCheck className="size-4" /> : <Clipboard className="size-4" />}
+          </span>
+          <span className="text-[11px] font-semibold tracking-wide text-[#fde4ab] uppercase">
+            {cleared ? "Presse-papiers vidé" : action.type === "clipboardWrite" ? "Copié dans le presse-papiers" : "Presse-papiers"}
+          </span>
+        </div>
+
+        {!cleared && content && (
+          <div className="flex items-center gap-1">
+            <Button type="button" variant="ghost" size="icon" aria-label="Recopier" onClick={copy} className="size-7.5 rounded-lg">
+              {copied ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
+            </Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Vider le presse-papiers" onClick={clear} className="size-7.5 rounded-lg hover:text-destructive">
+              <Trash2 className="size-3.5!" />
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {!cleared && (
+        <p className="mt-2.5 max-h-32 overflow-y-auto rounded-xl bg-black/28 px-3 py-2 font-mono text-xs leading-relaxed text-foreground/90 ring-1 ring-inset ring-white/7 select-text">
+          {content || "Le presse-papiers est actuellement vide."}
+        </p>
+      )}
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 16. RECHERCHE DE FICHIERS — Résultats cliquables (Ouvrir / Explorateur)    */
+/* -------------------------------------------------------------------------- */
+function FilesSearchCard({ query, files }: { query: string; files: FoundFile[] }) {
+  const open = (file: FoundFile, reveal: boolean) => {
+    void openFoundFile(file.path, reveal)
+      .then(() => toast(reveal ? `Dossier ouvert pour ${file.name}` : `Ouverture de ${file.name}`, { tone: "accent", duration: 2000 }))
+      .catch(() => toast(`Impossible d’ouvrir ${file.name}`, { tone: "error" }));
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#f8c96b]/26 bg-[#171512] p-4"
+      style={{ backgroundImage: "radial-gradient(95% 110% at 0% 0%, rgb(245 190 88 / 0.14), transparent 65%)" }}
+    >
+      <div className="mb-3 flex items-center gap-2.5">
+        <span className="grid size-8.5 place-items-center rounded-xl bg-[rgb(245_190_88/0.16)] text-[#fde4ab] ring-1 ring-inset ring-[rgb(245_190_88/0.3)]">
+          <FileSearch className="size-4" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide text-[#fde4ab] uppercase">Recherche de fichiers · « {query} »</p>
+          <p className="text-xs text-muted-foreground">
+            {files.length === 0 ? "Aucun fichier trouvé dans tes dossiers" : `${files.length} résultat${files.length > 1 ? "s" : ""}`}
+          </p>
+        </div>
+      </div>
+
+      {files.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {files.slice(0, 6).map((file) => (
+            <li
+              key={file.path}
+              className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 ring-1 ring-inset ring-white/7"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
+                <p className="truncate text-xs text-muted-foreground tabular-nums">
+                  {file.folder} · {file.bytes < 1024 ** 2 ? `${Math.max(1, Math.round(file.bytes / 1024))} Ko` : formatSize(file.bytes)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => open(file, false)}
+                  className="h-7.5 rounded-lg px-2.5 text-xs"
+                >
+                  Ouvrir
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title="Afficher dans l’Explorateur"
+                  aria-label={`Afficher ${file.name} dans l’Explorateur`}
+                  onClick={() => open(file, true)}
+                  className="size-7.5 rounded-lg"
+                >
+                  <FolderOpen className="size-3.5!" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 17. LUMINOSITÉ ÉCRAN — Soleil animé + barre + contrôles -10% / +10%        */
+/* -------------------------------------------------------------------------- */
+function BrightnessCard({ initial }: { initial: number }) {
+  const [level, setLevel] = useState(initial);
+
+  const step = (by: number) => {
+    const next = Math.min(100, Math.max(0, level + by));
+    setLevel(next);
+    void setBrightness(next).catch((e) => toast(String(e), { tone: "warning" }));
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#f8c96b]/28 bg-[#161511] p-4"
+      style={{
+        backgroundImage: `radial-gradient(90% 115% at 0% 0%, rgb(245 190 88 / ${(0.1 + (level / 100) * 0.16).toFixed(2)}), transparent 65%)`,
+      }}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <motion.span
+            animate={{ scale: 0.92 + (level / 100) * 0.16 }}
+            transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+            className="grid size-10 place-items-center rounded-xl bg-[rgb(245_190_88/0.18)] text-[#fde4ab] ring-1 ring-inset ring-[rgb(245_190_88/0.35)]"
+          >
+            <Sun className="size-5" />
+          </motion.span>
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-[#fde4ab] uppercase">Luminosité de l’écran</p>
+            <p className="text-xl font-medium text-foreground tabular-nums">{level} %</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="secondary" size="icon" aria-label="Baisser de 10 %" onClick={() => step(-10)} className="size-8 rounded-lg">
+            <Minus className="size-3.5!" />
+          </Button>
+          <Button type="button" variant="secondary" size="icon" aria-label="Monter de 10 %" onClick={() => step(10)} className="size-8 rounded-lg">
+            <Plus className="size-3.5!" />
+          </Button>
+        </div>
+      </div>
+
+      <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+        <motion.div
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: Math.max(0.03, level / 100) }}
+          transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
+          style={{ transformOrigin: "left" }}
+          className="h-full w-full rounded-full bg-linear-to-r from-[#d99426] via-[#f8c96b] to-[#fff2cc]"
+        />
+      </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 18. MODE D'ALIMENTATION — Sélecteur interactif Économie / Équilibré / Perf */
+/* -------------------------------------------------------------------------- */
+const PLANS: { id: PowerPlanMode; label: string; Icon: LucideIcon; tint: string; rgb: string }[] = [
+  { id: "saver", label: "Économie", Icon: Leaf, tint: "#5ce0b8", rgb: "76 214 174" },
+  { id: "balanced", label: "Équilibré", Icon: Gauge, tint: "#7cc4ff", rgb: "96 184 255" },
+  { id: "high", label: "Performance", Icon: Zap, tint: "#f8c96b", rgb: "245 190 88" },
+];
+
+function PowerPlanCard({ initialMode }: { initialMode: PowerPlanMode }) {
+  const [mode, setMode] = useState<PowerPlanMode>(initialMode);
+  const current = PLANS.find((p) => p.id === mode) ?? PLANS[1];
+
+  const pick = (next: PowerPlanMode) => {
+    setMode(next);
+    void setPowerPlan(next)
+      .then(() => toast(`Profil ${PLANS.find((p) => p.id === next)?.label} activé`, { tone: "success", duration: 2000 }))
+      .catch((e) => toast(String(e), { tone: "warning" }));
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border p-4"
+      style={{
+        borderColor: `rgb(${current.rgb} / 0.32)`,
+        backgroundColor: "#11161f",
+        backgroundImage: `radial-gradient(90% 115% at 0% 0%, rgb(${current.rgb} / 0.16), transparent 65%)`,
+      }}
+    >
+      <div className="mb-3 flex items-center gap-2.5">
+        <span
+          className="grid size-8.5 place-items-center rounded-xl"
+          style={{
+            color: current.tint,
+            backgroundColor: `rgb(${current.rgb} / 0.16)`,
+            boxShadow: `inset 0 0 0 1px rgb(${current.rgb} / 0.32)`,
+          }}
+        >
+          <BatteryCharging className="size-4.5" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: current.tint }}>
+            Profil d’alimentation
+          </p>
+          <p className="text-sm font-medium text-foreground">Mode {current.label}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-black/30 p-1 ring-1 ring-inset ring-white/8">
+        {PLANS.map(({ id, label, Icon, tint, rgb }) => {
+          const active = mode === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => pick(id)}
+              className={cn(
+                "press flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active ? "text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+              )}
+              style={
+                active
+                  ? {
+                      backgroundColor: `rgb(${rgb} / 0.22)`,
+                      boxShadow: `inset 0 0 0 1px rgb(${rgb} / 0.38)`,
+                      color: tint,
+                    }
+                  : undefined
+              }
+            >
+              <Icon className="size-3.5" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 19. FERMETURE D'APPLICATION (confirmée)                                    */
+/* -------------------------------------------------------------------------- */
+function KillAppCard({ name, count }: { name: string; count?: number }) {
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="flex items-center justify-between gap-3 rounded-2xl border border-[#ff8ea1]/28 bg-[#181217] p-3.5"
+      style={{ backgroundImage: "radial-gradient(90% 110% at 0% 0%, rgb(255 142 161 / 0.16), transparent 65%)" }}
+    >
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-xl bg-destructive/16 text-[#ffb4c2] ring-1 ring-inset ring-destructive/30">
+          <X className="size-4.5" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide text-[#ffb4c2] uppercase">Application fermée</p>
+          <p className="text-sm font-medium text-foreground">
+            {name} {count && count > 1 ? `(${count} processus)` : ""}
+          </p>
+        </div>
+      </div>
+      <span className="inline-flex items-center gap-1 rounded-full bg-[rgb(76_214_174/0.14)] px-2.5 py-1 text-[11px] font-medium text-[#8ef0d2]">
+        <Check className="size-3" /> Fermé
+      </span>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 20. WINDOW SNAP — Aperçu écran partagé gauche / droite / haut / bas        */
+/* -------------------------------------------------------------------------- */
+function WindowSnapCard({ title, side }: { title: string; side: SnapSide }) {
+  const label = { left: "À gauche", right: "À droite", top: "En haut", bottom: "En bas" }[side];
+  const Icon = side === "right" ? PanelRight : PanelLeft;
+  const posClass = {
+    left: "inset-y-1 left-1 w-[calc(50%-6px)]",
+    right: "inset-y-1 right-1 w-[calc(50%-6px)]",
+    top: "inset-x-1 top-1 h-[calc(50%-6px)]",
+    bottom: "inset-x-1 bottom-1 h-[calc(50%-6px)]",
+  }[side];
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="flex items-center justify-between gap-4 rounded-2xl border border-[#7cc4ff]/28 bg-[#101622] p-4"
+      style={{ backgroundImage: "radial-gradient(90% 110% at 0% 0%, rgb(96 184 255 / 0.16), transparent 65%)" }}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]">
+          <Icon className="size-4.5" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">Snap fenêtre · {label}</p>
+          <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        </div>
+      </div>
+
+      {/* Mini schéma d'écran animé */}
+      <div aria-hidden className="relative h-9 w-15 shrink-0 rounded-lg border border-white/15 bg-black/40">
+        <motion.span
+          initial={{ opacity: 0.2, scale: 0.85 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+          className={cn("absolute rounded-[4px] bg-[#7cc4ff]/75 shadow-[0_0_12px_rgb(96_184_255/0.5)]", posClass)}
+        />
+      </div>
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 21. SORTIE AUDIO — Bascule interactive Casque / Enceintes / Écran          */
+/* -------------------------------------------------------------------------- */
+function AudioOutputCard({ initialOutputs, selected }: { initialOutputs: AudioOutput[]; selected?: string }) {
+  const [outputs, setOutputs] = useState(initialOutputs);
+  const activeName = outputs.find((o) => o.active)?.name ?? selected;
+
+  const pick = (device: AudioOutput) => {
+    setOutputs((old) => old.map((o) => ({ ...o, active: o.id === device.id })));
+    void setAudioOutput(device.id)
+      .then(() => toast(`Sortie audio : ${device.name}`, { tone: "success", duration: 2200 }))
+      .catch((e) => toast(String(e), { tone: "warning", duration: 3500 }));
+  };
+
+  const iconFor = (name: string) => {
+    const low = name.toLowerCase();
+    if (low.includes("casque") || low.includes("head") || low.includes("airpod")) return Headphones;
+    if (low.includes("ecran") || low.includes("écran") || low.includes("hdmi") || low.includes("monitor")) return Monitor;
+    return Speaker;
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#f78ea6]/26 bg-[#17121b] p-4"
+      style={{ backgroundImage: "radial-gradient(95% 110% at 0% 0%, rgb(244 128 156 / 0.16), transparent 65%)" }}
+    >
+      <div className="mb-3 flex items-center gap-2.5">
+        <span className="grid size-8.5 place-items-center rounded-xl bg-[rgb(244_128_156/0.16)] text-[#fec2d0] ring-1 ring-inset ring-[rgb(244_128_156/0.3)]">
+          <Headphones className="size-4.5" />
+        </span>
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide text-[#fec2d0] uppercase">Sortie audio</p>
+          <p className="text-xs text-muted-foreground">{activeName ? `Active : ${activeName}` : "Choisis ta sortie audio"}</p>
+        </div>
+      </div>
+
+      {outputs.length === 0 ? (
+        <p className="rounded-xl bg-black/25 px-3 py-2 text-xs text-muted-foreground">Aucune sortie audio détectée.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {outputs.map((device) => {
+            const Icon = iconFor(device.name);
+            return (
+              <button
+                key={device.id}
+                type="button"
+                onClick={() => pick(device)}
+                className={cn(
+                  "press flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  device.active
+                    ? "bg-[rgb(244_128_156/0.18)] text-foreground ring-1 ring-inset ring-[rgb(244_128_156/0.4)]"
+                    : "bg-white/[0.04] text-foreground/80 ring-1 ring-inset ring-white/7 hover:bg-white/[0.08]",
+                )}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon className={cn("size-4 shrink-0", device.active ? "text-[#fec2d0]" : "text-muted-foreground")} />
+                  <span className="truncate font-medium">{device.name}</span>
+                </span>
+                {device.active && <Check className="size-4 shrink-0 text-[#fec2d0]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 22. HISTORIQUE DU PRESSE-PAPIERS — 10 derniers éléments copiés             */
+/* -------------------------------------------------------------------------- */
+function ClipboardHistoryCard({ initialItems }: { initialItems: ClipboardEntry[] }) {
+  const [items, setItems] = useState(initialItems);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const copy = (item: ClipboardEntry) => {
+    void setClipboard(item.text).then(() => {
+      setCopiedId(item.id);
+      toast("Élément recopié", { tone: "success", duration: 1800 });
+      window.setTimeout(() => setCopiedId(null), 1500);
+    });
+  };
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="rounded-2xl border border-[#f8c96b]/26 bg-[#171512] p-4"
+      style={{ backgroundImage: "radial-gradient(95% 110% at 0% 0%, rgb(245 190 88 / 0.14), transparent 65%)" }}
+    >
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8.5 place-items-center rounded-xl bg-[rgb(245_190_88/0.16)] text-[#fde4ab] ring-1 ring-inset ring-[rgb(245_190_88/0.3)]">
+            <History className="size-4" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-[#fde4ab] uppercase">Historique du presse-papiers</p>
+            <p className="text-xs text-muted-foreground tabular-nums">{items.length} élément{items.length > 1 ? "s" : ""}</p>
+          </div>
+        </div>
+        {items.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              clearClipboardHistory();
+              setItems([]);
+              toast("Historique vidé", { tone: "accent", duration: 1800 });
+            }}
+            className="h-7.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-destructive"
+          >
+            Vider
+          </Button>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="rounded-xl bg-black/25 px-3 py-2 text-xs text-muted-foreground">Aucun élément enregistré pour l’instant.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {items.slice(0, 8).map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2 ring-1 ring-inset ring-white/7"
+            >
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/90">{item.text}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Recopier"
+                onClick={() => copy(item)}
+                className="size-7.5 shrink-0 rounded-lg"
+              >
+                {copiedId === item.id ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 23. MODE / ROUTINE — Carte multi-étapes chorégraphiée                      */
+/* -------------------------------------------------------------------------- */
+const ROUTINE_ICONS: Record<RoutineId, LucideIcon> = {
+  focus: Timer,
+  gaming: Gamepad2,
+  evening: Moon,
+  meeting: Video,
+};
+
+function RoutineActionCard({ id, steps }: { id: RoutineId; steps: { label: string; ok: boolean }[] }) {
+  const routine = getRoutine(id);
+  const Icon = ROUTINE_ICONS[id];
+  const displaySteps = steps.length > 0 ? steps : routine.steps.map((s) => ({ label: s.label, ok: true }));
+
+  return (
+    <motion.div
+      {...CARD_ENTER}
+      className="@container rounded-2xl border p-4"
+      style={{
+        borderColor: `rgb(${routine.rgb} / 0.34)`,
+        backgroundColor: "#111520",
+        backgroundImage: `radial-gradient(95% 115% at 0% 0%, rgb(${routine.rgb} / 0.18), transparent 65%)`,
+      }}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span
+            className="grid size-10 place-items-center rounded-xl"
+            style={{
+              color: routine.tint,
+              backgroundColor: `rgb(${routine.rgb} / 0.18)`,
+              boxShadow: `inset 0 0 0 1px rgb(${routine.rgb} / 0.36)`,
+            }}
+          >
+            <Icon className="size-5" />
+          </span>
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: routine.tint }}>
+              Routine exécutée
+            </p>
+            <p className="text-base font-semibold text-foreground">{routine.name}</p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-[rgb(76_214_174/0.16)] px-2.5 py-1 text-[11px] font-semibold text-[#8ef0d2]">
+          <Check className="size-3" /> Actif
+        </span>
+      </div>
+
+      <ul className="grid grid-cols-1 gap-1.5 @[430px]:grid-cols-2">
+        {displaySteps.map((step, i) => (
+          <motion.li
+            key={step.label}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, delay: Math.min(i * 0.05, 0.2), ease: [0.23, 1, 0.32, 1] }}
+            className="flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs ring-1 ring-inset ring-white/7"
+          >
+            <span
+              className={cn(
+                "grid size-4.5 shrink-0 place-items-center rounded-full",
+                step.ok ? "bg-[rgb(76_214_174/0.2)] text-[#5ce0b8]" : "bg-destructive/20 text-destructive",
+              )}
+            >
+              {step.ok ? <Check className="size-3" /> : <X className="size-3" />}
+            </span>
+            <span className="truncate text-foreground/90">{step.label}</span>
+          </motion.li>
+        ))}
+      </ul>
     </motion.div>
   );
 }

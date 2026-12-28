@@ -10,6 +10,7 @@ mod details;
 mod games;
 mod http;
 mod mail;
+mod mcp;
 mod media;
 mod notes;
 mod perf;
@@ -17,6 +18,7 @@ mod power;
 mod questions;
 mod secrets;
 mod shortcuts;
+mod skills;
 mod stats;
 mod steam;
 mod switches;
@@ -465,17 +467,49 @@ fn disconnect_agenda() -> Result<(), String> {
 struct Talk(AtomicU64);
 
 #[tauri::command(async)]
-fn chat(messages: Vec<chat::Message>, facts: String, pieces: Channel<String>, talk: State<Talk>, found: State<Found>) -> Result<ai::Outcome, String> {
+fn chat(
+    messages: Vec<chat::Message>,
+    facts: String,
+    tools: Option<bool>,
+    pieces: Channel<chat::ChatChunk>,
+    talk: State<Talk>,
+    found: State<Found>,
+) -> Result<ai::Outcome, String> {
     let mine = talk.0.fetch_add(1, Ordering::Relaxed) + 1;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     let stopped = || talk.0.load(Ordering::Relaxed) != mine;
-    let outcome = chat::reply(ai::OLLAMA, &messages, &facts, || ai::playing(&games), stopped, |text| {
-        let _ = pieces.send(text.into());
-    });
+    let outcome = chat::reply_stream(
+        ai::OLLAMA,
+        &messages,
+        &facts,
+        tools.unwrap_or(true),
+        || ai::playing(&games),
+        stopped,
+        |text| {
+            let _ = pieces.send(chat::ChatChunk::Text { text: text.into() });
+        },
+        |call| {
+            let _ = pieces.send(chat::ChatChunk::Tool { name: call.name.clone(), arguments: call.arguments.clone() });
+        },
+    );
     if outcome == ai::Outcome::Playing {
         ai::release();
     }
     Ok(outcome)
+}
+
+#[tauri::command(async)]
+fn get_ollama_status() -> ai::OllamaStatus {
+    ai::status(ai::OLLAMA)
+}
+
+#[tauri::command(async)]
+fn set_ollama_model(model: String, app: tauri::AppHandle) -> Result<String, String> {
+    let saved = ai::set_model(&model)?;
+    if let Ok(file) = cache_file(&app, "ollama-model.txt") {
+        let _ = std::fs::write(file, &saved);
+    }
+    Ok(saved)
 }
 
 /// Ce que la personne demande de faire, quand les règles de `actions.ts` n'ont pas suffi.
@@ -732,6 +766,135 @@ fn open_setting(name: String) -> Result<(), String> {
     power::open_setting(&name)
 }
 
+/// Fenêtres vues récemment : l'interface ne peut piloter que celles-ci.
+#[derive(Default)]
+struct OpenWindows(Mutex<Vec<skills::WindowInfo>>);
+
+/// Fichiers trouvés par la recherche : l'interface ne peut ouvrir que ceux-ci.
+#[derive(Default)]
+struct FoundFiles(Mutex<Vec<PathBuf>>);
+
+#[tauri::command(async)]
+fn list_windows(window: tauri::WebviewWindow, open_windows: State<OpenWindows>) -> Result<Vec<skills::WindowInfo>, String> {
+    let list = skills::list_windows(handle_of(&window)?);
+    *open_windows.0.lock().map_err(|e| e.to_string())? = list.clone();
+    Ok(list)
+}
+
+#[tauri::command(async)]
+fn control_window(hwnd: isize, action: String, open_windows: State<OpenWindows>) -> Result<(), String> {
+    let known = open_windows.0.lock().map_err(|e| e.to_string())?.iter().any(|w| w.hwnd == hwnd);
+    if !known {
+        return Err("Fenêtre introuvable dans la liste actuelle.".into());
+    }
+    skills::control_window(hwnd, &action)
+}
+
+#[tauri::command(async)]
+fn show_desktop() -> Result<(), String> {
+    skills::show_desktop()
+}
+
+#[tauri::command(async)]
+fn take_screenshot() -> Result<(), String> {
+    skills::take_screenshot()
+}
+
+#[tauri::command(async)]
+fn get_clipboard() -> Result<String, String> {
+    skills::get_clipboard()
+}
+
+#[tauri::command(async)]
+fn set_clipboard(text: String) -> Result<(), String> {
+    skills::set_clipboard(&text)
+}
+
+#[tauri::command(async)]
+fn find_files(query: String, app: tauri::AppHandle, found_files: State<FoundFiles>) -> Result<Vec<skills::FoundFile>, String> {
+    let p = app.path();
+    let folders: Vec<PathBuf> = [p.download_dir(), p.desktop_dir(), p.document_dir(), p.picture_dir(), p.video_dir()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let files = skills::find_files(&folders, &query);
+    *found_files.0.lock().map_err(|e| e.to_string())? = files.iter().map(|f| f.path.clone()).collect();
+    Ok(files)
+}
+
+#[tauri::command(async)]
+fn open_found_file(path: PathBuf, reveal: bool, found_files: State<FoundFiles>) -> Result<(), String> {
+    let known = found_files.0.lock().map_err(|e| e.to_string())?.iter().any(|p| p == &path);
+    if !known {
+        return Err("Ce fichier ne fait plus partie des résultats.".into());
+    }
+    skills::open_file(&path, reveal)
+}
+
+#[tauri::command(async)]
+fn get_brightness() -> Result<u32, String> {
+    skills::get_brightness()
+}
+
+#[tauri::command(async)]
+fn set_brightness(percent: u32) -> Result<u32, String> {
+    skills::set_brightness(percent)
+}
+
+#[tauri::command(async)]
+fn set_power_plan(mode: String) -> Result<(), String> {
+    skills::set_power_plan(&mode)
+}
+
+#[tauri::command(async)]
+fn kill_app(name: String) -> Result<usize, String> {
+    skills::kill_app(&name)
+}
+
+#[tauri::command(async)]
+fn snap_window(hwnd: isize, side: String, open_windows: State<OpenWindows>) -> Result<(), String> {
+    let known = open_windows.0.lock().map_err(|e| e.to_string())?.iter().any(|w| w.hwnd == hwnd);
+    if !known {
+        return Err("Fenêtre introuvable dans la liste actuelle.".into());
+    }
+    skills::snap_window(hwnd, &side)
+}
+
+#[tauri::command(async)]
+fn list_audio_outputs() -> Result<Vec<skills::AudioOutput>, String> {
+    skills::list_audio_outputs()
+}
+
+#[tauri::command(async)]
+fn set_audio_output(id: String) -> Result<(), String> {
+    skills::set_audio_output(&id)
+}
+
+const MCP_FILE: &str = "mcp-servers.json";
+
+#[tauri::command(async)]
+fn get_mcp_servers(app: tauri::AppHandle) -> Result<Vec<mcp::McpServerConfig>, String> {
+    Ok(mcp::read_configs(&cache_file(&app, MCP_FILE)?))
+}
+
+#[tauri::command(async)]
+fn save_mcp_servers(servers: Vec<mcp::McpServerConfig>, app: tauri::AppHandle) -> Result<(), String> {
+    for server in &servers {
+        mcp::validate_config(server)?;
+    }
+    mcp::write_configs(&cache_file(&app, MCP_FILE)?, &servers)
+}
+
+#[tauri::command(async)]
+fn probe_mcp_server(config: mcp::McpServerConfig) -> mcp::McpProbeResult {
+    mcp::probe(&config)
+}
+
+#[tauri::command(async)]
+fn call_mcp_tool(config: mcp::McpServerConfig, tool: String, arguments: serde_json::Value) -> Result<String, String> {
+    mcp::call_tool(&config, &tool, arguments)
+}
+
 /// Windows 11 arrondit un peu les fenêtres et les entoure d'un trait. L'app dessine ses propres coins, plus ronds.
 #[cfg(windows)]
 fn leave_corners_to_the_app(window: &tauri::WebviewWindow) {
@@ -762,9 +925,15 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .setup(|_app| {
+        .setup(|app| {
+            if let Ok(file) = cache_file(app.handle(), "ollama-model.txt") {
+                if let Ok(saved) = std::fs::read_to_string(file) {
+                    let _ = ai::set_model(&saved);
+                }
+            }
+            skills::spawn_global_hotkeys(app.handle().clone());
             #[cfg(windows)]
-            if let Some(window) = _app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window("main") {
                 leave_corners_to_the_app(&window);
             }
             Ok(())
@@ -775,6 +944,8 @@ pub fn run() {
         .manage(Watch::default())
         .manage(Dock::default())
         .manage(Mess::default())
+        .manage(OpenWindows::default())
+        .manage(FoundFiles::default())
         .manage(Mutex::<switches::Awake>::default())
         .invoke_handler(tauri::generate_handler![
             get_library,
@@ -835,7 +1006,28 @@ pub fn run() {
             show_file,
             recycle_file,
             empty_bin,
-            uninstall_game
+            uninstall_game,
+            list_windows,
+            control_window,
+            show_desktop,
+            take_screenshot,
+            get_clipboard,
+            set_clipboard,
+            find_files,
+            open_found_file,
+            get_brightness,
+            set_brightness,
+            set_power_plan,
+            kill_app,
+            snap_window,
+            list_audio_outputs,
+            set_audio_output,
+            get_ollama_status,
+            set_ollama_model,
+            get_mcp_servers,
+            save_mcp_servers,
+            probe_mcp_server,
+            call_mcp_tool
         ])
         .run(context)
         .expect("la fenêtre n'a pas pu s'ouvrir");

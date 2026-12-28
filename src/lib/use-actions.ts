@@ -1,11 +1,33 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useRef } from "react";
 
-import { confirmation, fromGuess, mentions, opposite, said, understand, type Action, type Guess, type Tab } from "./actions";
+import { confirmation, fromGuess, fromToolCall, mentions, opposite, said, understand, type Action, type Guess, type Tab } from "./actions";
 import type { Act } from "./chat";
+import { getClipboardHistory, recordClipboard } from "./clipboard-history";
+import { normalize } from "./format";
 import type { Game } from "./library";
 import { sound, switches, type Sound } from "./pc";
+import { getRoutine } from "./routines";
 import type { Shortcuts } from "./shortcuts";
+import {
+  controlWindow,
+  findFiles,
+  getBrightness,
+  getClipboard,
+  isSkillEnabled,
+  killApp,
+  listAudioOutputs,
+  listWindows,
+  packTitle,
+  setAudioOutput,
+  setBrightness,
+  setClipboard,
+  setPowerPlan,
+  showDesktop,
+  skillPackFor,
+  snapWindow,
+  takeScreenshot,
+} from "./skills";
 import { load, store } from "./storage";
 import type { TimerState } from "./timer";
 import type { AiTrouble } from "./tonight";
@@ -17,8 +39,35 @@ const call = async (command: string, args: Record<string, unknown>) => {
   if (isTauri()) await invoke(command, args);
 };
 
+const WINDOW_ALIASES: Record<string, string[]> = {
+  "vs code": ["visual studio code", "code"],
+  vscode: ["visual studio code", "code"],
+  edge: ["msedge", "microsoft edge"],
+  explorateur: ["explorer", "explorateur de fichiers"],
+};
+
+function findWindow<T extends { app: string; title: string }>(windows: T[], target: string): T | undefined {
+  const needle = normalize(target);
+  const candidates = [needle, ...(WINDOW_ALIASES[needle] ?? [])];
+  const direct = windows.find((w) => {
+    const hay = `${normalize(w.app)} ${normalize(w.title)}`;
+    return candidates.some((c) => hay.includes(c));
+  });
+  if (direct) return direct;
+  const words = needle.split(/\s+/).filter((w) => w.length >= 2);
+  if (words.length === 0) return undefined;
+  return windows.find((w) => {
+    const hay = `${normalize(w.app)} ${normalize(w.title)}`;
+    return words.every((word) => hay.includes(word));
+  });
+}
+
 /** Fait ce que la personne a demandé dans le chat, avec les mêmes commandes que les boutons de l'app. */
-export function useActions({ games, shortcuts, timer, play, openTab }: Hands): { act: Act; run: (action: Action) => Promise<string> } {
+export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
+  act: Act;
+  run: (action: Action) => Promise<string>;
+  runTool: (name: string, args: Record<string, unknown>) => Promise<Action | null>;
+} {
   const known = { games, shortcuts: shortcuts.list ?? [] };
 
   // Ce que le chat vient de faire, pour « remets-le » et « annule ».
@@ -97,6 +146,104 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
       case "power":
         await call("power_action", { action: action.action });
         break;
+      case "windowsList": {
+        const windows = await listWindows();
+        const resolved: Action = { type: "windowsList", windows };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "windowAction": {
+        const windows = await listWindows();
+        const match = findWindow(windows, action.target);
+        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: action };
+        await controlWindow(match.hwnd, action.action);
+        const resolved: Action = { ...action, hwnd: match.hwnd, title: match.title };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "desktop":
+        await showDesktop();
+        break;
+      case "screenshot":
+        await takeScreenshot();
+        break;
+      case "clipboardRead": {
+        const text = await getClipboard();
+        if (text) recordClipboard(text);
+        const resolved: Action = { type: "clipboardRead", text };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "clipboardClear":
+        await setClipboard("");
+        break;
+      case "clipboardWrite":
+        await setClipboard(action.text);
+        recordClipboard(action.text);
+        break;
+      case "clipboardHistory": {
+        const current = await getClipboard().catch(() => "");
+        if (current) recordClipboard(current);
+        const items = getClipboardHistory();
+        const resolved: Action = { type: "clipboardHistory", items };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "findFiles": {
+        const files = await findFiles(action.query);
+        const resolved: Action = { type: "findFiles", query: action.query, files };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "brightness":
+      case "brightnessDelta": {
+        const current = action.type === "brightness" ? action.to : (await getBrightness().catch(() => 60)) + action.by;
+        const to = await setBrightness(current);
+        const resolved: Action = { type: "brightness", to };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "powerPlan":
+        await setPowerPlan(action.mode);
+        break;
+      case "killApp": {
+        const count = await killApp(action.name);
+        const resolved: Action = { type: "killApp", name: action.name, count };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "windowSnap": {
+        const windows = await listWindows();
+        const match = findWindow(windows, action.target);
+        if (!match) return { text: `Aucune fenêtre ouverte ne correspond à « ${action.target} ».`, executed: action };
+        await snapWindow(match.hwnd, action.side);
+        const resolved: Action = { ...action, hwnd: match.hwnd, title: match.title };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "audioOutput": {
+        const outputs = await listAudioOutputs();
+        if (!action.target) {
+          const resolved: Action = { type: "audioOutput", outputs };
+          return { text: said(resolved), executed: resolved };
+        }
+        const needle = normalize(action.target);
+        const match = outputs.find((o) => normalize(o.name).includes(needle));
+        if (!match) {
+          const resolved: Action = { type: "audioOutput", outputs };
+          return { text: `Sortie « ${action.target} » non trouvée. Choisis-la ci-dessous :`, executed: resolved };
+        }
+        await setAudioOutput(match.id).catch(() => {});
+        const updated = outputs.map((o) => ({ ...o, active: o.id === match.id }));
+        const resolved: Action = { type: "audioOutput", target: action.target, outputs: updated, selected: match.name };
+        return { text: said(resolved), executed: resolved };
+      }
+      case "routine": {
+        const routine = getRoutine(action.id);
+        const steps: { label: string; ok: boolean }[] = [];
+        for (const step of routine.steps) {
+          try {
+            await apply(step.action);
+            steps.push({ label: step.label, ok: true });
+          } catch {
+            steps.push({ label: step.label, ok: false });
+          }
+        }
+        const resolved: Action = { type: "routine", id: action.id, steps };
+        return { text: said(resolved), executed: resolved };
+      }
     }
     if (action.type !== "which") last.current = { action, undo: opposite(action) };
     return { text: said(action), executed: action };
@@ -128,6 +275,11 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
     const executed: Action[] = [];
     for (const action of actions) {
       const target = action.type === "undo" ? (last.current?.undo ?? action) : action;
+      const pack = skillPackFor(target);
+      if (!isSkillEnabled(pack)) {
+        lines.push(`Le pack de skills **${packTitle(pack)}** est désactivé. Réactive-le dans le panneau Skills.`);
+        continue;
+      }
       const ask = confirmation(target);
       // Une seule question à la fois, et rien après elle : la suite dépend de la réponse.
       if (ask) return { text: [...lines, ask.question].join("\n\n"), ask: target, actions: executed.length ? executed : undefined };
@@ -135,7 +287,15 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
       lines.push(res.text);
       executed.push(res.executed);
     }
-    return { text: lines.join("\n\n"), actions: executed };
+    return { text: lines.join("\n\n"), actions: executed.length ? executed : undefined };
   };
-  return { act, run };
+  const runTool = async (name: string, args: Record<string, unknown>): Promise<Action | null> => {
+    const action = fromToolCall(name, args);
+    if (!action) return null;
+    if (!isSkillEnabled(skillPackFor(action)) || confirmation(action)) return null;
+    const res = await runDetailed(action);
+    return res.executed;
+  };
+
+  return { act, run, runTool };
 }

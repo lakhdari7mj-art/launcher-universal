@@ -1,7 +1,10 @@
+import type { ClipboardEntry } from "./clipboard-history";
 import { normalize } from "./format";
 import type { Game } from "./library";
 import type { Switches } from "./pc";
+import { getRoutine, matchRoutine, type RoutineId } from "./routines";
 import type { Shortcut } from "./shortcuts";
+import type { AudioOutput, FoundFile, PowerPlanMode, SnapSide, WindowInfo } from "./skills";
 import { almost, corrected, loosely, tidy } from "./wording";
 
 /**
@@ -26,7 +29,24 @@ export type Action =
   | { type: "setting"; name: keyof typeof SETTINGS }
   | { type: "power"; action: "lock" | "sleep" | "restart" | "off" }
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
-  | { type: "which"; names: string[] };
+  | { type: "which"; names: string[] }
+  /** Packs de skills Windows natifs. */
+  | { type: "windowsList"; windows?: WindowInfo[] }
+  | { type: "windowAction"; target: string; action: "focus" | "minimize" | "maximize" | "close"; hwnd?: number; title?: string }
+  | { type: "desktop" }
+  | { type: "screenshot" }
+  | { type: "clipboardRead"; text?: string }
+  | { type: "clipboardClear" }
+  | { type: "clipboardWrite"; text: string }
+  | { type: "findFiles"; query: string; files?: FoundFile[] }
+  | { type: "brightness"; to: number }
+  | { type: "brightnessDelta"; by: number }
+  | { type: "powerPlan"; mode: PowerPlanMode }
+  | { type: "killApp"; name: string; count?: number }
+  | { type: "windowSnap"; target: string; side: SnapSide; hwnd?: number; title?: string }
+  | { type: "audioOutput"; target?: string; outputs?: AudioOutput[]; selected?: string }
+  | { type: "clipboardHistory"; items?: ClipboardEntry[] }
+  | { type: "routine"; id: RoutineId; steps?: { label: string; ok: boolean }[] };
 
 export type Tab = "home" | "pc" | "mails" | "planning" | "purchases" | "games";
 export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
@@ -135,9 +155,69 @@ function strict(raw: string, text: string, known: Known): Action | null {
   if (new RegExp(`^(?:mets|met|mettre|passer?) ${PC} en veille$`).test(t)) return { type: "power", action: "sleep" };
   if (new RegExp(`^(?:garder?|laisser?) ${PC} allumee?$`).test(t) || /^empecher? la (?:mise en )?veille$/.test(t)) return { type: "switch", name: "awake", on: true };
 
-  // Le texte d'une note reste comme il a été écrit.
-  found = /^\s*(?:(?:note|notes)(?:[- ]moi)?(?: que | ?: ?)|(?:ajoute|écris|mets) (?:à|a|dans) (?:mes|les) notes(?: que | ?: ?| ))\s*(.+)$/is.exec(raw);
+  // Le texte d'une note reste comme il a été écrit (« note moyenne de … ? » reste une question sur un avis).
+  found = /^\s*(?:(?:prends|ajoute|ecris|écris|fais) une note(?:\s*:\s*|\s+que\s+|\s+)|(?:note|notes)-moi(?:\s*:\s*|\s+que\s+|\s+)|(?:note|notes)(?:\s*:\s*|\s+que\s+)|(?:ajoute|écris|mets) (?:à|a|dans) (?:mes|les) notes(?:\s*:\s*|\s+que\s+|\s+))\s*(.+)$/is.exec(raw);
   if (found) return { type: "note", text: found[1].trim() };
+
+  // Modes / Routines en 1 clic (avant le focus de fenêtre générique)
+  found = /^(?:(?:lance|lancer|active|activer|demarre|demarrer|passe|passer|mets|mettre)(?: en| le)? )?(?:mode|routine|scene)\s+(.+)$/.exec(t);
+  if (found) {
+    const routine = matchRoutine(found[1]);
+    if (routine) return { type: "routine", id: routine.id };
+  }
+
+  // Sorties audio (casque / enceintes / écran — avant « passe sur <fenêtre> »)
+  if (/^(?:(?:change|changer|bascule|basculer|liste|lister|montre|montrer|affiche|afficher)(?: la| les| de)? )?sorties? audio$/.test(t))
+    return { type: "audioOutput" };
+  found = /^(?:passe|passer|bascule|basculer|mets|mettre|utilise|utiliser)\s+(?:le son\s+)?(?:sur\s+)?(?:le |les |l'|mon |mes )?(casque|ecouteurs?|enceintes?|haut[- ]parleurs?|ecran|hdmi|airpods|bluetooth)$/.exec(t);
+  if (found) return { type: "audioOutput", target: found[1] };
+
+  // Skills Fenêtres & Bureau
+  if (/^(?:quelles? fenetres?(?: sont)? ouvertes?|liste(?:r)?(?: les)? fenetres?|montre(?:r)?(?: les)? fenetres?|affiche(?:r)?(?: les)? fenetres?|fenetres? ouvertes?)$/.test(t))
+    return { type: "windowsList" };
+  if (/^(?:affiche|afficher|montre|montrer|va sur|aller sur) le bureau$/.test(t) || /^(?:reduis|reduire|minimise|minimiser) toutes? les fenetres?$/.test(t) || /^reduis tout$/.test(t))
+    return { type: "desktop" };
+  if (/^(?:(?:prends|prendre|fais|faire|lance|lancer|ouvre|ouvrir) (?:une |un )?)?(?:capture d'ecran|capture ecran|screenshot|outil capture)$/.test(t))
+    return { type: "screenshot" };
+  found = /^(?:mets|met|mettre|place|placer|colle|coller|ancre|ancrer|snap)\s+(?:la fenetre\s+|l'app(?:li(?:cation)?)?\s+)?(.+?)\s+(?:a |en )(gauche|droite|haut|bas)$/.exec(t);
+  if (found && found[1].length >= 2) {
+    const side: SnapSide = ({ gauche: "left", droite: "right", haut: "top", bas: "bottom" } as const)[found[2] as "gauche" | "droite" | "haut" | "bas"];
+    return { type: "windowSnap", target: found[1].trim(), side };
+  }
+  found = /^(?:passe(?:r)? sur|bascule(?:r)? sur|focus(?: sur)?|mets au premier plan|ramene(?:r)?)\s+(?:la fenetre\s+|l'app(?:li(?:cation)?)?\s+)?(.+)$/.exec(t);
+  if (found && found[1].length >= 2) return { type: "windowAction", target: found[1].trim(), action: "focus" };
+  found = /^(?:reduis|reduire|minimise|minimiser)\s+(?:la fenetre\s+|l'app(?:li(?:cation)?)?\s+)?(.+)$/.exec(t);
+  if (found && found[1].length >= 2) return { type: "windowAction", target: found[1].trim(), action: "minimize" };
+  found = /^(?:agrandis|agrandir|maximise|maximiser)\s+(?:la fenetre\s+|l'app(?:li(?:cation)?)?\s+)?(.+)$/.exec(t);
+  if (found && found[1].length >= 2) return { type: "windowAction", target: found[1].trim(), action: "maximize" };
+
+  // Skills Presse-papiers & Fichiers
+  if (/^(?:(?:affiche|afficher|montre|montrer|ouvre|ouvrir|vois|voir) (?:l')?)?historique du presse[- ]?papiers?$/.test(t) || /^(?:mes )?derniers? copies?$/.test(t))
+    return { type: "clipboardHistory" };
+  if (/^(?:lis|lire|montre|montrer|affiche|afficher|qu'est[- ]ce qu'il y a dans|contenu du?) (?:le |mon )?presse[- ]?papiers?$/.test(t))
+    return { type: "clipboardRead" };
+  if (/^(?:vide|vider|efface|effacer|nettoie|nettoyer|supprime|supprimer) (?:le |mon )?presse[- ]?papiers?$/.test(t))
+    return { type: "clipboardClear" };
+  found = /^\s*(?:copie|copier|mets|mettre)\s+[«"]?(.+?)[»"]?\s+dans\s+(?:le\s+|mon\s+)?presse[- ]?papiers?\s*$/i.exec(raw);
+  if (found) return { type: "clipboardWrite", text: found[1].trim() };
+  found = /^(?:cherche|chercher|trouve|trouver|recherche|rechercher|ou est)\s+(?:le |un |des |mes )?fichiers?\s+(.+)$/.exec(t);
+  if (found && found[1].length >= 2) return { type: "findFiles", query: found[1].trim() };
+
+  // Skills Écran, Énergie & Processus
+  found = /^(?:(?:mets|met|mettre|regle|regler|passe|passer) )?(?:la )?luminosite(?: de l'ecran)? a (\d{1,3})(?: ?%| pour ?cent)?$/.exec(t);
+  if (found && Number(found[1]) <= 100) return { type: "brightness", to: Number(found[1]) };
+  found = /^(monter?|augmenter?|baisser?|diminuer?)(?: un peu| encore)? (?:la )?luminosite(?: de l'ecran)?(?: un peu| encore)?(?: de (\d{1,2})(?: ?%)?)?$/.exec(t);
+  if (found) return { type: "brightnessDelta", by: (/^[bd]/.test(found[1]) ? -1 : 1) * Number(found[2] ?? 15) };
+  if (/^(?:(?:passe|passer|mets|mettre|active|activer)(?: le pc)?(?: en| le)? )?(?:mode|profil|plan) (?:haute? )?performances?$/.test(t))
+    return { type: "powerPlan", mode: "high" };
+  if (/^(?:(?:passe|passer|mets|mettre|active|activer)(?: le pc)?(?: en| le)? )?(?:mode|profil|plan) (?:economie(?: d'energie)?|eco|batterie)$/.test(t))
+    return { type: "powerPlan", mode: "saver" };
+  if (/^(?:(?:passe|passer|mets|mettre|active|activer)(?: le pc)?(?: en| le)? )?(?:mode|profil|plan) (?:equilibre|normal|standard)$/.test(t))
+    return { type: "powerPlan", mode: "balanced" };
+  found = /^(?:ferme|fermer|tue|tuer|quitte|quitter|kill)\s+(?:l'app(?:li(?:cation)?)?\s+|le logiciel\s+|le programme\s+|la fenetre\s+)?(.+)$/.exec(t);
+  if (found && found[1].length >= 2 && !/^(?:le |mon )?(?:pc|ordi|ordinateur|session|minuteur|timer)$/.test(found[1])) {
+    return { type: "killApp", name: found[1].trim() };
+  }
 
   if (/^(?:ouvre|ouvrir|lance|affiche) le gestionnaire des? taches$/.test(t)) return { type: "setting", name: "tasks" };
   found = /^(?:ouvre|ouvrir|affiche|va dans) (?:les )?(?:reglages|parametres) (?:du |de l'|de |des )?(son|audio|ecran|affichage|bluetooth|mises? a jour)$/.exec(t);
@@ -231,6 +311,64 @@ export function fromGuess({ action, target, value }: Guess, known: Known): Actio
     case "restart":
     case "shutdown":
       return { type: "power", action: action === "shutdown" ? "off" : action };
+    case "windows":
+      return { type: "windowsList" };
+    case "desktop":
+      return { type: "desktop" };
+    case "screenshot":
+      return { type: "screenshot" };
+    case "clipboard_read":
+      return { type: "clipboardRead" };
+    case "clipboard_clear":
+      return { type: "clipboardClear" };
+    case "brightness":
+      return value >= 0 && value <= 100 ? { type: "brightness", to: Math.round(value) } : null;
+    case "power_plan":
+      return target === "saver" || target === "balanced" || target === "high" ? { type: "powerPlan", mode: target } : null;
+    default:
+      return null;
+  }
+}
+
+/** Revérifie un appel d'outil natif émis par Ollama (`message.tool_calls`). */
+export function fromToolCall(name: string, args: Record<string, unknown>): Action | null {
+  const num = (k: string) => (typeof args[k] === "number" ? args[k] : Number(args[k]));
+  const str = (k: string) => (typeof args[k] === "string" ? args[k].trim() : "");
+  switch (name) {
+    case "set_volume": {
+      const to = num("percent");
+      return Number.isFinite(to) && to >= 0 && to <= 100 ? { type: "volume", to: Math.round(to) } : null;
+    }
+    case "control_media": {
+      const a = str("action");
+      return a === "play" || a === "pause" || a === "next" || a === "previous" ? { type: "media", action: a } : null;
+    }
+    case "start_timer": {
+      const minutes = num("minutes");
+      return Number.isFinite(minutes) && minutes >= 1 && minutes <= MAX_MINUTES ? { type: "timer", minutes: Math.round(minutes) } : null;
+    }
+    case "add_note": {
+      const text = str("text");
+      return text ? { type: "note", text } : null;
+    }
+    case "set_brightness": {
+      const to = num("percent");
+      return Number.isFinite(to) && to >= 0 && to <= 100 ? { type: "brightness", to: Math.round(to) } : null;
+    }
+    case "set_power_plan": {
+      const mode = str("mode");
+      return mode === "saver" || mode === "balanced" || mode === "high" ? { type: "powerPlan", mode } : null;
+    }
+    case "list_windows":
+      return { type: "windowsList" };
+    case "find_files": {
+      const query = str("query");
+      return query ? { type: "findFiles", query } : null;
+    }
+    case "run_routine": {
+      const id = str("id");
+      return id === "focus" || id === "gaming" || id === "evening" || id === "meeting" ? { type: "routine", id } : null;
+    }
     default:
       return null;
   }
@@ -285,11 +423,55 @@ export function said(action: Action): string {
       return { lock: "Je verrouille le PC.", sleep: "Je mets le PC en veille.", restart: "Je redémarre le PC.", off: "J’éteins le PC." }[action.action];
     case "which":
       return `J’en ai trouvé plusieurs : ${action.names.slice(0, 5).map(quote).join(", ")}. Dis-moi lequel avec son nom complet.`;
+    case "windowsList":
+      return action.windows?.length ? `${action.windows.length} fenêtres ouvertes.` : "Aucune fenêtre ouverte trouvée.";
+    case "windowAction":
+      return {
+        focus: `Fenêtre ${quote(action.title ?? action.target)} mise au premier plan.`,
+        minimize: `Fenêtre ${quote(action.title ?? action.target)} réduite.`,
+        maximize: `Fenêtre ${quote(action.title ?? action.target)} agrandie.`,
+        close: `Fenêtre ${quote(action.title ?? action.target)} fermée.`,
+      }[action.action];
+    case "desktop":
+      return "Bureau Windows affiché.";
+    case "screenshot":
+      return "Outil Capture d’écran ouvert.";
+    case "clipboardRead":
+      return action.text ? "Contenu du presse-papiers lu." : "Le presse-papiers est vide.";
+    case "clipboardClear":
+      return "Le presse-papiers a été vidé.";
+    case "clipboardWrite":
+      return "Copié dans le presse-papiers.";
+    case "findFiles":
+      return action.files?.length ? `${action.files.length} fichier${action.files.length > 1 ? "s" : ""} trouvé${action.files.length > 1 ? "s" : ""} pour « ${action.query} ».` : `Aucun fichier trouvé pour « ${action.query} ».`;
+    case "brightness":
+      return `Luminosité réglée à ${action.to} %.`;
+    case "brightnessDelta":
+      return action.by > 0 ? "Luminosité augmentée." : "Luminosité baissée.";
+    case "powerPlan":
+      return { saver: "Mode économie d’énergie activé.", balanced: "Mode équilibré activé.", high: "Mode haute performance activé." }[action.mode];
+    case "killApp":
+      return `${quote(action.name)} fermé${action.count && action.count > 1 ? ` (${action.count} processus)` : ""}.`;
+    case "windowSnap": {
+      const where = { left: "à gauche", right: "à droite", top: "en haut", bottom: "en bas" }[action.side];
+      return `Fenêtre ${quote(action.title ?? action.target)} placée ${where}.`;
+    }
+    case "audioOutput":
+      return action.selected ? `Sortie audio basculée sur ${quote(action.selected)}.` : "Sorties audio disponibles.";
+    case "clipboardHistory":
+      return action.items?.length ? `${action.items.length} éléments dans l’historique du presse-papiers.` : "L’historique du presse-papiers est vide.";
+    case "routine":
+      return `${quote(getRoutine(action.id).name)} activé.`;
   }
 }
 
 /** Ce qui peut faire perdre un travail ou laisser sans souris demande un oui. */
 export function confirmation(action: Action): { question: string; button: string } | null {
+  if (action.type === "killApp")
+    return {
+      question: `Fermer ${quote(action.name)} ? Pense à enregistrer ce qui y est ouvert.`,
+      button: `Fermer ${action.name}`,
+    };
   if (action.type === "switch" && action.name === "bluetooth" && !action.on)
     return { question: "Couper le Bluetooth ? Une souris, un clavier ou un casque sans fil ne marchera plus.", button: "Couper" };
   if (action.type !== "power" || action.action === "lock") return null;
