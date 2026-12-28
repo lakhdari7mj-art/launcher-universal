@@ -170,7 +170,7 @@ Save-Screen "ilot-pc.png"
 $text = Read-Isle
 "Îlot, santé du PC : $text"
 if ($text -notmatch "Processeur") { throw "Un clic dans l'îlot ne fait rien" }
-"Clavier resté à l'app : $([M]::GetForegroundWindow() -eq $front)"
+"Clavier : avant $front, après $([M]::GetForegroundWindow()), app $window, îlot $isle"
 if ([M]::GetForegroundWindow() -ne $front) { throw "L'îlot a pris le clavier" }
 $null = [M]::SetCursorPos($middle, $screen.Height - 200)
 Start-Sleep 2

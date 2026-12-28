@@ -108,6 +108,7 @@ pub fn close(app: &AppHandle) -> Result<(), String> {
 /// Suit la fenêtre au premier plan, et l'écran s'il change de taille.
 fn watch(app: &AppHandle, turn: u64) {
     const EVERY: std::time::Duration = std::time::Duration::from_millis(400);
+    let _keyboard = app.get_webview_window(LABEL).and_then(|w| give_back(&w));
     let mut last = None;
     let mut front = 0;
     let mut screen = None;
@@ -125,7 +126,7 @@ fn watch(app: &AppHandle, turn: u64) {
                 last = Some(cover);
             }
         }
-        std::thread::sleep(EVERY);
+        pause(EVERY);
     }
 }
 
@@ -143,12 +144,17 @@ type Size = tauri::PhysicalSize<u32>;
 #[cfg(windows)]
 mod system {
     use super::{cover, Cover, Position, Rect, Size, Zone, HEIGHT, WIDTH};
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::time::{Duration, Instant};
     use tauri::WebviewWindow;
     use windows::Win32::{
         Foundation::{HWND, RECT},
         Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, RGN_OR},
+        UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK},
         UI::WindowsAndMessaging::{
-            GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsZoomed, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE,
+            DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
+            IsZoomed, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SW_HIDE,
+            SW_SHOWNOACTIVATE, SetForegroundWindow, SetWindowPos, ShowWindow, WINEVENT_OUTOFCONTEXT,
         },
     };
 
@@ -157,6 +163,56 @@ mod system {
 
     fn handle(window: &WebviewWindow) -> Option<HWND> {
         window.hwnd().ok().map(|h| HWND(h.0))
+    }
+
+    static ISLE: AtomicIsize = AtomicIsize::new(0);
+    static BEFORE: AtomicIsize = AtomicIsize::new(0);
+
+    /// Tant qu'il existe, un clic dans l'îlot rend aussitôt le clavier à la fenêtre d'avant.
+    /// La fenêtre refuse déjà le clavier, mais la page web qu'elle contient le prend quand on clique dedans.
+    pub struct Keyboard(HWINEVENTHOOK);
+    impl Drop for Keyboard {
+        fn drop(&mut self) {
+            // SAFETY : créé par `give_back`, dans ce même fil.
+            let _ = unsafe { UnhookWinEvent(self.0) };
+        }
+    }
+
+    /// Les annonces de Windows arrivent pendant `pause`, dans le même fil.
+    pub fn give_back(window: &WebviewWindow) -> Option<Keyboard> {
+        ISLE.store(handle(window)?.0 as isize, Ordering::SeqCst);
+        // SAFETY : une lecture, puis un abonnement que `Keyboard` rend.
+        let hook = unsafe {
+            BEFORE.store(GetForegroundWindow().0 as isize, Ordering::SeqCst);
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT)
+        };
+        (!hook.is_invalid()).then_some(Keyboard(hook))
+    }
+
+    unsafe extern "system" fn changed(_: HWINEVENTHOOK, _: u32, front: HWND, _: i32, _: i32, _: u32, _: u32) {
+        if front.0 as isize != ISLE.load(Ordering::SeqCst) {
+            return BEFORE.store(front.0 as isize, Ordering::SeqCst);
+        }
+        let before = HWND(BEFORE.load(Ordering::SeqCst) as *mut _);
+        if !before.is_invalid() && before != front {
+            // SAFETY : une fenêtre fermée entre-temps est refusée par Windows, sans effet.
+            let _ = unsafe { SetForegroundWindow(before) };
+        }
+    }
+
+    /// Attend, en laissant passer les annonces de Windows.
+    pub fn pause(time: Duration) {
+        let end = Instant::now() + time;
+        while let Some(left) = end.checked_duration_since(Instant::now()).filter(|l| l.as_millis() > 0) {
+            // SAFETY : les messages de ce fil seulement, dans une variable de cette fonction.
+            unsafe {
+                MsgWaitForMultipleObjects(None, false, left.as_millis() as u32, QS_ALLINPUT);
+                let mut message = MSG::default();
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&message);
+                }
+            }
+        }
     }
 
     pub fn place(window: &WebviewWindow) {
@@ -224,7 +280,7 @@ mod system {
     }
 }
 #[cfg(windows)]
-use system::{foreground, place};
+use system::{foreground, give_back, pause, place};
 #[cfg(windows)]
 pub use system::{shape, show};
 
@@ -232,6 +288,12 @@ pub use system::{shape, show};
 mod elsewhere {
     use super::*;
     pub fn place(_: &WebviewWindow) {}
+    pub fn give_back(_: &WebviewWindow) -> Option<()> {
+        None
+    }
+    pub fn pause(time: std::time::Duration) {
+        std::thread::sleep(time);
+    }
     pub fn foreground(_: &WebviewWindow, _: Position, _: Size, _: f64) -> (isize, Cover) {
         (0, Cover::Free)
     }
@@ -244,7 +306,7 @@ mod elsewhere {
     }
 }
 #[cfg(not(windows))]
-use elsewhere::{foreground, place};
+use elsewhere::{foreground, give_back, pause, place};
 #[cfg(not(windows))]
 pub use elsewhere::{shape, show};
 
