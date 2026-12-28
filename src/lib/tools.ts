@@ -14,7 +14,7 @@ import type { Amount, Source } from "./questions";
 import { getRoutine, type RoutineId } from "./routines";
 import type { InstalledApp, Shortcut } from "./shortcuts";
 import type { PowerPlanMode, RunningApp, SnapSide, WindowInfo } from "./skills";
-import { SPENDING_NAMES, SPENDINGS, type Spending } from "./spending";
+import { SPENDING_NAMES, spendingOf, SPENDINGS, type Spending } from "./spending";
 import { monthly, next, subscriptions } from "./subscriptions";
 import { sky, type WeatherState } from "./weather";
 
@@ -29,6 +29,8 @@ export type Facts = {
 };
 export type FoundMail = Source & { text: string };
 export type MailSearch = { words: string[]; from: string | null; to: string | null };
+/** Un paiement lu à l’instant dans un mail. `about` : répond à la question, d’après l’IA. */
+export type Payment = Amount & { about: boolean; spending: Spending; seller: string; address: string };
 export type Done = { text: string; executed: Action | null };
 
 /** Ce que les outils peuvent toucher. L'app donne le vrai PC, les tests un PC inventé. */
@@ -45,7 +47,7 @@ export type World = {
   pc: () => Promise<{ perf: Perf | null; programs: Program[]; switches: Switches | null; volume: number | null }>;
   search: (search: MailSearch) => Promise<{ mails: FoundMail[]; found: number; missing: string | null }>;
   /** Les paiements trouvés dans les mails de mois que l'app n'a pas encore lus. */
-  total?: (question: string, period: Period) => Promise<Amount[] | null>;
+  total?: (question: string, period: Period) => Promise<Payment[] | null>;
   /** Les outils des serveurs MCP activés. */
   extensions?: () => Promise<Extension[]>;
   act: (action: Action) => Promise<Done>;
@@ -280,8 +282,11 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
         const about = [spendings.length ? `en ${SPENDING_NAMES[spendings[0]].toLowerCase()}` : "", shop ? `chez ${word(marchand)}` : ""].filter(Boolean).join(" ");
         const more = await world.total(`Combien d’argent dépensé ${about || "en tout"} ?`, { from: first < period.from ? period.from : first, to: localDay(last) > period.to ? period.to : localDay(last) });
         if (more) {
+          // La même catégorie que sur la page Budget : les règles d'abord, l'avis de l'IA ensuite.
+          const fits = ({ about, spending, seller, address, source }: Payment) =>
+            (!shop || about) && (!spendings.length || spendings.includes(spendingOf({ entry: { from: source.from, subject: source.subject, address, shop: seller || null, spending: spending === "subscriptions" ? null : spending }, recurring: spending === "subscriptions" })));
           const known = answer?.amounts ?? [];
-          const amounts = [...known, ...more.filter((a) => !a.repeated && !known.some((k) => k.source.id === a.source.id))].sort((a, b) => b.source.date - a.source.date);
+          const amounts = [...known, ...more.filter((a) => !a.repeated && fits(a) && !known.some((k) => k.source.id === a.source.id))].sort((a, b) => b.source.date - a.source.date);
           const total = amounts.reduce((sum, a) => sum + Math.round(a.value * 100), 0) / 100;
           return { text: `${list(`TOTAL : ${formatPrice(total, "EUR")}, ${amounts.length} paiements.`, amounts.slice(0, MAX_PAYMENTS).map((a) => `[${cite(a.source)}] ${longDay(dayOf(a.source.date), now)}, ${a.label} : ${formatPrice(a.value, "EUR")}`), "Aucun paiement trouvé.")}\nPour ${unread.join(", ")}, les paiements viennent d’être cherchés dans les mails : il peut en manquer. Dis-le.` };
         }

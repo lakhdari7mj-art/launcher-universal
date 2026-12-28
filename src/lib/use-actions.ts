@@ -38,7 +38,7 @@ import { load, store } from "./storage";
 import type { TimerState } from "./timer";
 import { localDay } from "./planning";
 import { samplePerf, samplePrograms } from "./samples";
-import type { Done, Facts, FoundMail, World } from "./tools";
+import type { Done, Facts, FoundMail, Payment, World } from "./tools";
 
 type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; spotify: SpotifyState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void; facts: Facts };
 
@@ -352,7 +352,7 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab, fa
     search: async ({ words, from, to }) => invoke<{ mails: FoundMail[]; found: number; missing: string | null }>("search_mails", { words, from, to, today: localDay(new Date()) }),
     total: async (question, { from, to }) => {
       const reply = await invoke<MailReply>("total_mails", { question, from, to, today: localDay(new Date()) }).catch(() => null);
-      return reply?.status === "answered" ? reply.amounts : null;
+      return reply?.status === "answered" ? (reply.amounts as Payment[]) : null;
     },
     extensions: listExtensions,
     act: perform,

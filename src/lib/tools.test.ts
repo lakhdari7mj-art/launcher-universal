@@ -4,6 +4,7 @@ import { apps, facts, NOW, perf, programs, search, shortcuts, switches, windows 
 import { said, type Action } from "./actions";
 import type { Source } from "./questions";
 import { onlyAsks } from "./wording";
+import type { Spending } from "./spending";
 import { asCall, citations, forMails, forQuestions, makeTools, type World } from "./tools";
 
 function pc(more: Partial<World> = {}) {
@@ -57,9 +58,12 @@ test("compte les dépenses avec les paiements de la page Budget", async () => {
   expect((await use("depenses", { periode: "novembre" })).text).toContain("2026-11");
   // Un mois jamais lu est cherché à l'instant.
   const asked: unknown[] = [];
-  const old = pc({ total: async (question, period) => (asked.push([question, period]), [{ label: "Vélo", value: 100, repeated: false, source: { id: "v", from: "Vélo", subject: "", date: NOW.getTime() / 1000 - 40 * 86400, link: "" } }]) });
+  const paid = (value: number, from: string, spending: Spending) => ({ label: from, value, repeated: false, about: false, spending, seller: from, address: "", source: { id: from, from, subject: "", date: NOW.getTime() / 1000 - 40 * 86400, link: "" } });
+  const old = pc({ total: async (question, period) => (asked.push([question, period]), [paid(80, "Vélo", "shopping"), paid(20, "Steam", "other")]) });
   expect(plain((await old.use("depenses", { periode: "novembre" })).text)).toContain("TOTAL : 100,00 €");
-  expect(asked).toEqual([["Combien d’argent dépensé en tout ?", { from: "2026-11-01", to: "2026-11-30" }]]);
+  // Steam vend des jeux, quoi que l'IA en dise.
+  expect(plain((await old.use("depenses", { periode: "novembre", categorie: "Jeux vidéo" })).text)).toContain("TOTAL : 20,00 €");
+  expect(asked[0]).toEqual(["Combien d’argent dépensé en tout ?", { from: "2026-11-01", to: "2026-11-30" }]);
 });
 
 test("donne le jour en toutes lettres, et ce que contient un vieux mail", async () => {
