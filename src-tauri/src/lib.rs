@@ -735,6 +735,7 @@ fn chat(messages: Vec<chat::Message>, facts: String, pieces: Channel<String>, ta
     let mine = talk.0.fetch_add(1, Ordering::Relaxed) + 1;
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     let stopped = || talk.0.load(Ordering::Relaxed) != mine;
+    hold_ai(&games);
     let outcome = chat::reply(ai::OLLAMA, &messages, &facts, || ai::playing(&games), stopped, |text| {
         let _ = pieces.send(text.into());
     });
@@ -742,6 +743,25 @@ fn chat(messages: Vec<chat::Message>, facts: String, pieces: Channel<String>, ta
         ai::release();
     }
     Ok(outcome)
+}
+
+/// Garde le modèle prêt pour le chat, jusqu'au prochain jeu.
+fn hold_ai(games: &[Game]) {
+    if !ai::playing(games) {
+        let games = games.to_vec();
+        ai::keep(move || ai::playing(&games));
+    }
+}
+
+/// Le chat s'ouvre : le modèle se charge pendant que la personne écrit.
+#[tauri::command(async)]
+fn warm_chat(facts: String, found: State<Found>) -> Result<(), String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    if !ai::playing(&games) {
+        hold_ai(&games);
+        chat::warm(ai::OLLAMA, &facts);
+    }
+    Ok(())
 }
 
 /// Ce que la personne demande de faire, quand les règles de `actions.ts` n'ont pas suffi.
@@ -762,6 +782,12 @@ fn stop_chat(talk: State<Talk>) {
 #[tauri::command(async)]
 fn release_ai() {
     ai::release();
+}
+
+/// Les mails sont lus. Le chat garde le modèle s'il est ouvert.
+#[tauri::command(async)]
+fn rest_ai() {
+    ai::rest();
 }
 
 #[derive(Default)]
@@ -1092,6 +1118,8 @@ pub fn run() {
             set_target,
             set_alerts,
             release_ai,
+            rest_ai,
+            warm_chat,
             get_perf,
             get_programs,
             get_program_icon,

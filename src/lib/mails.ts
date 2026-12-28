@@ -253,7 +253,7 @@ export function useMails(gamesReady: boolean) {
       end = { status: "failed", reason: String(e) };
     } finally {
       remember(known);
-      if (end.status !== "ollamaClosed") void invoke("release_ai");
+      if (end.status !== "ollamaClosed") void invoke(end.status === "playing" ? "release_ai" : "rest_ai");
       working.current = false;
       setAi(end);
       // La suite des mails anciens, si l'app est toujours devant la personne.

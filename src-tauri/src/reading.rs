@@ -164,7 +164,7 @@ const MONTHS: [&[&str]; 12] = [
 ];
 const WEEK: [[&str; 2]; 7] = [["jeudi", "thursday"], ["vendredi", "friday"], ["samedi", "saturday"], ["dimanche", "sunday"], ["lundi", "monday"], ["mardi", "tuesday"], ["mercredi", "wednesday"]];
 
-fn days(day: &str) -> Option<i64> {
+pub fn days(day: &str) -> Option<i64> {
     mail_parser::DateTime::parse_rfc3339(&format!("{day}T12:00:00Z")).filter(|d| d.is_valid()).map(|d| d.to_timestamp().div_euclid(DAY))
 }
 

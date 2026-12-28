@@ -134,7 +134,17 @@ fn mailbox(plan: &questions::Plan, limit: usize) -> Result<questions::Found, Str
 #[test]
 #[ignore]
 fn eval_questions() {
-    let ask = |question: &str| questions::answer(question, "2026-12-28", &questions::Hint::default(), || false, |q| ai::ask(ai::OLLAMA, q), mailbox);
+    // Ce que `money.ts` lit dans la question avant l'IA.
+    let ask = |question: &str| {
+        let hint = questions::Hint { total: question.to_lowercase().starts_with("combien"), from: question.contains("ce mois-ci").then(|| "2026-12-01".into()), ..Default::default() };
+        questions::answer(question, "2026-12-28", &hint, || false, |q| {
+            let answer = ai::ask(ai::OLLAMA, q);
+            if hint.total {
+                println!("    {answer:?}");
+            }
+            answer
+        }, mailbox)
+    };
     let totals = [("Combien j'ai dépensé en jeux ce mois-ci ?", 38.36), ("Combien j'ai payé en transports ce mois-ci ?", 57.0), ("combien m'a coûté mon vélo", 1074.5)];
     let texts = [
         ("Où dois-je récupérer mon colis UPS et avant quand ?", vec!["29"]),
@@ -188,5 +198,31 @@ fn eval_orders() {
         println!("{} {text} -> {got:?}", if ok { "OK " } else { "NON" });
     }
     println!("ORDRES : {good} justes sur {}", list.len());
+    ai::release();
+}
+
+/// Le temps d'attente du chat : modèle froid, modèle préparé, question suivante.
+#[test]
+#[ignore]
+fn eval_speed() {
+    use crate::chat::{reply, warm, Message, Role};
+    let facts = |minute: u32| format!("{}\n\nIl est 12:{minute:02}.", (0..230).map(|i| format!("- mail {i} de Personne {}, « Sujet numéro {i} » : résumé inventé d'une phrase ou deux.", i % 17)).collect::<Vec<_>>().join("\n"));
+    let ask = |minute| {
+        let start = std::time::Instant::now();
+        let first = std::cell::Cell::new(None);
+        let messages = [Message { role: Role::User, content: "Réponds en un mot : quelle est la capitale de la France ?".into() }];
+        let outcome = reply(ai::OLLAMA, &messages, &facts(minute), || false, || false, |_| first.set(first.get().or(Some(start.elapsed()))));
+        (outcome, first.get().map(|d| d.as_secs_f32()))
+    };
+    ai::release();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    println!("Modèle froid : {:?}", ask(1));
+    ai::release();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let start = std::time::Instant::now();
+    let outcome = warm(ai::OLLAMA, &facts(2));
+    println!("Préparation : {outcome:?} en {:.1} s", start.elapsed().as_secs_f32());
+    println!("Première question, modèle prêt : {:?}", ask(3));
+    println!("Question suivante : {:?}", ask(4));
     ai::release();
 }

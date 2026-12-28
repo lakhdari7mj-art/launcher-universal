@@ -212,16 +212,25 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
     // Une somme que le mail ne contient pas est remplacée par son seul total, ou oubliée.
     let amount = field("montant", 40).and_then(|a| reading::confirmed(&a, mail)).or_else(|| payment.and_then(|_| reading::total(mail))).map(reading::Money::text);
     let payment = payment.filter(|_| amount.is_some());
-    let delivery = known("livraison", &DELIVERIES);
+    let tasks = tasks(answer, mail, received);
+    let date = day("date");
+    let recurring = payment.is_some() && answer["abonnement"] == true;
+    // « Arrive mercredi » n'est pas encore « en cours de livraison » : l'IA confond les deux.
+    let coming = date.iter().chain(tasks.iter().filter(|t| t.kind == "parcel").filter_map(|t| t.day.as_ref())).max().is_some_and(|d| reading::days(d) > Some(received));
+    let text = mail.body.to_lowercase();
+    let left = ["expédi", "en route", "shipped", "suivi", "tracking"].iter().any(|w| text.contains(w));
+    let delivery = known("livraison", &DELIVERIES).map(|d| if d == "arriving" && coming { if left { "shipped" } else { "ordered" } } else { d });
+    // Le jour d'un prélèvement annoncé, que l'IA range parfois avec les rendez-vous.
+    let next = day("prochain").or_else(|| date.clone().or_else(|| day("echeance")).filter(|d| recurring && text.contains("prélev") && reading::days(d) > Some(received)));
     // Ce qui est payé ou livré n'est plus à faire, même si l'IA l'écrit.
     let settled = |t: &Task| (t.kind == "payment" && matches!(payment, Some("paid" | "refund"))) || (t.kind == "parcel" && delivery == Some("delivered"));
     let action = action.filter(|a| !(payment == Some("paid") && ["payer ", "régler "].iter().any(|v| a.to_lowercase().starts_with(v))));
     Some(Note {
         payment,
-        recurring: payment.is_some() && answer["abonnement"] == true,
+        recurring,
         period: known("periode", &PERIODS),
         service: named("service"),
-        next: day("prochain"),
+        next,
         spending: known("depense", &SPENDINGS).filter(|_| payment.is_some()),
         delivery,
         shop: named("marchand"),
@@ -233,8 +242,8 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
         amount,
         order: number("commande"),
         parcel: number("colis"),
-        date: day("date"),
-        tasks: if idle { Vec::new() } else { tasks(answer, mail, received).into_iter().filter(|t| !settled(t)).collect() },
+        date,
+        tasks: if idle { Vec::new() } else { tasks.into_iter().filter(|t| !settled(t)).collect() },
     })
 }
 
@@ -333,6 +342,8 @@ mod tests {
         let sub = read(json!({ "montant": "29,99 €", "paiement": "paid", "abonnement": true, "periode": "month", "service": "Colis", "prochain": "2027-01-27" }));
         assert_eq!((sub.period, sub.service.as_deref(), sub.next.as_deref()), (Some("month"), Some("Colis"), Some("2027-01-27")));
         assert_eq!(read(json!({ "periode": "siècle", "service": "Inventé" })).service, None);
+        let soon = super::read(&answer(json!({ "livraison": "arriving", "date": "2026-12-30" })), &tests::mail("Arrive mercredi 30 décembre"), SENT, None).unwrap();
+        assert_eq!(soon.delivery, Some("ordered"));
         // Une somme inventée laisse la place à celle du mail.
         let note = read(json!({ "montant": "99,99 €", "paiement": "paid", "abonnement": true, "livraison": "teleported" }));
         assert_eq!((note.payment, note.amount.as_deref(), note.delivery), (Some("paid"), Some("29,99 €"), None));

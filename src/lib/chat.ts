@@ -36,6 +36,8 @@ const MAX_MAILS = 25;
 const MAX_TASKS = 25;
 const MAX_MOMENTS = 25;
 const MAX_DEALS = 8;
+/** Le chat reçoit 24 000 signes au plus : de quoi garder la fin, sur l'instant présent. */
+const MAX_LASTING = 21_000;
 const MAX_PAYMENTS = 30;
 
 const PARCEL = { ordered: "commandé", shipped: "expédié", arriving: "en livraison", pickup: "à retirer", delivered: "livré" };
@@ -44,29 +46,13 @@ const PERIOD = { week: "par semaine", month: "par mois", quarter: "par trimestre
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** Ce que l'app sait, en texte pour l'IA. Le plus utile d'abord : la fin est coupée si c'est trop long. */
+/**
+ * Ce que l'app sait, en texte pour l'IA. Le plus utile d'abord : les derniers sujets sont coupés si c'est trop long.
+ * Ce qui change à chaque instant est à la fin : Ollama garde en tête un début qui n'a pas bougé, et répond plus vite.
+ */
 export function describe({ now, games, mail, agenda, deals, owned, weather, perf, programs }: Facts): string {
-  const parts = [`Nous sommes le ${formatReceived(now.getTime() / 1000)}, il est ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`];
+  const parts = [`Nous sommes le ${formatReceived(now.getTime() / 1000)}.`];
   const section = (title: string, lines: string[], none: string) => parts.push(`## ${title}\n${lines.length ? lines.map((l) => `- ${l}`).join("\n") : none}`);
-
-  if (perf) {
-    const { gpu } = perf;
-    section(
-      "PC en ce moment",
-      [
-        `Processeur : ${perf.cpuName}, occupé à ${Math.round(perf.cpu)} %`,
-        ...(gpu
-          ? [`Carte graphique : ${gpu.name}, occupée à ${Math.round(gpu.load)} %, ${formatSize(gpu.memoryUsed)} de mémoire utilisés sur ${formatSize(gpu.memoryTotal)}${gpu.temperature === null ? "" : `, ${Math.round(gpu.temperature)} °C`}. Tu en utilises toi-même une bonne part pour répondre`]
-          : []),
-        `Mémoire : ${formatSize(perf.memoryUsed)} utilisés sur ${formatSize(perf.memoryTotal)}`,
-        ...perf.drives.map((d) => `Disque ${d.name} ${formatSize(d.free)} libres sur ${formatSize(d.total)}`),
-        `Réseau : ${formatRate(perf.down)} reçus, ${formatRate(perf.up)} envoyés`,
-        `Allumé depuis ${formatPlaytime(Math.floor(perf.uptime / 60))}`,
-      ],
-      "",
-    );
-  }
-  if (programs?.length) section("Programmes les plus gourmands", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), "");
 
   if (agenda.length)
     section(
@@ -134,7 +120,28 @@ export function describe({ now, games, mail, agenda, deals, owned, weather, perf
       ],
       "",
     );
-  return parts.join("\n\n");
+  const lasting = parts.join("\n\n").slice(0, MAX_LASTING);
+  parts.length = 0;
+  if (perf) {
+    const { gpu } = perf;
+    section(
+      "PC en ce moment",
+      [
+        `Processeur : ${perf.cpuName}, occupé à ${Math.round(perf.cpu)} %`,
+        ...(gpu
+          ? [`Carte graphique : ${gpu.name}, occupée à ${Math.round(gpu.load)} %, ${formatSize(gpu.memoryUsed)} de mémoire utilisés sur ${formatSize(gpu.memoryTotal)}${gpu.temperature === null ? "" : `, ${Math.round(gpu.temperature)} °C`}. Tu en utilises toi-même une bonne part pour répondre`]
+          : []),
+        `Mémoire : ${formatSize(perf.memoryUsed)} utilisés sur ${formatSize(perf.memoryTotal)}`,
+        ...perf.drives.map((d) => `Disque ${d.name} ${formatSize(d.free)} libres sur ${formatSize(d.total)}`),
+        `Réseau : ${formatRate(perf.down)} reçus, ${formatRate(perf.up)} envoyés`,
+        `Allumé depuis ${formatPlaytime(Math.floor(perf.uptime / 60))}`,
+      ],
+      "",
+    );
+  }
+  if (programs?.length) section("Programmes les plus gourmands", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), "");
+  parts.push(`Il est ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`);
+  return [lasting, ...parts].join("\n\n");
 }
 
 type End = { status: "said" } | AiTrouble;
@@ -233,6 +240,9 @@ export function localModel(facts: () => string, act: Act = async () => null): Ch
   };
 }
 
+/** Rouvrir le chat aussitôt ne recharge rien. */
+const WARM_MS = 4 * 60_000;
+
 /** La conversation vit le temps de l'app : elle n'est écrite nulle part. Le service en ligne d'assistant-ui n'est pas utilisé. */
 export function useChat() {
   const facts = useRef<() => string>(() => "");
@@ -241,15 +251,23 @@ export function useChat() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [model] = useState(() => localModel(() => facts.current(), (text, spoken) => act.current(text, spoken)));
   const runtime = useLocalRuntime(model);
+  const warmed = useRef(0);
   /** Avant un jeu : la réponse s'arrête et le modèle laisse la carte graphique. */
   const pause = (fromChat = false) => {
-    const { isRunning, messages } = runtime.thread.getState();
+    const { isRunning } = runtime.thread.getState();
     // Lancé depuis le chat : la réponse en cours est justement « Je lance… ».
     if (isRunning && !fromChat) runtime.thread.cancelRun();
-    if (messages.length > 0 && isTauri()) void invoke("release_ai");
+    warmed.current = 0;
+    if (isTauri()) void invoke("release_ai");
+  };
+  /** À l'ouverture du chat : le modèle se charge pendant que la personne écrit. Rien pendant un jeu. */
+  const warm = () => {
+    if (!isTauri() || Date.now() - warmed.current < WARM_MS || runtime.thread.getState().isRunning) return;
+    warmed.current = Date.now();
+    void invoke("warm_chat", { facts: facts.current() }).catch(() => {});
   };
   const answer = (id: string, text: string) => setAnswers((old) => ({ ...old, [id]: text }));
-  return { runtime, facts, act, answers, answer, pause };
+  return { runtime, facts, act, answers, answer, pause, warm };
 }
 
 export type ChatState = ReturnType<typeof useChat>;

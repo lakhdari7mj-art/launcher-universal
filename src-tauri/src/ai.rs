@@ -3,7 +3,8 @@
 use crate::games::{Game, Store};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
@@ -91,8 +92,8 @@ pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
         "model": MODEL,
         "stream": true,
         "think": false,
-        // Entre deux questions seulement. `release` vide la mémoire à la fin, et le chat laisse cette minute passer.
-        "keep_alive": "1m",
+        // Un filet de sécurité : `release` ou `rest` vident la mémoire avant.
+        "keep_alive": if kept() { "5m" } else { "1m" },
         "options": { "temperature": temperature, "num_ctx": CONTEXT, "num_predict": length },
         "messages": messages
     })
@@ -127,8 +128,48 @@ fn object(text: &str) -> Option<Value> {
     serde_json::from_str(text.get(start..=end)?).ok()
 }
 
-/// Libère tout de suite la mémoire de la carte graphique.
+/// Le modèle reste prêt ce temps-là après la dernière question du chat : le charger prend une dizaine de secondes.
+const KEEP: Duration = Duration::from_secs(5 * 60);
+const WATCH: Duration = Duration::from_secs(4);
+
+/// Jusqu'à quand le chat garde le modèle.
+static KEPT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn kept() -> bool {
+    KEPT.lock().is_ok_and(|until| until.is_some_and(|t| t > Instant::now()))
+}
+
+/// Le chat s'en sert. Tant que le modèle est gardé, un jeu qui démarre le chasse, même si l'app est derrière.
+pub fn keep(playing: impl Fn() -> bool + Send + 'static) {
+    let Ok(mut until) = KEPT.lock() else { return };
+    let watched = until.replace(Instant::now() + KEEP).is_some();
+    drop(until);
+    if watched {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        std::thread::sleep(WATCH);
+        if KEPT.lock().map_or(true, |until| until.is_none()) {
+            return;
+        }
+        if playing() || !kept() {
+            return release();
+        }
+    });
+}
+
+/// Un travail est fini : la mémoire est rendue, sauf si le chat est ouvert.
+pub fn rest() {
+    if !kept() {
+        release();
+    }
+}
+
+/// Libère tout de suite la mémoire de la carte graphique, chat ou pas : un jeu en a besoin.
 pub fn release() {
+    if let Ok(mut until) = KEPT.lock() {
+        *until = None;
+    }
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(30)).build();
     let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": MODEL, "keep_alive": 0 }));
 }

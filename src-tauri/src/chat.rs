@@ -108,6 +108,18 @@ fn request(messages: &[Message], facts: &str) -> Value {
     ai::talk(0.3, 1000, all)
 }
 
+/// Charge le modèle et lui fait lire les données de l'app, pour que la première réponse parte tout de suite.
+pub fn warm(server: &str, facts: &str) -> Outcome {
+    let mut request = request(&[Message { role: Role::User, content: "Bonjour".into() }], facts);
+    request["stream"] = json!(false);
+    request["options"]["num_predict"] = json!(1);
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(120)).build();
+    match ai::send(&agent, server, request).map(|r| r.into_string()) {
+        Ok(_) => Outcome::Said,
+        Err(trouble) => trouble,
+    }
+}
+
 /// `say` reçoit chaque bout de texte. `stopped` et `playing` arrêtent la réponse en route.
 pub fn reply(server: &str, messages: &[Message], facts: &str, playing: impl Fn() -> bool, stopped: impl Fn() -> bool, say: impl Fn(&str)) -> Outcome {
     if playing() {
