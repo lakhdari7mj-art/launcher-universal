@@ -6,6 +6,7 @@ import { StoreBadge, StoreIcon } from "@/components/store-icon";
 import { TimeBadge } from "@/components/game-times";
 import { GameArt } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
+import { Drift } from "@/components/effects/drift";
 import { Tilt } from "@/components/effects/tilt";
 import { Button } from "@/components/ui/button";
 import { formatLastPlayed, formatPlaytime, formatSize } from "@/lib/format";
@@ -65,9 +66,11 @@ export function GameHero({
       )}
     >
       <div className="absolute inset-0 -z-20">
-        <Crossfade id={game.id} zoom>
-          <GameArt game={game} hero className="size-full" />
-        </Crossfade>
+        <Drift>
+          <Crossfade id={game.id} zoom>
+            <GameArt game={game} hero className="size-full" />
+          </Crossfade>
+        </Drift>
       </div>
       <div
         aria-hidden
