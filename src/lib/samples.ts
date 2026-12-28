@@ -1,9 +1,12 @@
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
 import type { Mail, Note, Notes } from "./mails";
+import type { Perf, Program, Sound } from "./pc";
 import type { Answer, Source } from "./questions";
+import type { InstalledApp, Shortcut } from "./shortcuts";
 import type { Stats } from "./stats";
 import type { Release } from "./upcoming";
+import type { City, Weather } from "./weather";
 import type { Wish, Wishlist } from "./wishlist";
 
 // Données fictives, utilisées seulement quand l'interface tourne hors de l'app (npm run dev).
@@ -184,4 +187,38 @@ export const sampleTimes = {
   times: Object.fromEntries(
     sampleLibrary.games.map((g, i) => [g.id, i === 5 ? null : { story: [1080, 640, 85, null, 1500, 0, 420, 900][i] ?? null, extras: 1700 + i * 700, complete: i === 2 ? null : 4200 + i * 900, players: 40 + i * 37, url: null }]),
   ),
+};
+
+let beat = 0;
+const wave = (middle: number, height: number, speed: number) => middle + height * (Math.sin(beat / speed) * 0.6 + Math.sin(beat / (speed * 0.37)) * 0.4);
+export const samplePerf = (): Perf => {
+  beat++;
+  return {
+    cpu: wave(24, 14, 5), cpuName: "Processeur Exemple 8 cœurs", threads: 16, memoryUsed: wave(21, 1.5, 9) * GO, memoryTotal: 64 * GO,
+    gpu: { name: "Carte Exemple 20 Go", load: wave(38, 26, 7), memoryUsed: 5.2 * GO, memoryTotal: 20 * GO, temperature: Math.round(wave(54, 5, 11)) },
+    drives: [{ name: "C:", total: 1000 * GO, free: 404 * GO }, { name: "D:", total: 2000 * GO, free: 130 * GO }],
+    down: Math.max(0, wave(5, 5, 4)) * 1024 ** 2, up: Math.max(0, wave(0.4, 0.4, 6)) * 1024 ** 2, uptime: 3 * 3600 + 20 * 60 + beat * 2,
+  };
+};
+
+export const samplePrograms: Program[] = [
+  { name: "navigateur", cpu: 4.2, memory: 3.4 * GO }, { name: "discussion", cpu: 0.8, memory: 0.9 * GO }, { name: "steamwebhelper", cpu: 0.4, memory: 0.6 * GO },
+  { name: "explorer", cpu: 0.2, memory: 0.3 * GO }, { name: "musique", cpu: 1.1, memory: 0.28 * GO }, { name: "antivirus", cpu: 6.3, memory: 0.2 * GO },
+];
+
+export const sampleSound: Sound = { volume: 42, muted: false, track: { title: "Marée basse", artist: "Orchestre Exemple", playing: true } };
+
+export const sampleShortcuts: Shortcut[] = ["Navigateur", "Discussion", "Musique", "Éditeur de code", "Vidéo"].map((name, i): Shortcut => ({ id: i + 1, name, kind: "app", target: name }))
+  .concat([{ id: 6, name: "Téléchargements", kind: "folder", target: "a" }, { id: 7, name: "example.com", kind: "site", target: "https://example.com/" }]);
+
+export const sampleApps: InstalledApp[] = ["Agenda", "Bloc-notes", "Calculatrice", "Discussion", "Dessin", "Éditeur de code", "Horloge", "Musique", "Navigateur", "Photos", "Terminal", "Vidéo"].map((name) => ({ id: name, name }));
+
+export const sampleCities: City[] = [
+  { name: "Lyon", region: "Auvergne-Rhône-Alpes, France", latitude: 45.75, longitude: 4.85 },
+  { name: "Lyon", region: "Mississippi, États-Unis", latitude: 34.22, longitude: -90.54 },
+];
+
+export const sampleWeather: Weather = {
+  temperature: 7.4, code: 2, daylight: true,
+  days: [[2, 3, 9, 10], [61, 4, 8, 85], [3, 2, 7, 25], [0, -1, 6, 0], [71, -2, 2, 60]].map(([code, low, high, rain], i) => ({ date: inDays(i), code, low, high, rain })),
 };

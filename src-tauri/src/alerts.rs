@@ -57,6 +57,15 @@ pub fn confirm(folder: &Path) -> Result<(), String> {
     show(&[toast("Alertes activées", "Tu seras prévenu ici quand un jeu de ta liste sera au bon prix.", STORE)], folder)
 }
 
+/// Fin du minuteur. Rien à ouvrir au clic.
+pub fn time_up(minutes: u32, folder: &Path) -> Result<(), String> {
+    let text = if minutes > 1 { format!("Tes {minutes} minutes sont passées.") } else { "Ta minute est passée.".into() };
+    let toast = format!(
+        r#"<toast><visual><binding template="ToastGeneric"><text>Minuteur terminé</text><text>{text}</text></binding></visual><audio src="ms-winsoundevent:Notification.Reminder"/></toast>"#
+    );
+    show(&[toast], folder)
+}
+
 /// Tâche sans droits d'administrateur, en priorité basse, seulement avec une connexion.
 fn task(exe: &str) -> String {
     format!(

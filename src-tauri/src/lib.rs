@@ -1,25 +1,33 @@
 mod ai;
 mod alerts;
+#[cfg(windows)]
+mod com;
 mod deals;
 mod details;
 mod games;
 mod http;
 mod mail;
+mod media;
 mod notes;
+mod perf;
+mod power;
 mod questions;
 mod secrets;
+mod shortcuts;
 mod stats;
 mod steam;
 mod times;
 mod tonight;
 mod upcoming;
 mod vdf;
+mod weather;
 mod wishlist;
 mod xbox;
 
 use games::Game;
 use mail::{Gmail, Mail};
 use serde::Serialize;
+use shortcuts::{App, Kind, Shortcut};
 use stats::Journal;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -128,6 +136,7 @@ const SITES: &[&str] = &[
     "https://www.igdb.com/",
     "https://dev.twitch.tv/console",
     "https://www.twitch.tv/settings/security",
+    "https://open-meteo.com/",
 ];
 
 #[tauri::command(async)]
@@ -395,6 +404,165 @@ fn release_ai() {
     ai::release();
 }
 
+#[derive(Default)]
+struct Watch {
+    monitor: Mutex<perf::Monitor>,
+    programs: Mutex<perf::Programs>,
+}
+
+#[tauri::command(async)]
+fn get_perf(watch: State<Watch>) -> Result<perf::Sample, String> {
+    Ok(watch.monitor.lock().map_err(|e| e.to_string())?.sample())
+}
+
+#[tauri::command(async)]
+fn get_programs(watch: State<Watch>) -> Result<Vec<perf::Program>, String> {
+    Ok(watch.programs.lock().map_err(|e| e.to_string())?.list())
+}
+
+const SHORTCUTS: &str = "raccourcis.json";
+
+/// `apps` : le menu Démarrer, lu à l'ouverture du choix. `turn` : une seule écriture à la fois.
+#[derive(Default)]
+struct Dock {
+    apps: Mutex<Vec<App>>,
+    turn: Mutex<()>,
+}
+
+impl Dock {
+    fn change(&self, app: &tauri::AppHandle, edit: impl FnOnce(Vec<Shortcut>) -> Vec<Shortcut>) -> Result<Vec<Shortcut>, String> {
+        let _turn = self.turn.lock().map_err(|e| e.to_string())?;
+        let file = cache_file(app, SHORTCUTS)?;
+        let list = edit(shortcuts::read(&file));
+        shortcuts::write(&file, &list)?;
+        Ok(list)
+    }
+
+    fn add(&self, app: &tauri::AppHandle, name: String, kind: Kind, target: String) -> Result<Vec<Shortcut>, String> {
+        self.change(app, |mut list| {
+            shortcuts::add(&mut list, name, kind, target);
+            list
+        })
+    }
+}
+
+#[tauri::command(async)]
+fn get_shortcuts(app: tauri::AppHandle) -> Result<Vec<Shortcut>, String> {
+    Ok(shortcuts::read(&cache_file(&app, SHORTCUTS)?))
+}
+
+#[tauri::command(async)]
+fn get_apps(dock: State<Dock>) -> Result<Vec<App>, String> {
+    let apps = shortcuts::apps()?;
+    *dock.apps.lock().map_err(|e| e.to_string())? = apps.clone();
+    Ok(apps)
+}
+
+#[tauri::command(async)]
+fn get_app_icon(id: String, dock: State<Dock>) -> Result<Response, String> {
+    if !dock.apps.lock().map_err(|e| e.to_string())?.iter().any(|a| a.id == id) {
+        return Err("App introuvable".into());
+    }
+    shortcuts::icon(Kind::App, &id).map(Response::new)
+}
+
+fn shortcut(app: &tauri::AppHandle, id: u64) -> Result<Shortcut, String> {
+    shortcuts::read(&cache_file(app, SHORTCUTS)?).into_iter().find(|s| s.id == id).ok_or_else(|| "Raccourci introuvable".into())
+}
+
+#[tauri::command(async)]
+fn get_shortcut_icon(id: u64, app: tauri::AppHandle) -> Result<Response, String> {
+    let shortcut = shortcut(&app, id)?;
+    shortcuts::icon(shortcut.kind, &shortcut.target).map(Response::new)
+}
+
+#[tauri::command(async)]
+fn open_shortcut(id: u64, app: tauri::AppHandle) -> Result<(), String> {
+    shortcuts::open(&shortcut(&app, id)?)
+}
+
+#[tauri::command(async)]
+fn add_app(id: String, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
+    let chosen = dock.apps.lock().map_err(|e| e.to_string())?.iter().find(|a| a.id == id).cloned().ok_or("App introuvable")?;
+    dock.add(&app, chosen.name, Kind::App, chosen.id)
+}
+
+#[tauri::command(async)]
+fn add_site(address: String, name: String, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
+    let (host, url) = shortcuts::site(&address)?;
+    let name = name.trim();
+    dock.add(&app, if name.is_empty() { host } else { name.into() }, Kind::Site, url)
+}
+
+/// Windows demande lui-même le fichier ou le dossier : l'interface ne donne jamais de chemin.
+#[tauri::command(async)]
+fn add_path(folder: bool, window: tauri::WebviewWindow, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
+    #[cfg(windows)]
+    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    #[cfg(not(windows))]
+    let handle = window.label().len() as isize;
+    match shortcuts::pick(folder, handle)? {
+        Some((name, path)) => dock.add(&app, name, if folder { Kind::Folder } else { Kind::File }, path),
+        None => get_shortcuts(app),
+    }
+}
+
+/// `ids` : les raccourcis à garder, dans l'ordre voulu.
+#[tauri::command(async)]
+fn arrange_shortcuts(ids: Vec<u64>, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
+    dock.change(&app, |list| shortcuts::arrange(list, &ids))
+}
+
+#[tauri::command(async)]
+fn get_sound() -> Result<media::Sound, String> {
+    media::now()
+}
+
+#[tauri::command(async)]
+fn get_cover() -> Result<Response, String> {
+    media::cover().map(Response::new)
+}
+
+#[tauri::command(async)]
+fn set_volume(percent: u32) -> Result<(), String> {
+    media::set_volume(percent)
+}
+
+#[tauri::command(async)]
+fn set_muted(on: bool) -> Result<(), String> {
+    media::mute(on)
+}
+
+#[tauri::command(async)]
+fn control_media(action: String) -> Result<(), String> {
+    media::control(action)
+}
+
+#[tauri::command(async)]
+fn find_cities(name: String) -> Result<Vec<weather::City>, String> {
+    weather::cities(&name)
+}
+
+#[tauri::command(async)]
+fn get_weather(latitude: f64, longitude: f64) -> Result<weather::Weather, String> {
+    weather::forecast(latitude, longitude)
+}
+
+#[tauri::command(async)]
+fn time_up(minutes: u32, app: tauri::AppHandle) -> Result<(), String> {
+    alerts::time_up(minutes, &app.path().app_cache_dir().map_err(|e| e.to_string())?)
+}
+
+#[tauri::command(async)]
+fn power_action(action: String) -> Result<(), String> {
+    power::act(&action)
+}
+
+#[tauri::command(async)]
+fn open_setting(name: String) -> Result<(), String> {
+    power::open_setting(&name)
+}
+
 pub fn run() {
     let context = tauri::generate_context!();
     if std::env::args().any(|a| a == alerts::CHECK) {
@@ -413,6 +581,8 @@ pub fn run() {
         }))
         .manage(Found::default())
         .manage(Mailbox::default())
+        .manage(Watch::default())
+        .manage(Dock::default())
         .invoke_handler(tauri::generate_handler![
             get_library,
             get_image,
@@ -437,7 +607,28 @@ pub fn run() {
             get_wishlist,
             set_target,
             set_alerts,
-            release_ai
+            release_ai,
+            get_perf,
+            get_programs,
+            get_shortcuts,
+            get_apps,
+            get_app_icon,
+            get_shortcut_icon,
+            open_shortcut,
+            add_app,
+            add_site,
+            add_path,
+            arrange_shortcuts,
+            get_sound,
+            get_cover,
+            set_volume,
+            set_muted,
+            control_media,
+            find_cities,
+            get_weather,
+            time_up,
+            power_action,
+            open_setting
         ])
         .run(context)
         .expect("la fenêtre n'a pas pu s'ouvrir");

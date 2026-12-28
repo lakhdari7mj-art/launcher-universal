@@ -1,4 +1,4 @@
-import { Gamepad2, House, Mail, RefreshCw, Sparkles } from "lucide-react";
+import { Gamepad2, House, Mail, Monitor, RefreshCw, Sparkles } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { useState } from "react";
 
@@ -8,6 +8,7 @@ import { GameDetails } from "@/components/game-details";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
+import { PcTab } from "@/components/pc-tab";
 import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -18,11 +19,15 @@ import { useWishlist } from "@/lib/wishlist";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { Running, useAwake, useMotion } from "@/lib/motion";
+import { useShortcuts } from "@/lib/shortcuts";
+import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { cn } from "@/lib/utils";
+import { useWeather } from "@/lib/weather";
 
 const TABS = [
   ["home", "Home", House],
+  ["pc", "PC", Monitor],
   ["mails", "Mails", Mail],
   ["games", "Games", Gamepad2],
 ] as const;
@@ -43,6 +48,9 @@ export default function App() {
   const deals = useDeals(ready);
   const wishlist = useWishlist();
   const mail = useMails(ready);
+  const shortcuts = useShortcuts();
+  const weather = useWeather();
+  const timer = useTimer();
 
   const play = (game: Game) => {
     mail.pause();
@@ -52,6 +60,7 @@ export default function App() {
     void refresh();
     void deals.refresh();
     void mail.refresh();
+    void weather.refresh();
   };
 
   const openTab = (next: string) => {
@@ -140,10 +149,15 @@ export default function App() {
                     empty={empty}
                     mail={mail}
                     deals={deals}
+                    shortcuts={shortcuts}
+                    weather={weather}
                     onOpenGame={openGame}
                     onOpenMail={showMail}
                     onOpenTab={openTab}
                   />
+                </TabsContent>
+                <TabsContent value="pc">
+                  <PcTab shortcuts={shortcuts} weather={weather} timer={timer} />
                 </TabsContent>
                 <TabsContent value="mails">
                   <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />

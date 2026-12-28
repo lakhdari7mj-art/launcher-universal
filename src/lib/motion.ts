@@ -7,6 +7,9 @@ const SYSTEM = window.matchMedia("(prefers-reduced-motion: reduce)");
 /** Vrai quand les animations du fond tournent. */
 export const Running = createContext(false);
 
+/** Un jeu tourne, ou l'app peine à suivre : tout doit rester au plus léger. */
+export const isLight = () => document.documentElement.classList.contains("light");
+
 const GAME_CHECK_MS = 30_000;
 const SPEED_CHECK_MS = 20_000;
 const SLOW_FPS = 40;

@@ -1,6 +1,8 @@
 import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
+import { PerfSummary } from "@/components/perf";
+import { ShortcutsCard } from "@/components/shortcuts";
 import { Tonight } from "@/components/tonight";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
+import type { Shortcuts } from "@/lib/shortcuts";
+import { sky, type WeatherState } from "@/lib/weather";
 
 export function HomeTab({
   games,
@@ -15,6 +19,8 @@ export function HomeTab({
   empty,
   mail,
   deals,
+  shortcuts,
+  weather,
   onOpenGame,
   onOpenMail,
   onOpenTab,
@@ -24,9 +30,11 @@ export function HomeTab({
   empty: React.ReactNode;
   mail: MailState;
   deals: DealsState;
+  shortcuts: Shortcuts;
+  weather: WeatherState;
   onOpenGame: (game: Game) => void;
   onOpenMail: (id: string) => void;
-  onOpenTab: (tab: "mails" | "games") => void;
+  onOpenTab: (tab: "pc" | "mails" | "games") => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
   const { inbox, notes, todo, useful } = mail;
@@ -34,16 +42,34 @@ export function HomeTab({
     0,
     3,
   );
+  const now = weather.weather && sky(weather.weather.code, weather.weather.daylight);
   return (
     <>
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 pr-6 pl-2">
         <h1 className="text-[34px] tracking-[-0.015em]">Bonjour Abder</h1>
-        <p className="text-foreground/75">{formatToday()}</p>
+        <p className="flex items-center gap-4 text-foreground/75">
+          {weather.weather && weather.city && now && (
+            <button
+              type="button"
+              onClick={() => onOpenTab("pc")}
+              aria-label={`${Math.round(weather.weather.temperature)} degrés à ${weather.city.name}, ${now.label}`}
+              className="press flex cursor-pointer items-center gap-2 rounded-md px-2 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+            >
+              <now.Icon aria-hidden strokeWidth={1.6} className="size-5" />
+              {Math.round(weather.weather.temperature)}° à {weather.city.name}
+            </button>
+          )}
+          {formatToday()}
+        </p>
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2">
         <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           {games[0] ? <GameHero game={games[0]} launch={launch} onDetails={onOpenGame} className="min-h-[clamp(400px,54vh,640px)]" /> : empty}
           <Brief mail={mail} deals={deals} onOpenMail={onOpenMail} />
+        </div>
+        <div className="grid shrink-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <ShortcutsCard shortcuts={shortcuts} />
+          <PerfSummary onOpen={() => onOpenTab("pc")} />
         </div>
         {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (

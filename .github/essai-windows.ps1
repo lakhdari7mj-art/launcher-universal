@@ -50,6 +50,39 @@ $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
 [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
 $image.Save("$PWD\essai\capture.png")
 
+# L'onglet PC, avec les vraies mesures et les vraies apps de la machine.
+function Save-Screen($file) {
+  $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
+  [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+  $image.Save("$PWD\essai\$file")
+}
+function Find-All { $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) }
+$tab = Find-All | Where-Object { $_.Current.Name -eq "PC" -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::TabItem } | Select-Object -First 1
+$tab.SetFocus()
+$pcText = Find-Text "Disque C:"
+Start-Sleep 5
+Save-Screen "pc.png"
+"--- PC ---"
+Find-Text "Disque C:"
+$add = Find-All | Where-Object { $_.Current.Name -eq "Ajouter" } | Select-Object -First 1
+$add.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$null = Find-Text "(?m)^Ajouter (?!un raccourci)"
+Start-Sleep 3
+Save-Screen "raccourcis.png"
+$app1 = Find-All | Where-Object { $_.Current.Name -match "^Ajouter (?!un raccourci)" } | Select-Object -First 1
+if (-not $app1) { throw "Aucune app du menu Démarrer n'est proposée" }
+$app1.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+Start-Sleep 3
+$saved = Get-Content "$env:LOCALAPPDATA\app.desktoplauncher.dashboard\raccourcis.json" -Raw
+"Raccourci : $saved"
+if ($saved -notmatch '"kind":"app"') { throw "Le raccourci n'est pas enregistré" }
+Find-All | Where-Object { $_.Current.Name -eq "Fermer" } | Select-Object -Last 1 | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Start-Sleep 2
+if ($app.HasExited) { throw "Fermer le choix a fermé l'app" }
+if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
+$before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()
+"Processeur pris par l'app, onglet PC ouvert : $([math]::Round(($app.TotalProcessorTime - $before).TotalMilliseconds / 200, 2)) % d'un cœur"
+
 Get-Process | Where-Object { $_.Id -eq $app.Id } | ForEach-Object { "Mémoire de l'app : $([math]::Round($_.WorkingSet64 / 1MB)) Mo" }
 
 # La barre de la fenêtre est dessinée par l'app : ses boutons doivent marcher.

@@ -1,11 +1,15 @@
 # launcher-universal
 
-Desktop Launcher, un tableau de bord pour Windows : jeux installés, derniers jeux joués, mails et promos.
+Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.13.0
+## État de la version 0.14.0
 
 | Partie | Source |
 | --- | --- |
+| Raccourcis | Apps du menu Démarrer avec leur icône, fichiers et dossiers choisis dans la fenêtre de Windows, sites |
+| Performances | Compteurs de Windows : processeur, carte graphique (charge, mémoire, température), mémoire, disques, réseau. La température du processeur manque : Windows ne la donne pas sans pilote ajouté |
+| Musique et son | Lecteur en cours et volume, par Windows |
+| Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
 | Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Desktop Launcher |
 | Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
@@ -24,7 +28,8 @@ Outlook n'est pas connecté.
 
 ### L'app et les performances
 
-- Pas de programme qui reste ouvert ni de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
+- Pas de programme qui reste ouvert. Les performances, le son et les programmes ne sont lus que si leur panneau est affiché et la fenêtre au premier plan (`src/lib/poll.ts`) : toutes les deux à six secondes, plus lentement pendant un jeu, et la liste des programmes s'arrête. Un réglage permet de suivre les performances en arrière-plan, toutes les cinq secondes.
+- Le reste n'a pas de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
 - Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
 - Le fond, tiré de l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
@@ -33,6 +38,8 @@ Outlook n'est pas connecté.
 
 ### Tes données
 
+- Les raccourcis, les notes et la ville restent sur le PC. Seule la position de la ville est envoyée à Open-Meteo.
+- L'interface n'envoie jamais de chemin à lancer, seulement le numéro d'un raccourci enregistré.
 - Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
 - Les mails ne sont pas enregistrés. Seuls les résumés et le tri des mails affichés, et les catégories choisies à la main, sont gardés dans les données locales de l'app. « C'est fait » ne change rien dans Gmail.
 - Le texte des mails n'est envoyé qu'à Ollama, sur le même PC. Pour une question, seuls quelques mots de recherche vont à Gmail.
@@ -43,7 +50,7 @@ Outlook n'est pas connecté.
 Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
 
 - `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
+- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
 
 ## Développer
 

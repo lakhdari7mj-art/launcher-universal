@@ -11,6 +11,12 @@ export function formatSize(bytes: number): string {
   return `${number.format(bytes / 1024 ** 2)} Mo`;
 }
 
+/** Débit : « 3,4 Mo/s ». */
+export function formatRate(bytes: number): string {
+  if (bytes >= 1024 ** 2) return `${decimal.format(bytes / 1024 ** 2)} Mo/s`;
+  return `${number.format(bytes / 1024)} Ko/s`;
+}
+
 export function formatPlaytime(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
   return `${number.format(Math.floor(minutes / 60))} h`;
