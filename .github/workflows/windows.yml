@@ -31,6 +31,7 @@ jobs:
           path: essai/*
       # Les mesures du PC et leur durée s'affichent dans le journal.
       - run: cargo test --release -- --nocapture
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
       # Le magasin Steam peut refuser une machine de test : à lire, sans bloquer.
       - run: cargo test --release -- --ignored --nocapture

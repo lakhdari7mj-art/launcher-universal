@@ -58,12 +58,20 @@ function Save-Screen($file) {
 }
 function Find-All { $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) }
 $tab = Find-All | Where-Object { $_.Current.Name -eq "PC" -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::TabItem } | Select-Object -First 1
-$tab.SetFocus()
+# Un vrai clic : un onglet n'a pas d'action que ce script pourrait appeler.
+Add-Type 'using System; using System.Runtime.InteropServices; public class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+$null = [M]::SetForegroundWindow($app.MainWindowHandle)
+$box = $tab.Current.BoundingRectangle
+$null = [M]::SetCursorPos([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+[M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 80
+[M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 $pcText = Find-Text "Disque C:"
 Start-Sleep 5
 Save-Screen "pc.png"
 "--- PC ---"
 Find-Text "Disque C:"
+if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
 $add = Find-All | Where-Object { $_.Current.Name -eq "Ajouter" } | Select-Object -First 1
 $add.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 $null = Find-Text "(?m)^Ajouter (?!un raccourci)"
@@ -79,7 +87,6 @@ if ($saved -notmatch '"kind":"app"') { throw "Le raccourci n'est pas enregistré
 Find-All | Where-Object { $_.Current.Name -eq "Fermer" } | Select-Object -Last 1 | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Start-Sleep 2
 if ($app.HasExited) { throw "Fermer le choix a fermé l'app" }
-if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
 $before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()
 "Processeur pris par l'app, onglet PC ouvert : $([math]::Round(($app.TotalProcessorTime - $before).TotalMilliseconds / 200, 2)) % d'un cœur"
 
