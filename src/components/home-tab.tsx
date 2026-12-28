@@ -5,7 +5,7 @@ import { Brief } from "@/components/brief";
 import type { DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { RoutinesBar } from "@/components/routines-bar";
-import { ShortcutsCard } from "@/components/shortcuts";
+import { ShortcutsDock } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { TitleIcon } from "@/components/ui/card";
 import { AheadTile } from "@/components/widgets/ahead";
@@ -95,10 +95,9 @@ export function HomeTab({
         </div>
       </header>
       {wide ? (
-        <div className="-mt-3 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,0.8fr)] gap-5 pt-3 pr-6 pb-5 pl-2">
+        <div className="-mt-3 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,0.8fr)] gap-5 pt-3 pr-6 pb-26 pl-2">
           <div className="scroll-area flex min-h-0 flex-col gap-4 rounded-2xl *:shrink-0">
             {board}
-            <ShortcutsCard shortcuts={shortcuts} />
             <div className="min-h-72 flex-1 basis-0">
               <AheadTile list={coming} loading={loading} max={24} onOpen={onOpenTab} />
             </div>
@@ -110,16 +109,16 @@ export function HomeTab({
           {brief}
         </div>
       ) : (
-        <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-4 pt-3 pr-6 pb-6 pl-2 *:shrink-0">
+        <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-4 pt-3 pr-6 pb-28 pl-2 *:shrink-0">
           {board}
           <div className="grid gap-4 lg:h-[clamp(330px,40vh,460px)] lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
             {hero}
             {brief}
           </div>
-          <ShortcutsCard shortcuts={shortcuts} />
           {last}
         </div>
       )}
+      <ShortcutsDock shortcuts={shortcuts} />
     </>
   );
 }

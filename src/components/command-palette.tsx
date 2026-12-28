@@ -417,7 +417,7 @@ export function CommandPalette({
               Exécuter
             </span>
             <span className="hidden items-center gap-1.5 sm:flex">
-              <kbd className="kbd">Maj ↵</kbd> Fiche du jeu
+              <kbd className="kbd">Maj Entrée</kbd> Fiche du jeu
             </span>
           </div>
           <span className="text-foreground/55">Everdock · Commandes rapides</span>

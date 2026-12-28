@@ -1,16 +1,18 @@
-import { ChevronLeft, ChevronRight, File, Rocket, Folder, Globe, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, File, Folder, Globe, Plus, Search, X } from "lucide-react";
+import { ContextMenu } from "radix-ui";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MENU_ROW } from "@/components/ui/menu";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { normalize } from "@/lib/format";
-import { appIcon, getApps, shortcutIcon, type InstalledApp, type Shortcut, type Shortcuts } from "@/lib/shortcuts";
+import { appIcon, getApps, MAX_SHORTCUTS, shortcutIcon, type InstalledApp, type Shortcut, type Shortcuts } from "@/lib/shortcuts";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const KINDS = { app: null, file: File, folder: Folder, site: Globe };
@@ -32,109 +34,89 @@ function Icon({ load, name, kind, className }: { load: () => Promise<string | nu
   return <Fallback aria-hidden strokeWidth={1.5} className={cn("text-ring", className)} />;
 }
 
-const TILE = "group/app press flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl px-0.5 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
-/** L'icône seule, sans plaque derrière. Elle grossit un peu sous la souris. */
-const PLATE = "grid size-14 place-items-center transition-transform duration-150 ease-out motion-safe:group-hover/app:scale-110";
+/** Une case carrée. Sa taille suit la largeur de la page : dix raccourcis tiennent toujours. */
+const TILE =
+  "dock-icon grid size-(--dock) cursor-pointer place-items-center rounded-[26%] outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default";
+const NAME =
+  "pointer-events-none absolute bottom-full left-1/2 mb-5 w-max max-w-48 -translate-x-1/2 truncate rounded-lg border border-white/12 bg-[#161b26] px-2.5 py-1.5 text-xs font-medium opacity-0 shadow-xl transition-opacity duration-150 group-has-[:focus-visible]/dock:opacity-100 group-hover/dock:opacity-100";
 
-export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; className?: string }) {
+/** Le dock de l'accueil : aussi large que ses icônes, posé sur la page. Un clic droit déplace ou retire. */
+export function ShortcutsDock({ shortcuts }: { shortcuts: Shortcuts }) {
   const { list } = shortcuts;
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const attempt = (work: Promise<void>) => {
-    setError(null);
-    work.catch((e) => setError(String(e)));
-  };
-  const ids = list?.map((s) => s.id) ?? [];
+  const [launched, setLaunched] = useState<number | null>(null);
+  const attempt = (work: Promise<void>) => void work.catch((e) => toast(String(e), { tone: "error" }));
+  if (!list) return null;
+  const ids = list.map((s) => s.id);
   const move = (i: number, by: number) => {
     const next = [...ids];
     [next[i], next[i + by]] = [next[i + by], next[i]];
     attempt(shortcuts.arrange(next));
   };
+  const full = list.length >= MAX_SHORTCUTS;
   return (
-    <Card className={cn("gap-1.5 rounded-2xl p-5 pt-4", className)}>
-      <CardHeader>
-        <CardTitle>
-          <TitleIcon icon={Rocket} />
-          Raccourcis
-        </CardTitle>
-        {ids.length > 0 && (
-          <Button variant="ghost" onClick={() => setEditing(!editing)}>
-            {editing ? "Terminé" : "Modifier"}
-          </Button>
-        )}
-      </CardHeader>
-      {!list && <Skeleton className="h-26 bg-secondary" />}
-      {list && (
-        <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-x-1 gap-y-2">
+    <div className="@container pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center pr-6 pl-2">
+      <nav
+        aria-label="Raccourcis"
+        className="pointer-events-auto flex items-end rounded-[22px] bg-[#161a23]/96 p-[clamp(5px,1.2cqw,10px)] shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(255_255_255/0.1),0_18px_44px_-10px_rgb(0_0_0/0.9)] [--dock:clamp(26px,7.2cqw,52px)]"
+      >
+        <ul className="dock flex items-end gap-[clamp(2px,0.6cqw,6px)]">
           {list.map((s, i) => (
-            <li key={s.id} className="relative">
-              <button
-                type="button"
-                title={s.name}
-                disabled={editing}
-                onClick={() => attempt(shortcuts.open(s))}
-                className={cn(TILE, "disabled:cursor-default")}
-              >
-                <span className={PLATE}>
-                  <Icon key={s.target} load={() => shortcutIcon(s)} name={s.name} kind={s.kind} className="size-12" />
-                </span>
-                {/* La place du nom sert aux flèches pendant la modification : la rangée ne bouge pas. */}
-                <span className={cn("line-clamp-2 max-w-full text-sm leading-tight hyphens-auto [overflow-wrap:anywhere]", editing && "invisible")}>{s.name}</span>
-              </button>
-              {editing && (
-                <>
-                  <Round
-                    label={`Retirer ${s.name}`}
-                    onClick={() => attempt(shortcuts.arrange(ids.filter((id) => id !== s.id)))}
-                    Icon={X}
-                    className="top-0 left-[calc(50%+16px)] text-destructive"
-                  />
-                  <Round label={`Reculer ${s.name}`} disabled={i === 0} onClick={() => move(i, -1)} Icon={ChevronLeft} className="top-17 right-[calc(50%+3px)]" />
-                  <Round label={`Avancer ${s.name}`} disabled={i === ids.length - 1} onClick={() => move(i, 1)} Icon={ChevronRight} className="top-17 left-[calc(50%+3px)]" />
-                </>
-              )}
+            <li key={s.id} className="group/dock relative">
+              <span aria-hidden className={NAME}>
+                {s.name}
+              </span>
+              <ContextMenu.Root modal={false}>
+                <ContextMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label={s.name}
+                    onClick={() => {
+                      setLaunched(s.id);
+                      attempt(shortcuts.open(s));
+                    }}
+                    className={TILE}
+                  >
+                    <span onAnimationEnd={() => setLaunched(null)} className={cn("grid size-full place-items-center", launched === s.id && "dock-hop")}>
+                      <Icon key={s.target} load={() => shortcutIcon(s)} name={s.name} kind={s.kind} className="size-[86%]" />
+                    </span>
+                  </button>
+                </ContextMenu.Trigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Content collisionPadding={16} className="z-50 min-w-52 rounded-xl border bg-popover p-1.5 shadow-2xl outline-none">
+                    <ContextMenu.Item className={MENU_ROW} disabled={i === 0} onSelect={() => move(i, -1)}>
+                      <ChevronLeft /> Déplacer à gauche
+                    </ContextMenu.Item>
+                    <ContextMenu.Item className={MENU_ROW} disabled={i === ids.length - 1} onSelect={() => move(i, 1)}>
+                      <ChevronRight /> Déplacer à droite
+                    </ContextMenu.Item>
+                    <ContextMenu.Item className={MENU_ROW} onSelect={() => attempt(shortcuts.arrange(ids.filter((id) => id !== s.id)))}>
+                      <X /> Retirer du dock
+                    </ContextMenu.Item>
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
             </li>
           ))}
-          <li>
-            <button type="button" onClick={() => setAdding(true)} className={cn(TILE, "text-foreground/80 hover:text-foreground")}>
-              <span className={PLATE}>
-                <Plus aria-hidden strokeWidth={1.6} className="size-9" />
-              </span>
-              <span className="text-sm leading-tight">Ajouter</span>
+          {ids.length > 0 && <li aria-hidden className="mx-0.5 h-[calc(var(--dock)*0.7)] w-px self-center bg-white/14" />}
+          <li className="group/dock relative">
+            <span aria-hidden className={NAME}>
+              {full ? `${MAX_SHORTCUTS} raccourcis au plus` : "Ajouter un raccourci"}
+            </span>
+            <button
+              type="button"
+              aria-label="Ajouter un raccourci"
+              disabled={full}
+              onClick={() => setAdding(true)}
+              className={cn(TILE, "text-foreground/75 hover:text-foreground disabled:text-foreground/25")}
+            >
+              <Plus aria-hidden strokeWidth={1.6} className="size-[58%]" />
             </button>
           </li>
-          {ids.length === 0 && (
-            <li className="col-span-3 max-w-[44ch] self-center pl-3 text-muted-foreground">
-              Choisis les apps, dossiers et sites que tu ouvres le plus. Un clic les lancera d’ici.
-            </li>
-          )}
         </ul>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+      </nav>
       <AddDialog open={adding} onOpenChange={setAdding} shortcuts={shortcuts} />
-    </Card>
-  );
-}
-
-function Round({ label, Icon, className, ...props }: React.ComponentProps<"button"> & { label: string; Icon: typeof X }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cn(
-        "press absolute grid size-8 cursor-pointer place-items-center rounded-full bg-popover shadow-[inset_0_0_0_1px_rgb(255_255_255/0.25)] outline-none hover:bg-[#2b3b49] focus-visible:ring-[3px] focus-visible:ring-ring disabled:invisible [&_svg]:size-4",
-        className,
-      )}
-      {...props}
-    >
-      <Icon aria-hidden />
-    </button>
+    </div>
   );
 }
 
@@ -152,6 +134,7 @@ function AddDialog({ open, onOpenChange, shortcuts }: { open: boolean; onOpenCha
     }
   };
   const close = () => onOpenChange(false);
+  const full = (shortcuts.list?.length ?? 0) >= MAX_SHORTCUTS;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="h-[min(680px,calc(100%-6rem))] max-w-[min(640px,calc(100%-2rem))] overflow-hidden">
@@ -175,7 +158,10 @@ function AddDialog({ open, onOpenChange, shortcuts }: { open: boolean; onOpenCha
             {error}
           </p>
         )}
-        {source === "apps" && <AppList shortcuts={shortcuts} attempt={attempt} />}
+        <p className="text-sm text-muted-foreground">
+          {full ? `Ton dock est plein : ${MAX_SHORTCUTS} raccourcis au plus.` : "Dans le dock, un clic droit sur une icône permet de la déplacer ou de la retirer."}
+        </p>
+        {source === "apps" && <AppList full={full} shortcuts={shortcuts} attempt={attempt} />}
         {source === "site" && <SiteForm add={(address, name) => attempt(shortcuts.addSite(address, name)).then((ok) => ok && close())} />}
         {source === "path" && (
           <div className="flex flex-col items-start gap-4">
@@ -197,7 +183,7 @@ function AddDialog({ open, onOpenChange, shortcuts }: { open: boolean; onOpenCha
   );
 }
 
-function AppList({ shortcuts, attempt }: { shortcuts: Shortcuts; attempt: (work: Promise<void>) => Promise<boolean> }) {
+function AppList({ full, shortcuts, attempt }: { full: boolean; shortcuts: Shortcuts; attempt: (work: Promise<void>) => Promise<boolean> }) {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -232,6 +218,7 @@ function AppList({ shortcuts, attempt }: { shortcuts: Shortcuts; attempt: (work:
               <Button
                 variant={added ? "ghost" : "secondary"}
                 className="h-9"
+                disabled={!added && full}
                 aria-label={added ? `Retirer ${app.name}` : `Ajouter ${app.name}`}
                 onClick={() =>
                   void attempt(

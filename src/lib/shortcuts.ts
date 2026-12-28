@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { sampleApps, sampleShortcuts } from "./samples";
 
 export type Shortcut = { id: number; name: string; kind: "app" | "file" | "folder" | "site"; target: string };
+/** La même limite est dans `shortcuts.rs`. */
+export const MAX_SHORTCUTS = 10;
+
 export type InstalledApp = { id: string; name: string };
 
 export type Shortcuts = ReturnType<typeof useShortcuts>;

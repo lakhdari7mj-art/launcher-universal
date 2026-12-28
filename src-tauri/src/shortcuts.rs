@@ -37,13 +37,20 @@ pub fn write(file: &Path, list: &[Shortcut]) -> Result<(), String> {
     crate::wishlist::replace(file, &serde_json::to_vec(list).map_err(|e| e.to_string())?)
 }
 
+/// Le dock de l'accueil n'en montre pas plus. La même limite est dans `shortcuts.ts`.
+pub const MAX: usize = 10;
+
 /// Un raccourci déjà présent n'est pas ajouté deux fois.
-pub fn add(list: &mut Vec<Shortcut>, name: String, kind: Kind, target: String) {
+pub fn add(list: &mut Vec<Shortcut>, name: String, kind: Kind, target: String) -> Result<(), String> {
     if list.iter().any(|s| s.kind == kind && s.target == target) {
-        return;
+        return Ok(());
+    }
+    if list.len() >= MAX {
+        return Err(format!("Ton dock est plein : {MAX} raccourcis au plus"));
     }
     let id = list.iter().map(|s| s.id).max().unwrap_or(0) + 1;
     list.push(Shortcut { id, name, kind, target });
+    Ok(())
 }
 
 /// Garde les raccourcis donnés, dans cet ordre. Les autres sont retirés.
@@ -278,7 +285,7 @@ mod tests {
     fn adds_once_moves_and_removes() {
         let mut list = Vec::new();
         for target in ["a", "b", "a", "c"] {
-            add(&mut list, target.into(), Kind::App, target.into());
+            add(&mut list, target.into(), Kind::App, target.into()).unwrap();
         }
         assert_eq!(list.iter().map(|s| s.id).collect::<Vec<_>>(), [1, 2, 3]);
         let list = arrange(list, &[3, 1, 99]);
@@ -287,6 +294,17 @@ mod tests {
         let file = folder.path().join("raccourcis.json");
         write(&file, &list).unwrap();
         assert_eq!(read(&file), list);
+    }
+
+    #[test]
+    fn stops_at_ten() {
+        let mut list = Vec::new();
+        for i in 0..MAX {
+            add(&mut list, i.to_string(), Kind::App, i.to_string()).unwrap();
+        }
+        assert!(add(&mut list, "de trop".into(), Kind::App, "de trop".into()).is_err());
+        assert!(add(&mut list, "0".into(), Kind::App, "0".into()).is_ok());
+        assert_eq!(list.len(), MAX);
     }
 
     #[test]

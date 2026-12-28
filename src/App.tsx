@@ -353,7 +353,7 @@ export default function App() {
                 />
 
                 <main className="min-w-0 flex-1">
-                  <TabsContent value="home">
+                  <TabsContent value="home" className="relative">
                     <HomeTab
                       games={games}
                       launch={play}
@@ -483,7 +483,7 @@ function Sidebar({
               <TabsTrigger
                 value={value}
                 aria-label={theme.label}
-                title={`${theme.label} (Ctrl+${theme.shortcut})`}
+                title={`${theme.label} (Ctrl + ${theme.shortcut})`}
                 className={cn(expanded ? "justify-start gap-3 px-3" : "justify-center px-0")}
               >
                 {isActive && (
@@ -519,11 +519,7 @@ function Sidebar({
                       <span className="size-2 rounded-full bg-[#5ce0b8]" />
                     ) : value === "chat" && aiRunning ? (
                       <span className="size-2 animate-pulse rounded-full bg-[#9da8ff]" />
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground/55 opacity-0 transition-opacity duration-150 group-hover/nav:opacity-100">
-                        ^{theme.shortcut}
-                      </span>
-                    )}
+                    ) : null}
                   </>
                 )}
                 {!expanded && value === "mails" && unreadCount > 0 && (
@@ -596,7 +592,7 @@ function MotionNotice({ choose }: { choose: (on: boolean) => void }) {
   return (
     <div
       role="status"
-      className="rise fixed right-6 bottom-6 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-4 shadow-2xl"
+      className="rise fixed right-6 bottom-6 in-data-[section=home]:bottom-28 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-4 shadow-2xl"
     >
       <p className="flex-1 basis-60">Windows est réglé pour réduire les animations, donc le fond reste immobile.</p>
       <Button onClick={() => choose(true)}>Animer quand même</Button>

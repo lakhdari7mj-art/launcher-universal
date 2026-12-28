@@ -17,7 +17,7 @@ export function ToastHost() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="pointer-events-none fixed bottom-6 left-1/2 z-70 flex w-[min(360px,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2.5"
+      className="pointer-events-none fixed bottom-6 in-data-[section=home]:bottom-28 left-1/2 z-70 flex w-[min(360px,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2.5"
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {items.map((item) => {

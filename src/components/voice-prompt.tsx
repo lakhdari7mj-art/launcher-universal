@@ -380,7 +380,7 @@ export function VoicePrompt({ open, onClose, onSubmit }: VoicePromptProps) {
                   <kbd className="kbd mr-1">Espace</kbd> pause
                 </span>
                 <span>
-                  <kbd className="kbd mr-1">↵</kbd> envoyer
+                  <kbd className="kbd mr-1">Entrée</kbd> envoyer
                 </span>
                 <span>
                   <kbd className="kbd mr-1">Échap</kbd> fermer

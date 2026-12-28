@@ -106,8 +106,8 @@ Find-Text "Disque C:"
 if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
 # Les raccourcis sont sur l'accueil.
 Open-Tab "Accueil"
-$null = Find-Text "(?m)^Ajouter$"
-$add = Find-Button "^Ajouter$" | Select-Object -First 1
+$null = Find-Text "(?m)^Ajouter un raccourci$"
+$add = Find-Button "^Ajouter un raccourci$" | Select-Object -First 1
 if (-not $add) { throw "Le bouton Ajouter des raccourcis est introuvable" }
 $add.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 $null = Find-Text "(?m)^Ajouter (?!un raccourci)"

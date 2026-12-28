@@ -884,18 +884,18 @@ struct Dock {
 }
 
 impl Dock {
-    fn change(&self, app: &tauri::AppHandle, edit: impl FnOnce(Vec<Shortcut>) -> Vec<Shortcut>) -> Result<Vec<Shortcut>, String> {
+    fn change(&self, app: &tauri::AppHandle, edit: impl FnOnce(Vec<Shortcut>) -> Result<Vec<Shortcut>, String>) -> Result<Vec<Shortcut>, String> {
         let _turn = self.turn.lock().map_err(|e| e.to_string())?;
         let file = cache_file(app, SHORTCUTS)?;
-        let list = edit(shortcuts::read(&file));
+        let list = edit(shortcuts::read(&file))?;
         shortcuts::write(&file, &list)?;
         Ok(list)
     }
 
     fn add(&self, app: &tauri::AppHandle, name: String, kind: Kind, target: String) -> Result<Vec<Shortcut>, String> {
         self.change(app, |mut list| {
-            shortcuts::add(&mut list, name, kind, target);
-            list
+            shortcuts::add(&mut list, name, kind, target)?;
+            Ok(list)
         })
     }
 }
@@ -1027,7 +1027,7 @@ fn uninstall_game(id: String, found: State<Found>) -> Result<(), String> {
 /// `ids` : les raccourcis à garder, dans l'ordre voulu.
 #[tauri::command(async)]
 fn arrange_shortcuts(ids: Vec<u64>, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
-    dock.change(&app, |list| shortcuts::arrange(list, &ids))
+    dock.change(&app, |list| Ok(shortcuts::arrange(list, &ids)))
 }
 
 #[tauri::command(async)]

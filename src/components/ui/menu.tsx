@@ -23,17 +23,17 @@ function MenuContent({ className, ...props }: React.ComponentProps<typeof Dropdo
   );
 }
 
-const ROW =
-  "flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 outline-none select-none data-[highlighted]:bg-secondary [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+const MENU_ROW =
+  "flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 outline-none select-none data-[disabled]:cursor-default data-[disabled]:opacity-40 data-[highlighted]:bg-secondary [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 function MenuItem({ className, ...props }: React.ComponentProps<typeof DropdownMenu.Item>) {
-  return <DropdownMenu.Item className={cn(ROW, className)} {...props} />;
+  return <DropdownMenu.Item className={cn(MENU_ROW, className)} {...props} />;
 }
 
 function MenuCheck({ className, children, ...props }: React.ComponentProps<typeof DropdownMenu.CheckboxItem>) {
   return (
     // Plusieurs choix d'affilée : le menu reste ouvert.
-    <DropdownMenu.CheckboxItem className={cn(ROW, "group/check", className)} onSelect={(e) => e.preventDefault()} {...props}>
+    <DropdownMenu.CheckboxItem className={cn(MENU_ROW, "group/check", className)} onSelect={(e) => e.preventDefault()} {...props}>
       <span
         aria-hidden
         className="grid size-5 shrink-0 place-items-center rounded-md field group-data-[state=checked]/check:bg-primary group-data-[state=checked]/check:bg-none"
@@ -49,4 +49,4 @@ function MenuCheck({ className, children, ...props }: React.ComponentProps<typeo
   );
 }
 
-export { Menu, MenuCheck, MenuContent, MenuItem, MenuTrigger };
+export { Menu, MENU_ROW, MenuCheck, MenuContent, MenuItem, MenuTrigger };

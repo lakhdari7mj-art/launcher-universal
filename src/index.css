@@ -219,6 +219,18 @@ html.maximized body::after { display: none; }
 }
 html.still :is(.tick-draw, .tick-pop, .settle-glow) { animation: none; }
 
+/* Dock de l'accueil : l'icône visée grandit depuis le bas, ses voisines un peu. Un clic la fait sauter. */
+@keyframes dock-hop { 30% { transform: translateY(-34%); } 58% { transform: none; } 76% { transform: translateY(-11%); } to { transform: none; } }
+.dock-icon { transform-origin: 50% 100%; transition: transform 170ms var(--ease-out), color 150ms ease; }
+.dock-hop { animation: dock-hop 620ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  html:not(.still, .light) .dock {
+    li:hover > .dock-icon:enabled { transform: scale(1.3); }
+    li:hover + li > .dock-icon:enabled, li:has(+ li:hover) > .dock-icon:enabled { transform: scale(1.12); }
+  }
+}
+html:is(.still, .light) .dock-hop { animation: none; }
+
 /* Retour tactile au clic (150ms, explicit properties). */
 @utility press {
   transition: transform 150ms var(--ease-out), background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 180ms ease;
