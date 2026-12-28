@@ -189,7 +189,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       if (by) return act({ type: "louder", by: Math.max(-100, Math.min(100, Math.round(by))) }, wary);
       return to !== null && to >= 0 && to <= 100 ? act({ type: "volume", to: Math.round(to) }, wary) : { text: "Donne un niveau entre 0 et 100, ou un changement." };
     }),
-    tool("basculer", "act", "Je règle ça…", "Active ou coupe le son, le micro, le Wi-Fi, le Bluetooth, le mode sombre ou clair de Windows, ou empêche le PC de se mettre en veille tout seul.", { quoi: one([...Object.keys(SWITCH_WORDS), "mode_clair"], "Ce qu’il faut changer."), actif: { type: "boolean", description: "Vrai pour activer, faux pour couper." } }, ["quoi", "actif"], async ({ quoi, actif }, wary) => {
+    tool("basculer", "act", "Je règle ça…", "Active ou coupe le son, le micro, le Wi-Fi, le Bluetooth, le mode sombre ou clair de Windows, ou empêche le PC de se mettre en veille tout seul. Seulement pour un réglage que la personne nomme.", { quoi: one([...Object.keys(SWITCH_WORDS), "mode_clair"], "Ce qu’il faut changer."), actif: { type: "boolean", description: "Vrai pour activer, faux pour couper." } }, ["quoi", "actif"], async ({ quoi, actif }, wary) => {
       if (word(quoi) === "mode_clair") return act({ type: "switch", name: "dark", on: !yes(actif) }, wary);
       const name = SWITCH_WORDS[word(quoi)];
       return name ? act({ type: "switch", name, on: yes(actif) }, wary) : { text: "Ce réglage n’existe pas." };
@@ -211,7 +211,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       return length && length >= 1 && length <= MAX_MINUTES ? act({ type: "timer", minutes: Math.round(length) }, wary, at ? ` Il sonnera à ${word(heure)}.` : "") : { text: "Il manque la durée. Demande pour combien de temps." };
     }),
     tool("noter", "act", "J’écris la note…", "Ajoute une ligne aux notes de l’accueil, quand la personne veut noter, retenir ou se souvenir de quelque chose. C’est ta seule mémoire : sans cet outil, rien n’est retenu.", { texte: { type: "string", description: "La note, avec les mots de la personne." } }, ["texte"], async ({ texte }, wary) => (word(texte) ? act({ type: "note", text: word(texte).slice(0, 500) }, wary) : { text: "La note est vide." })),
-    tool("alimentation", "act", "J’attends ton accord…", "Verrouille le PC, le met en veille, le redémarre ou l’éteint. L’app demande elle-même confirmation : appelle l’outil sans poser la question.", { action: one(Object.keys(POWER), "Ce qu’il faut faire.") }, ["action"], async ({ action }, wary) => {
+    tool("alimentation", "act", "J’attends ton accord…", "Verrouille la session du PC (« je pars », « verrouille tout »), le met en veille, le redémarre ou l’éteint. L’app demande elle-même confirmation : appelle l’outil sans poser la question.", { action: one(Object.keys(POWER), "Ce qu’il faut faire.") }, ["action"], async ({ action }, wary) => {
       const name = POWER[word(action) as keyof typeof POWER];
       return name ? act({ type: "power", action: name }, wary) : { text: "Cette action n’existe pas." };
     }),

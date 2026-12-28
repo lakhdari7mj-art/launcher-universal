@@ -83,3 +83,12 @@ test("garde les derniers échanges, avec les outils utilisés", () => {
   const turns: Turn[] = [{ role: "user", text: long }, { role: "assistant", text: long, used: [] }, { role: "user", text: "ferme Discord" }, { role: "assistant", text: "Fermé.", used: [{ ...call("fermer", { nom: "Discord" }), result: "Fait.", kind: "act" }] }];
   expect(remember(turns).map((w) => w.role)).toEqual(["user", "assistant", "tool", "assistant"]);
 });
+
+test("refuse une somme que personne n'a donnée", async () => {
+  const { outcome, sent } = await play([{ text: "Tu as dépensé **0,00 €**." }, { calls: [call("mails")] }, { text: "12 €" }]);
+  expect(sent[1].messages.at(-1)!.content).toContain("cette somme ne vient d'aucun outil");
+  expect(outcome.text).toBe("12 €");
+  // Une somme déjà dite se répète librement.
+  const history: Turn[] = [{ role: "user", text: "total ?" }, { role: "assistant", text: "1 286,27 €", used: [] }];
+  expect((await play([{ text: "C'est bien 1286.27 €." }], { history })).sent).toHaveLength(1);
+});
