@@ -41,6 +41,7 @@ export type Progress = { text: string; actions: Action[]; used: Used[]; step: st
 export type Outcome = Progress & { ask?: Action[]; trouble?: AiTrouble };
 
 const MAX_STEPS = 6;
+const MAX_NUDGES = 2;
 const MAX_HISTORY = 8000;
 const MAX_RESULT = 10_000;
 /** Le résultat d'un outil déjà utilisé : la réponse qui l'a suivi en dit l'essentiel. */
@@ -92,6 +93,14 @@ export const declare = (tools: Tool[]) => tools.map(({ name, description, parame
 
 const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est (?:fait|noté|enregistré|réglé)|je (?:m['’]en |me )souviendrai|je retiens |je (?:lance|ferme|coupe|ouvre) )/i;
 
+const SUMS = /\d+(?:[ \u00a0\u202f.]\d{3})*(?:[.,]\d+)?(?=\s*(?:€|euros?\b))/gi;
+/** Une somme que ni la personne ni un outil n'a donnée : le modèle l'a inventée, ou calculée de tête. */
+const unfounded = (text: string, messages: Wire[]) => {
+  const digits = (some: string) => some.replace(/[\s\u00a0\u202f]/g, "").replace(".", ",");
+  const given = digits(messages.filter((m) => m.role !== "system").map((m) => m.content).join("|"));
+  return (text.match(SUMS) ?? []).some((sum) => !given.includes(digits(sum)));
+};
+
 export type Request = {
   rules: string;
   /** L'instant présent. Placé avec la dernière demande : le début ne bouge pas, et le modèle le relit d'un coup. */
@@ -115,7 +124,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
   const now: Progress = { text: "", actions: [], used: [], step: null };
   const show = () => onProgress({ ...now, actions: [...now.actions], used: [...now.used] });
   let wary = !clear && history.some(tainted);
-  let nudged = false;
+  let nudges = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     now.text = "";
@@ -130,16 +139,19 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     if (reply.calls.length === 0) {
       now.text = now.text.trim();
       const acted = now.actions.length > 0 || now.used.some((u) => u.kind === "act");
-      if (!acted && !nudged && CLAIMS.test(now.text)) {
-        // Dire qu'une chose est faite sans l'avoir faite est la pire réponse.
-        nudged = true;
-        messages.push({ role: "assistant", content: now.text }, { role: "user", content: "(Rappel de l'app : aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas.)" });
-        continue;
-      }
-      if (now.text) return { ...now, step: null };
-      if (now.actions.length || nudged) return { ...now, step: null };
-      nudged = true;
-      messages.push({ role: "user", content: "(Rappel de l'app : ta réponse était vide. Réponds à la demande.)" });
+      // Dire qu'une chose est faite sans l'avoir faite, ou inventer une somme, sont les pires réponses.
+      const wrong =
+        !acted && CLAIMS.test(now.text)
+          ? "aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas"
+          : !now.used.length && unfounded(now.text, messages)
+            ? "cette somme ne vient d'aucun outil. Appelle l'outil qui la connaît, puis réponds"
+            : !now.text && !now.actions.length
+              ? "ta réponse était vide. Réponds à la demande, avec un outil si elle demande une action"
+              : null;
+      if (!wrong || nudges === MAX_NUDGES) return { ...now, step: null };
+      nudges++;
+      if (now.text) messages.push({ role: "assistant", content: now.text });
+      messages.push({ role: "user", content: `(Rappel de l'app : ${wrong}.)` });
       continue;
     }
     messages.push(calling(reply.calls, now.text));
