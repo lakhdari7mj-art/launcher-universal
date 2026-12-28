@@ -266,7 +266,10 @@ export function PerfSummary({ onOpen, className }: { onOpen: () => void; classNa
         className="group flex h-full w-full cursor-pointer flex-col gap-4 rounded-[inherit] p-6 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
       >
         <span className="flex min-h-11 items-center justify-between text-lg font-medium">
-          Ton PC
+          <span className="flex items-center gap-3">
+            <TitleIcon icon={Activity} />
+            Ton PC
+          </span>
           <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
         </span>
         {!now && (failed ? <span className="text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="h-24 w-full bg-secondary" />)}
