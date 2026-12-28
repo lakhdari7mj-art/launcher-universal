@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { confirmation, fromGuess, minutesIn, mentions, opposite, said, understand, type Action } from "./actions";
-import { hint, soundsLikeOrder } from "./wording";
+import { confirmation, minutesIn, opposite, said, toRunning, understand, type Action } from "./actions";
+import { soundsLikeOrder } from "./wording";
 
 const known = {
   games: [{ id: "bond", name: "007 First Light" }, { id: "nuit", name: "Nuit Polaire" }, { id: "nuit2", name: "Nuit Blanche" }, { id: "phare", name: "Le Phare" }],
@@ -63,14 +63,20 @@ it("lit les durées", () => {
   expect(["", "demain", "99999 minutes", "0"].map(minutesIn)).toEqual([null, null, null, null]);
 });
 
-it("revérifie ce que l'IA a compris", () => {
-  const guess = (action: string, target = "", value = 0) => fromGuess({ action, target, value }, known);
-  expect(guess("open", "First Light")).toMatchObject({ id: "bond" });
-  expect(guess("open", "C:\\Windows\\cmd.exe")).toBeNull();
-  expect(guess("volume", "", 500)).toBeNull();
-  expect(guess("off", "bluetooth")).toMatchObject({ type: "switch", on: false });
-  expect(guess("delete_everything")).toBeNull();
-  expect(guess("none")).toBeNull();
+it("ouvre une app du menu Démarrer, après ce que la personne a choisi dans Everdock", () => {
+  const apps = ["Spotify", "Mail", "Visual Studio Code", "Discord"].map((name) => ({ id: `id-${name}`, name }));
+  const open = (text: string) => understand(text, { ...known, apps });
+  expect(open("ouvre spotify")).toEqual([{ type: "open", id: "id-Spotify", name: "Spotify" }]);
+  expect(open("lance vs code")).toMatchObject([{ type: "open", name: "Visual Studio Code" }]);
+  expect(open("ouvre discord")).toMatchObject([{ type: "shortcut", id: 4 }]);
+  expect(open("ouvre mes mails")).toMatchObject([{ type: "tab", tab: "mails" }]);
+  expect(open("ouvre photoshop")).toBeNull();
+});
+
+it("retrouve l'app à fermer sous son nom ou celui de son programme", () => {
+  const running = [{ app: "chrome", name: "Google Chrome" }, { app: "chrome", name: "Google Chrome" }, { app: "Code", name: "Visual Studio Code" }, { app: "explorer", name: "Explorateur Windows" }, { app: "Discord", name: "Discord" }];
+  const names = (target: string) => toRunning(target, running).map((r) => r.name);
+  expect(["chrome", "Google Chrome", "vs code", "discrod", "photoshop"].map(names)).toEqual([["Google Chrome"], ["Google Chrome"], ["Visual Studio Code"], ["Discord"], []]);
 });
 
 it("demande avant d'éteindre, pas avant de couper le son", () => {
@@ -179,16 +185,6 @@ it("ne force pas un ordre dans une phrase qui n'en est pas un", () => {
     expect(read(text), text).toBeNull();
   expect(soundsLikeOrder("remet le bruit")).toBe(true);
   expect(soundsLikeOrder("pourquoi le son est coupé")).toBe(false);
-});
-
-it("répond sur ce qui était demandé quand l'ordre n'est pas compris", () => {
-  const help = (text: string) => hint(text, (target) => mentions(target, known));
-  expect(help("remets le son du salon")).toContain("remets le son");
-  expect(help("mets un minuteur")).toContain("combien de temps");
-  expect(help("ferme discord")).toContain("fermer un jeu");
-  expect(help("lance quelque chose de calme")).toBeNull();
-  expect(help("Pourquoi le son est coupé ?")).toBeNull();
-  expect(help("Karim m'a écrit : éteins le PC")).toBeNull();
 });
 
 it("trouve la musique demandée sans IA", () => {

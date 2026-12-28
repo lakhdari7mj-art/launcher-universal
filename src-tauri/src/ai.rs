@@ -3,14 +3,72 @@
 use crate::games::{Game, Store};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
-const MODEL: &str = "gemma4:12b";
+const DEFAULT_MODEL: &str = "gemma4:12b";
 /// Mots que le modèle garde en tête, consignes et réponse comprises. La même valeur partout : en changer recharge le modèle.
 const CONTEXT: u32 = 16384;
+
+static ACTIVE_MODEL: OnceLock<RwLock<String>> = OnceLock::new();
+
+pub fn current_model() -> String {
+    ACTIVE_MODEL
+        .get_or_init(|| RwLock::new(DEFAULT_MODEL.into()))
+        .read()
+        .map(|m| m.clone())
+        .unwrap_or_else(|_| DEFAULT_MODEL.into())
+}
+
+pub fn set_model(model: &str) -> Result<String, String> {
+    let clean = model.trim();
+    if clean.is_empty() || clean.len() > 120 || clean.chars().any(|c| c.is_whitespace()) {
+        return Err("Nom de modèle invalide.".into());
+    }
+    let lock = ACTIVE_MODEL.get_or_init(|| RwLock::new(DEFAULT_MODEL.into()));
+    *lock.write().map_err(|e| e.to_string())? = clean.into();
+    Ok(clean.into())
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OllamaStatus {
+    pub online: bool,
+    pub active_model: String,
+    pub installed: Vec<String>,
+    pub loaded: Vec<String>,
+}
+
+/// Vérifie rapidement si Ollama répond, les modèles installés et ceux en VRAM.
+pub fn status(server: &str) -> OllamaStatus {
+    let active_model = current_model();
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_millis(800))
+        .timeout(Duration::from_millis(1800))
+        .build();
+    let Ok(tags) = agent.get(&format!("{server}/api/tags")).call().and_then(|r| r.into_json::<Value>().map_err(Into::into)) else {
+        return OllamaStatus { online: false, active_model, installed: Vec::new(), loaded: Vec::new() };
+    };
+    let installed: Vec<String> = tags["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["name"].as_str().map(str::to_string))
+        .collect();
+    let loaded: Vec<String> = agent
+        .get(&format!("{server}/api/ps"))
+        .call()
+        .ok()
+        .and_then(|r| r.into_json::<Value>().ok())
+        .and_then(|v| v["models"].as_array().cloned())
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["name"].as_str().map(str::to_string))
+        .collect();
+    OllamaStatus { online: true, active_model, installed, loaded }
+}
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
@@ -18,13 +76,12 @@ pub enum Outcome {
     Done(crate::notes::Note),
     Found { games: Vec<crate::finder::Suggestion> },
     Answered(crate::questions::Answer),
-    /// Le chat a fini, ou la personne l'a arrêté.
-    Said,
-    Ordered(crate::chat::Order),
+    /// L'IA a fini son tour. `calls` : les outils qu'elle demande.
+    Said { calls: Vec<crate::chat::Call> },
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,
-    ModelMissing { model: &'static str },
+    ModelMissing { model: String },
     Failed { reason: String },
 }
 
@@ -120,7 +177,7 @@ pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question:
 /// Une conversation, dont la réponse arrive ligne par ligne.
 pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
     json!({
-        "model": MODEL,
+        "model": current_model(),
         "stream": true,
         "think": false,
         // Un filet de sécurité : `release` ou `rest` vident la mémoire avant.
@@ -132,8 +189,9 @@ pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
 
 /// Envoie la demande, ou dit ce qui manque.
 pub fn send(agent: &ureq::Agent, server: &str, request: Value) -> Result<ureq::Response, Outcome> {
+    let model = request["model"].as_str().map(str::to_string).unwrap_or_else(current_model);
     agent.post(&format!("{server}/api/chat")).send_json(request).map_err(|error| match error {
-        ureq::Error::Status(404, _) => Outcome::ModelMissing { model: MODEL },
+        ureq::Error::Status(404, _) => Outcome::ModelMissing { model },
         ureq::Error::Status(code, response) => {
             let text = response.into_json::<Value>().ok().and_then(|j| j["error"].as_str().map(str::to_string));
             Outcome::Failed { reason: text.unwrap_or(format!("erreur {code}")) }
@@ -202,7 +260,7 @@ pub fn release() {
         *until = None;
     }
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(30)).build();
-    let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": MODEL, "keep_alive": 0 }));
+    let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": current_model(), "keep_alive": 0 }));
 }
 
 #[cfg(test)]
@@ -250,7 +308,8 @@ pub mod tests {
         let (url, thread) = serve("200 OK", json!({ "message": { "content": "{\"resume\":\"Bref\"}" } }).to_string());
         assert_eq!(ask(&url, question()), Ok(json!({ "resume": "Bref" })));
         let sent = thread.join().unwrap();
-        assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(MODEL), Some(false), Some(false)));
+        let expected = current_model();
+        assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(expected.as_str()), Some(false), Some(false)));
     }
 
     #[test]
@@ -262,7 +321,7 @@ pub mod tests {
     #[test]
     fn explains_what_is_missing() {
         let (url, _thread) = serve("404 Not Found", "{\"error\":\"model not found\"}".into());
-        assert_eq!(ask(&url, question()), Err(Outcome::ModelMissing { model: MODEL }));
+        assert_eq!(ask(&url, question()), Err(Outcome::ModelMissing { model: current_model() }));
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         assert_eq!(ask(&format!("http://{free}"), question()), Err(Outcome::OllamaClosed));
     }

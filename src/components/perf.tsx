@@ -1,4 +1,4 @@
-import { Activity, ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, CircuitBoard, Cpu, HardDrive, MemoryStick, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
@@ -67,59 +67,45 @@ function Gauge({ value, alert, color: customColor, className }: { value: number;
   );
 }
 
-/** Le dessin en haut, le chiffre en bas à gauche, le détail à droite. */
-function Metric({
-  title,
-  about,
-  value,
-  unit,
-  direction,
-  detail,
-  alert,
-  children,
-}: {
-  title: string;
-  about?: string;
-  value: string;
-  unit?: string;
-  direction?: ReturnType<typeof trend>;
-  detail?: React.ReactNode;
-  alert?: boolean;
-  children: React.ReactNode;
-}) {
-  const Arrow = direction === "up" ? ArrowUp : ArrowDown;
+/** Tout ce qui concerne un composant, dans une seule case. */
+function Group({ title, about, Icon, className, children }: { title: string; about?: string; Icon: LucideIcon; className?: string; children: React.ReactNode }) {
   return (
-    <section className="tile flex min-w-0 flex-col rounded-xl p-5">
-      <h3>{title}</h3>
-      <p className="mt-0.5 truncate text-sm text-muted-foreground" title={about}>
-        {about || "\u00a0"}
-      </p>
-      <div className="my-5 flex flex-1 flex-col justify-end">{children}</div>
-      <div className="flex items-end justify-between gap-3">
-        <p className={cn("flex shrink-0 items-baseline gap-1.5", alert && "text-destructive")}>
-          <span className="text-[44px] leading-none font-light tracking-[-0.03em] tabular-nums">{value}</span>
-          <span className="text-foreground/75">{unit}</span>
-          {direction && <Arrow role="img" aria-label={direction === "up" ? "En hausse" : "En baisse"} strokeWidth={1.75} className="size-4 self-center text-live" />}
-        </p>
-        <p className="min-w-0 pb-0.5 text-right text-sm leading-snug text-muted-foreground tabular-nums">{detail}</p>
+    <section className={cn("tile flex min-w-0 flex-col gap-5 rounded-xl p-5", className)}>
+      <div className="flex items-center gap-3.5">
+        <Icon aria-hidden strokeWidth={1.4} className="size-6 shrink-0 text-live" />
+        <div className="min-w-0">
+          <h3 className="leading-tight">{title}</h3>
+          <p className="truncate text-sm text-muted-foreground" title={about}>
+            {about}
+          </p>
+        </div>
       </div>
+      {children}
     </section>
   );
 }
 
-/** Une petite case : un nom, un chiffre, une précision. */
-function Small({ title, value, unit, detail, alert, children }: { title: string; value: string; unit?: string; detail?: string; alert?: boolean; children?: React.ReactNode }) {
+function Figure({ value, unit, direction, alert, small }: { value: string; unit?: string; direction?: ReturnType<typeof trend>; alert?: boolean; small?: boolean }) {
+  const Arrow = direction === "up" ? ArrowUp : ArrowDown;
   return (
-    <li className="tile flex min-w-0 flex-[1_1_210px] flex-col gap-2.5 rounded-xl px-5 py-4">
-      <h3 className="text-sm">{title}</h3>
-      <div className="flex items-end justify-between gap-3">
-        <p className={cn("shrink-0", alert && "text-destructive")}>
-          <span className="text-[28px] leading-none font-light tracking-[-0.02em] tabular-nums">{value}</span> <span className="text-sm text-foreground/75">{unit}</span>
-        </p>
-        <p className="text-right text-sm leading-tight text-muted-foreground tabular-nums">{detail}</p>
-      </div>
-      {children}
-    </li>
+    <p className={cn("flex shrink-0 items-baseline gap-1.5", alert && "text-destructive")}>
+      <span className={cn("leading-none font-light tracking-[-0.03em] tabular-nums", small ? "text-[28px]" : "text-[44px]")}>{value}</span>
+      <span className={cn("text-foreground/75", small && "text-sm")}>{unit}</span>
+      {direction && <Arrow role="img" aria-label={direction === "up" ? "En hausse" : "En baisse"} strokeWidth={1.75} className="size-4 self-center text-live" />}
+    </p>
+  );
+}
+
+/** Une ligne : un nom, une valeur, une barre. */
+function Line({ title, value, percent, alert }: { title: string; value: string; percent: number | null; alert?: boolean }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-foreground/80">{title}</span>
+        <span className={cn("tabular-nums", alert ? "text-destructive" : percent === null && "text-muted-foreground")}>{value}</span>
+      </p>
+      {percent !== null && <Bar value={percent} full={alert} />}
+    </div>
   );
 }
 
@@ -162,81 +148,82 @@ export function PerfPanel() {
   );
 }
 
+const UNKNOWN = "Non disponible";
+
 function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
   const memory = share(now.memoryUsed, now.memoryTotal);
-  const gpu = now.gpu;
+  const { gpu } = now;
   const [rate, rateUnit] = split(formatRate(now.down));
   const [sent, sentUnit] = split(formatRate(now.up));
   const busiest = Math.max(LEAST_RATE, ...all.flatMap((p) => [p.down, p.up]));
+  const loads = all.flatMap((p) => p.gpu?.load ?? []);
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric
-          title="Processeur"
-          about={shortName(now.cpuName)}
-          value={String(Math.round(now.cpu))}
-          unit="%"
-          direction={trend(all.map((p) => p.cpu), 3)}
-          detail={`${now.threads} fils de calcul`}
-        >
-          <Curve values={all.map((p) => p.cpu)} top={100} />
-        </Metric>
-        <Metric
-          title="Carte graphique"
-          about={gpu?.name ?? "Aucune mesure disponible"}
-          value={gpu ? String(Math.round(gpu.load)) : "?"}
-          unit={gpu ? "%" : undefined}
-          direction={trend(all.map((p) => p.gpu?.load ?? 0), 3)}
-          detail={gpu && `${formatSize(gpu.memoryUsed)} sur ${formatSize(gpu.memoryTotal)}`}
-        >
-          <Gauge value={gpu?.load ?? 0} />
-        </Metric>
-        <Metric
-          title="Mémoire"
-          about={`${formatSize(now.memoryTotal)} au total`}
-          value={String(Math.round(memory))}
-          unit="%"
-          direction={trend(all.map((p) => share(p.memoryUsed, p.memoryTotal)), 1)}
-          alert={memory >= FULL}
-          detail={`${formatSize(now.memoryUsed)} utilisés`}
-        >
-          <Gauge value={memory} alert={memory >= FULL} />
-        </Metric>
-        <Metric
-          title="Réseau"
-          about="Réception, et envoi en pointillé"
-          value={rate}
-          unit={rateUnit}
-          direction={trend(all.map((p) => p.down), LEAST_RATE / 5)}
-        >
-          <Curve values={all.map((p) => p.down)} second={all.map((p) => p.up)} top={busiest} />
-        </Metric>
-      </div>
-      <ul className="flex flex-wrap gap-4">
-        {gpu && gpu.temperature !== null && (
-          <Small
-            title="Température graphique"
-            value={String(Math.round(gpu.temperature))}
-            unit="°C"
-            alert={gpu.temperature >= HOT}
-            detail={gpu.temperature >= HOT ? "Elle chauffe beaucoup" : "Normale"}
-          >
-            <Bar value={gpu.temperature} full={gpu.temperature >= HOT} />
-          </Small>
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+      <Group title="Processeur" about={`${shortName(now.cpuName)}, ${now.threads} fils de calcul`} Icon={Cpu} className="xl:col-span-2">
+        <Curve values={all.map((p) => p.cpu)} top={100} />
+        <Figure value={String(Math.round(now.cpu))} unit="%" direction={trend(all.map((p) => p.cpu), 3)} />
+      </Group>
+
+      <Group title="Carte graphique" about={gpu?.name ?? "Aucune mesure disponible"} Icon={CircuitBoard} className="xl:col-span-2">
+        {gpu && (
+          <>
+            <div className="flex flex-1 items-center gap-6">
+              {gpu.load === null ? <p className="text-muted-foreground">Charge non disponible</p> : <Figure value={String(Math.round(gpu.load))} unit="%" direction={trend(loads, 3)} />}
+              {gpu.load !== null && <Gauge value={gpu.load} className="h-24 min-w-0 flex-1" />}
+            </div>
+            <Line title="Mémoire" value={gpu.memoryUsed === null ? UNKNOWN : `${formatSize(gpu.memoryUsed)} sur ${formatSize(gpu.memoryTotal)}`} percent={gpu.memoryUsed === null ? null : share(gpu.memoryUsed, gpu.memoryTotal)} />
+            <Line
+              title="Température"
+              value={gpu.temperature === null ? UNKNOWN : `${Math.round(gpu.temperature)} °C${gpu.temperature >= HOT ? ", elle chauffe beaucoup" : ""}`}
+              percent={gpu.temperature}
+              alert={gpu.temperature !== null && gpu.temperature >= HOT}
+            />
+          </>
         )}
-        {now.drives.map((d) => {
-          const used = share(d.total - d.free, d.total);
-          return (
-            <Small key={d.name} title={`Disque ${d.name}`} value={String(Math.round(used))} unit="%" alert={used >= FULL} detail={`${formatSize(d.free)} libres sur ${formatSize(d.total)}`}>
-              <Bar value={used} full={used >= FULL} />
-            </Small>
-          );
-        })}
-        <Small title="Envoi" value={sent} unit={sentUnit}>
-          <Bar value={share(now.up, busiest)} />
-        </Small>
-      </ul>
-    </>
+      </Group>
+
+      <Group title="Mémoire" about={`${formatSize(now.memoryTotal)} au total`} Icon={MemoryStick} className="xl:col-span-2">
+        <Gauge value={memory} alert={memory >= FULL} className="my-auto" />
+        <div className="flex items-end justify-between gap-3">
+          <Figure value={String(Math.round(memory))} unit="%" direction={trend(all.map((p) => share(p.memoryUsed, p.memoryTotal)), 1)} alert={memory >= FULL} />
+          <p className="pb-0.5 text-right text-sm text-muted-foreground tabular-nums">{formatSize(now.memoryUsed)} utilisés</p>
+        </div>
+      </Group>
+
+      <Group title="Stockage" about={now.drives.length > 1 ? `${now.drives.length} disques` : "1 disque"} Icon={HardDrive} className="xl:col-span-3">
+        <ul className="flex flex-1 flex-col justify-evenly gap-5">
+          {now.drives.map((d) => {
+            const used = share(d.total - d.free, d.total);
+            return (
+              <li key={d.name} className="flex flex-col gap-2.5">
+                <div className="flex items-end justify-between gap-3">
+                  <span>Disque {d.name}</span>
+                  <Figure small value={String(Math.round(used))} unit="%" alert={used >= FULL} />
+                </div>
+                <Bar value={used} full={used >= FULL} />
+                <p className="text-sm text-muted-foreground tabular-nums">
+                  {formatSize(d.free)} libres sur {formatSize(d.total)}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      </Group>
+
+      <Group title="Réseau" about="Réception en plein, envoi en pointillé" Icon={ArrowDownUp} className="md:col-span-2 xl:col-span-3">
+        <Curve values={all.map((p) => p.down)} second={all.map((p) => p.up)} top={busiest} />
+        <div className="grid grid-cols-2 gap-5">
+          <div>
+            <p className="mb-2 text-sm text-foreground/80">Réception</p>
+            <Figure small value={rate} unit={rateUnit} />
+          </div>
+          <div>
+            <p className="mb-2 text-sm text-foreground/80">Envoi</p>
+            <Figure small value={sent} unit={sentUnit} />
+          </div>
+        </div>
+      </Group>
+    </div>
   );
 }
 
@@ -255,7 +242,7 @@ export function Bar({ value, full }: { value: number; full?: boolean }) {
 export function PerfSummary({ onOpen, className }: { onOpen: () => void; className?: string }) {
   const { value, failed } = perf.use();
   const now = value?.at(-1);
-  const main: [string, number, string | undefined][] = now
+  const main: [string, number | null, string | undefined][] = now
     ? [
         ["Processeur", now.cpu, undefined],
         ["Mémoire", share(now.memoryUsed, now.memoryTotal), undefined],
@@ -281,8 +268,8 @@ export function PerfSummary({ onOpen, className }: { onOpen: () => void; classNa
           {main.map(([name, load, extra]) => (
             <span key={name} className="min-w-0 text-center">
               <span className="relative block">
-                <Gauge value={load} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
-                <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{percent(load)}</span>
+                <Gauge value={load ?? 0} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
+                <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{load === null ? "?" : percent(load)}</span>
               </span>
               <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>
               <span className="block text-sm text-muted-foreground tabular-nums">{extra ?? "\u00a0"}</span>

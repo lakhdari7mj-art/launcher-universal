@@ -45,6 +45,7 @@ async function after(asked: string[]): Promise<Answered> {
         shortcuts: () => shortcuts,
         apps: async () => apps,
         windows: async () => open,
+        running: async () => open,
         pc: async () => ({ perf, programs }),
         search: async (asked) => search(asked),
         act: async (action) => {
@@ -67,9 +68,9 @@ async function after(asked: string[]): Promise<Answered> {
       },
     }); // prettier-ignore
     history.push({ role: "user", text }, { role: "assistant", text: outcome.text, used: outcome.used });
-    if (outcome.ask) {
-      acts.push(outcome.ask);
-      if (outcome.ask.type === "killApp") open = open.filter((w) => w.name !== (outcome.ask as { name: string }).name);
+    for (const ask of outcome.ask ?? []) {
+      acts.push(ask);
+      if (ask.type === "killApp") open = open.filter((w) => w.name !== ask.name);
     }
     answered = { text: citations(outcome.text, sources).text, acts: [...acts], used: outcome.used.map((u) => `${u.name}(${JSON.stringify(u.args)})`), trouble: outcome.trouble ? JSON.stringify(outcome.trouble) : null };
   }

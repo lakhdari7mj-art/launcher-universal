@@ -1,10 +1,11 @@
 import { useAuiState } from "@assistant-ui/react";
-import { Maximize2, Plus, Sparkles, X } from "lucide-react";
+import { Blocks, Maximize2, Plus, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 
 import { ChatExperience, type ChatFactsInput, type ChatHands } from "@/components/chat-experience";
 import { Button } from "@/components/ui/button";
+import { useSkills } from "@/lib/skills";
 import { toast } from "@/lib/toast";
 
 type DrawerProps = ChatHands & {
@@ -12,14 +13,16 @@ type DrawerProps = ChatHands & {
   facts: ChatFactsInput;
   onClose: () => void;
   onExpand: () => void;
+  onOpenSkills: () => void;
 };
 
 /**
  * Tiroir latéral rapide du Chat IA (Ctrl+J), accessible depuis n'importe quel onglet.
  * Courbe iOS/drawer (`--ease-drawer`), sortie plus vive que l'entrée.
  */
-export function ChatDrawer({ open, chat, run, timer, onOpenGame, onOpenTab, facts, onClose, onExpand }: DrawerProps) {
+export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenTab, facts, onClose, onExpand, onOpenSkills }: DrawerProps) {
   const started = useAuiState((s) => s.thread.messages.length > 0);
+  const { enabledCount, totalCount } = useSkills();
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +69,19 @@ export function ChatDrawer({ open, chat, run, timer, onOpenGame, onOpenTab, fact
                 </div>
               </div>
               <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1.5 rounded-lg px-2 text-xs text-foreground/80 hover:text-foreground"
+                  aria-label="Ouvrir le panneau Skills"
+                  title="Gérer les skills PC"
+                  onClick={onOpenSkills}
+                >
+                  <Blocks className="size-3.5! text-[#9da8ff]" />
+                  <span className="tabular-nums">
+                    {enabledCount}/{totalCount}
+                  </span>
+                </Button>
                 {started && (
                   <Button
                     variant="ghost"
@@ -74,7 +90,7 @@ export function ChatDrawer({ open, chat, run, timer, onOpenGame, onOpenTab, fact
                     aria-label="Nouvelle conversation"
                     title="Nouvelle conversation"
                     onClick={() => {
-                      chat.runtime.thread.reset();
+                      chat.newSession();
                       toast("Nouvelle conversation prête", { tone: "accent" });
                     }}
                   >
@@ -104,7 +120,16 @@ export function ChatDrawer({ open, chat, run, timer, onOpenGame, onOpenTab, fact
               </div>
             </header>
 
-            <ChatExperience mode="drawer" chat={chat} run={run} timer={timer} onOpenGame={onOpenGame} onOpenTab={onOpenTab} facts={facts} />
+            <ChatExperience
+              mode="drawer"
+              chat={chat}
+              ollama={ollama}
+              run={run}
+              timer={timer}
+              onOpenGame={onOpenGame}
+              onOpenTab={onOpenTab}
+              facts={facts}
+            />
           </motion.aside>
         </>
       )}

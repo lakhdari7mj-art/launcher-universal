@@ -6,9 +6,6 @@ import { sampleApps, sampleShortcuts } from "./samples";
 export type Shortcut = { id: number; name: string; kind: "app" | "file" | "folder" | "site"; target: string };
 export type InstalledApp = { id: string; name: string };
 
-/** Une app qui a une fenêtre. Son titre n'est pas lu : celui de Spotify donne le morceau en cours. */
-export type OpenApp = { id: string; name: string; game?: boolean };
-
 export type Shortcuts = ReturnType<typeof useShortcuts>;
 
 export function useShortcuts() {
@@ -54,8 +51,6 @@ export function knownApps(): Promise<InstalledApp[]> {
   }
   return known;
 }
-
-export const openApps = () => (isTauri() ? invoke<OpenApp[]>("get_open_apps").catch(() => []) : Promise.resolve<OpenApp[]>([{ id: "musique", name: "Musique" }, { id: "navigateur", name: "Navigateur" }]));
 
 /** Largeur sur quatre octets, puis les pixels : dessinés une fois, gardés en image. */
 async function draw(bytes: ArrayBuffer): Promise<string | null> {

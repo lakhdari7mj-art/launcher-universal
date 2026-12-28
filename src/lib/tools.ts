@@ -1,16 +1,19 @@
-import { confirmation, matching, MAX_MINUTES, SETTINGS, TAB_NAMES, toClose, toOpen, type Action, type Tab } from "./actions";
+import { confirmation, matching, MAX_MINUTES, quote, SETTINGS, TAB_NAMES, toOpen, toRunning, type Action, type Tab } from "./actions";
 import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
-import type { Call, Result, Tool } from "./engine";
+import { ASKED, type Call, type Result, type Tool } from "./engine";
 import { formatDealEnd, formatLastPlayed, formatPlaytime, formatPrice, formatRate, formatSize, normalize } from "./format";
 import type { Game } from "./library";
 import type { MailState } from "./mails";
+import type { Extension } from "./mcp";
 import { periodIn, spent, unreadMonths, type Period } from "./money";
 import type { Perf, Program, Switches } from "./pc";
 import { localDay } from "./planning";
 import { parcels } from "./purchases";
-import type { Source } from "./questions";
-import type { InstalledApp, OpenApp, Shortcut } from "./shortcuts";
+import type { Amount, Source } from "./questions";
+import { getRoutine, type RoutineId } from "./routines";
+import type { InstalledApp, Shortcut } from "./shortcuts";
+import type { PowerPlanMode, RunningApp, SnapSide, WindowInfo } from "./skills";
 import { SPENDING_NAMES, SPENDINGS, type Spending } from "./spending";
 import { monthly, next, subscriptions } from "./subscriptions";
 import { sky, type WeatherState } from "./weather";
@@ -34,9 +37,16 @@ export type World = {
   facts: () => Facts;
   shortcuts: () => Shortcut[];
   apps: () => Promise<InstalledApp[]>;
-  open: () => Promise<OpenApp[]>;
+  /** Les fenêtres ouvertes. Jamais leur titre : celui de Spotify est le morceau en cours, que l'IA n'a pas le droit de lire. */
+  windows: () => Promise<Omit<WindowInfo, "title">[]>;
+  /** Les apps qui tournent, avec ou sans fenêtre. */
+  running: () => Promise<RunningApp[]>;
   pc: () => Promise<{ perf: Perf | null; programs: Program[] }>;
   search: (search: MailSearch) => Promise<{ mails: FoundMail[]; found: number; missing: string | null }>;
+  /** Les paiements trouvés dans les mails de mois que l'app n'a pas encore lus. */
+  total?: (question: string, period: Period) => Promise<Amount[] | null>;
+  /** Les outils des serveurs MCP activés. */
+  extensions?: () => Promise<Extension[]>;
   act: (action: Action) => Promise<Done>;
 };
 
@@ -52,8 +62,13 @@ const MUSIC = { lecture: "play", pause: "pause", suivant: "next", precedent: "pr
 const PAGES: Record<string, Tab> = { accueil: "home", pc: "pc", mails: "mails", planning: "planning", colis: "parcels", budget: "budget", jeux: "games", boutique: "shop" };
 const WINDOWS: Record<string, keyof typeof SETTINGS> = { son: "sound", ecran: "display", bluetooth: "bluetooth", mises_a_jour: "update", gestionnaire_des_taches: "tasks" };
 
+const MOVES: Record<string, "focus" | "minimize" | "maximize"> = { premier_plan: "focus", reduire: "minimize", agrandir: "maximize" };
+const SIDES: Record<string, SnapSide> = { gauche: "left", droite: "right", haut: "top", bas: "bottom" };
+const MODES: Record<string, { routine: RoutineId } | { plan: PowerPlanMode }> = { focus: { routine: "focus" }, jeu: { routine: "gaming" }, soir: { routine: "evening" }, reunion: { routine: "meeting" }, haute_performance: { plan: "high" }, equilibre: { plan: "balanced" }, economie: { plan: "saver" } };
+
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const list = (title: string, lines: string[], none: string) => (lines.length ? `${title}\n${lines.map((l) => `- ${oneLine(l)}`).join("\n")}` : none);
+const names = (all: RunningApp[]) => [...new Set(all.map((a) => a.name))].join(", ");
 const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 /** Le modèle écrit parfois un nombre entre guillemets. */
 const number = (value: unknown) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -84,8 +99,8 @@ const UNREADABLE: Result = { text: "Période non comprise. Écris-la autrement, 
 export function makeTools(world: World, sources: Source[] = []): Tool[] {
   const act = async (action: Action, wary: boolean, more = ""): Promise<Result> => {
     const asked = confirmation(action);
-    if (asked) return { text: "La personne doit d’abord dire oui.", ask: { action, question: asked.question } };
-    if (wary) return { text: "La personne doit d’abord dire oui.", ask: { action, question: `${wanting(action)} Dis-moi oui et je le fais.` } };
+    if (asked) return { text: ASKED, ask: { action, question: asked.question } };
+    if (wary) return { text: ASKED, ask: { action, question: wanting(action) } };
     const { text, executed } = await world.act(action);
     return { text: `${executed ? "Fait. " : "Pas fait. "}${text}${more}`, done: executed ?? undefined };
   };
@@ -113,13 +128,59 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       if (owned.length) return { text: `${owned[0].name} est dans la bibliothèque, mais n’est pas installé.` };
       return { text: `Rien n’est ouvert : « ${word(nom)} » n’est pas installé sous ce nom. Si une de ces apps est sûrement celle voulue, rappelle l’outil avec son nom exact. Sinon, dis que tu ne la trouves pas.\nJeux : ${games.map((g) => g.name).slice(0, MAX_NAMES).join(", ")}\nRaccourcis : ${shortcuts.map((s) => s.name).join(", ")}\nApps : ${apps.map((a) => a.name).slice(0, MAX_NAMES).join(", ")}` };
     }),
-    tool("fermer", "act", "Je ferme…", "Ferme une app ouverte, comme en cliquant sur sa croix. Pour plusieurs apps, un appel par app.", { nom: { type: "string", description: "Le nom de l’app." } }, ["nom"], async ({ nom }, wary) => {
-      const open = await world.open();
-      const found = toClose(word(nom), { games: world.facts().games, shortcuts: [], open });
-      if (found?.type === "which") return { text: `Rien n’est fermé : plusieurs noms correspondent. Demande lequel : ${found.names.join(", ")}.` };
-      if (found) return act(found, wary);
-      return { text: `Rien n’est fermé : aucune fenêtre ouverte ne s’appelle « ${word(nom)} ». Fenêtres ouvertes : ${open.map((o) => o.name).join(", ") || "aucune"}. Si l’une d’elles est sûrement celle voulue, rappelle l’outil avec son nom exact. Sinon, dis que cette app n’est pas ouverte.` };
+    tool("fermer", "act", "Je ferme…", "Ferme une app qui tourne. Pour plusieurs apps, un appel par app. L’app demande elle-même confirmation.", { nom: { type: "string", description: "Le nom de l’app." } }, ["nom"], async ({ nom }, wary) => {
+      const running = await world.running();
+      const found = toRunning(word(nom), running);
+      if (found.length > 1) return { text: `Rien n’est fermé : plusieurs noms correspondent. Demande lequel : ${names(found)}.` };
+      if (found.length) return act({ type: "killApp", name: found[0].name, app: found[0].app }, wary);
+      return { text: `Rien n’est fermé : aucune app ouverte ne s’appelle « ${word(nom)} ». Apps avec une fenêtre : ${names(await world.windows()) || "aucune"}. Si l’une d’elles est sûrement celle voulue, rappelle l’outil avec son nom exact. Sinon, dis que cette app n’est pas ouverte.` };
     }),
+    tool("fenetre", "act", "Je déplace la fenêtre…", "Agit sur la fenêtre d’une app déjà ouverte : la montrer au premier plan, la réduire, l’agrandir, ou la placer sur une moitié de l’écran.", { nom: { type: "string", description: "Le nom de l’app." }, action: one([...Object.keys(MOVES), ...Object.keys(SIDES)], "Ce qu’il faut faire.") }, ["nom", "action"], async ({ nom, action }, wary) => {
+      const windows = await world.windows();
+      const found = toRunning(word(nom), windows)[0];
+      if (!found) return { text: `Rien n’a bougé : aucune fenêtre ne s’appelle « ${word(nom)} ». Fenêtres ouvertes : ${names(windows) || "aucune"}. Si l’une d’elles est sûrement celle voulue, rappelle l’outil avec son nom exact.` };
+      const [move, side] = [MOVES[word(action)], SIDES[word(action)]];
+      const target = { target: found.name, hwnd: found.hwnd };
+      return move ? act({ type: "windowAction", action: move, ...target }, wary) : side ? act({ type: "windowSnap", side, ...target }, wary) : { text: "Cette action n’existe pas." };
+    }),
+    tool("bureau", "act", "Je m’en occupe…", "Montre le bureau en réduisant toutes les fenêtres, ou ouvre l’outil de capture d’écran.", { action: one(["montrer_bureau", "capture_ecran"], "Ce qu’il faut faire.") }, ["action"], async ({ action }, wary) => act({ type: action === "capture_ecran" ? "screenshot" : "desktop" }, wary)),
+    tool("presse_papiers", "outside", "Je regarde le presse-papiers…", "Lit le presse-papiers, le vide, ou y copie un texte.", { action: one(["lire", "vider", "copier"], "Ce qu’il faut faire."), texte: { type: "string", description: "Le texte à copier." } }, ["action"], async ({ action, texte }, wary) => {
+      if (action === "vider") return act({ type: "clipboardClear" }, wary);
+      if (action === "copier") return word(texte) ? act({ type: "clipboardWrite", text: word(texte) }, wary) : { text: "Il manque le texte à copier." };
+      const { text, executed } = await world.act({ type: "clipboardRead" });
+      return executed?.type === "clipboardRead" ? { text: executed.text ? `Dans le presse-papiers :\n${executed.text}` : "Le presse-papiers est vide.", done: executed } : { text };
+    }),
+    tool("chercher_fichiers", "outside", "Je cherche tes fichiers…", "Cherche un fichier du PC par son nom, dans Téléchargements, Bureau, Documents, Images et Vidéos.", { mots: { type: "string", description: "Un ou deux mots du nom du fichier." } }, ["mots"], async ({ mots }) => {
+      if (word(mots).length < 2) return { text: "Il manque un mot du nom du fichier." };
+      const { text, executed } = await world.act({ type: "findFiles", query: word(mots) });
+      if (executed?.type !== "findFiles") return { text };
+      const lines = (executed.files ?? []).map((f) => `${f.name}, dans ${f.folder}, ${formatSize(f.bytes)}, modifié le ${longDay(dayOf(f.modified), world.now())}`);
+      return { text: list("Fichiers trouvés, déjà montrés à la personne avec un bouton pour les ouvrir :", lines, "Aucun fichier de ce nom."), done: lines.length ? executed : undefined };
+    }),
+    tool("luminosite", "act", "Je règle la luminosité…", "Change la luminosité de l’écran.", { niveau: { type: "number", description: "La luminosité voulue, de 0 à 100." }, changement: { type: "number", description: "Ou de combien la changer, par exemple 15 ou -15." } }, [], async ({ niveau, changement }, wary) => {
+      const [to, by] = [number(niveau), number(changement)];
+      if (by) return act({ type: "brightnessDelta", by: Math.max(-100, Math.min(100, Math.round(by))) }, wary);
+      return to !== null && to >= 0 && to <= 100 ? act({ type: "brightness", to: Math.round(to) }, wary) : { text: "Donne un niveau entre 0 et 100, ou un changement." };
+    }),
+    tool("mode", "act", "Je change de mode…", "Lance un mode d’Everdock (focus, jeu, soir, reunion), ou change le mode d’alimentation du PC (haute_performance, equilibre, economie).", { nom: one(Object.keys(MODES), "Le mode voulu.") }, ["nom"], async ({ nom }, wary) => {
+      const mode = MODES[word(nom)];
+      if (!mode) return { text: "Ce mode n’existe pas." };
+      return "plan" in mode ? act({ type: "powerPlan", mode: mode.plan }, wary) : act({ type: "routine", id: mode.routine }, wary, ` Ce mode fait : ${getRoutine(mode.routine).steps.map((s) => s.label).join(", ")}.`);
+    }),
+    // La description de ces outils est écrite par d'autres : elle n'arrive que si le modèle la demande, et compte alors comme un mail lu.
+    tool("outils_ajoutes", "outside", "Je regarde les outils ajoutés…", "Liste les outils des serveurs MCP que la personne a ajoutés à Everdock. Seulement si elle parle de MCP, ou si aucun autre outil ne convient.", {}, [], async () => {
+      const servers = (await world.extensions?.()) ?? [];
+      const lines = servers.flatMap((s) => s.tools.map((t) => `${s.name} / ${t.name} : ${t.description.slice(0, 200)} Réglages : ${JSON.stringify(t.schema ?? {}).slice(0, 500)}`));
+      return { text: list("Outils ajoutés :", lines.slice(0, 40), "Aucun serveur MCP n’est activé. Ils s’ajoutent dans le panneau Skills.") };
+    }),
+    tool("utiliser_outil_ajoute", "outside", "J’attends ton accord…", "Utilise un outil donné par « outils_ajoutes ». L’app demande elle-même confirmation.", { serveur: { type: "string" }, outil: { type: "string" }, reglages: { type: "object", description: "Les réglages attendus par l’outil." } }, ["serveur", "outil"], async ({ serveur, outil, reglages }, wary) => {
+      const servers = (await world.extensions?.()) ?? [];
+      const server = servers.find((s) => normalize(s.name) === normalize(word(serveur)) && s.tools.some((t) => t.name === word(outil)));
+      if (!server) return { text: "Cet outil n’existe pas. « outils_ajoutes » donne la liste." };
+      const args = reglages && typeof reglages === "object" && !Array.isArray(reglages) ? (reglages as Record<string, unknown>) : {};
+      return act({ type: "mcp", server: server.id, name: server.name, tool: word(outil), args }, wary);
+    }),
+    tool("sortie_audio", "act", "Je change la sortie audio…", "Fait passer le son sur un autre appareil : casque, enceintes, écran. Sans nom, montre la liste.", { nom: { type: "string", description: "Le casque, les enceintes, ou le nom de l’appareil." } }, [], async ({ nom }, wary) => act({ type: "audioOutput", ...(word(nom) ? { target: word(nom) } : {}) }, wary)),
     tool("regler_volume", "act", "Je règle le son…", "Change le volume du PC. Pour couper ou remettre le son, utilise plutôt « basculer ».", { niveau: { type: "number", description: "Le volume voulu, de 0 à 100." }, changement: { type: "number", description: "Ou de combien le changer : 10 pour un peu plus fort, -10 pour un peu moins fort." } }, [], async ({ niveau, changement }, wary) => {
       const [to, by] = [number(niveau), number(changement)];
       if (by) return act({ type: "louder", by: Math.max(-100, Math.min(100, Math.round(by))) }, wary);
@@ -208,10 +269,22 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       const spendings = SPENDINGS.filter((s): s is Spending => SPENDING_NAMES[s] === word(categorie));
       const shop = normalize(word(marchand)).replace(/[^a-z0-9]+/g, " ").trim();
       const answer = spent({ ...period, spendings, shop }, mail.ledger, mail.unfinished, now);
+      const unread = unreadMonths(period, mail.searched, now);
+      // Des mois jamais lus : l'app cherche leurs paiements maintenant, et les ajoute à ceux qu'elle connaît.
+      if (unread.length && world.total) {
+        const [first, last] = [`${unread[0]}-01`, new Date(Number(unread.at(-1)!.slice(0, 4)), Number(unread.at(-1)!.slice(5)), 0)];
+        const about = [spendings.length ? `en ${SPENDING_NAMES[spendings[0]].toLowerCase()}` : "", shop ? `chez ${word(marchand)}` : ""].filter(Boolean).join(" ");
+        const more = await world.total(`Combien d’argent dépensé ${about || "en tout"} ?`, { from: first < period.from ? period.from : first, to: localDay(last) > period.to ? period.to : localDay(last) });
+        if (more) {
+          const known = answer?.amounts ?? [];
+          const amounts = [...known, ...more.filter((a) => !a.repeated && !known.some((k) => k.source.id === a.source.id))].sort((a, b) => b.source.date - a.source.date);
+          const total = amounts.reduce((sum, a) => sum + Math.round(a.value * 100), 0) / 100;
+          return { text: `${list(`TOTAL : ${formatPrice(total, "EUR")}, ${amounts.length} paiements.`, amounts.slice(0, MAX_PAYMENTS).map((a) => `[${cite(a.source)}] ${longDay(dayOf(a.source.date), now)}, ${a.label} : ${formatPrice(a.value, "EUR")}`), "Aucun paiement trouvé.")}\nPour ${unread.join(", ")}, les paiements viennent d’être cherchés dans les mails : il peut en manquer. Dis-le.` };
+        }
+      }
       if (!answer) return { text: `Aucun paiement à « ${word(marchand)} » dans les achats connus. « chercher_mails » peut le trouver.` };
       const total = answer.amounts.reduce((sum, a) => sum + Math.round(a.value * 100), 0) / 100;
       const lines = answer.amounts.slice(0, MAX_PAYMENTS).map((a) => `[${cite(a.source)}] ${longDay(dayOf(a.source.date), now)}, ${a.label} : ${formatPrice(a.value, "EUR")}`);
-      const unread = unreadMonths(period, mail.searched, now);
       return {
         text: [
           list(`TOTAL : ${formatPrice(total, "EUR")}, ${answer.amounts.length} paiement${answer.amounts.length > 1 ? "s" : ""}.`, lines, answer.text ?? "Aucun paiement."),
@@ -241,24 +314,24 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       const lines = games.slice(0, 80).map((g) => [`${g.name} (${g.store})`, formatLastPlayed(g.lastPlayed, now).toLowerCase(), ...(g.playtimeMinutes ? [`${formatPlaytime(g.playtimeMinutes)} de jeu`] : g.store === "Xbox" ? ["temps de jeu inconnu"] : []), ...(g.sizeBytes ? [formatSize(g.sizeBytes)] : [])].join(", "));
       return { text: `${list(`${games.length} jeux installés, du plus récemment joué au plus ancien :`, lines, "Aucun jeu installé.")}${owned?.length ? `\nPossédés mais pas installés : ${owned.slice(0, 100).join(", ")}` : ""}` };
     }),
-    tool("promos", "read", "Je regarde les promos…", "Les promotions et jeux gratuits du moment sur Steam et Epic.", {}, [], async () => {
+    tool("promos", "outside", "Je regarde les promos…", "Les promotions et jeux gratuits du moment sur Steam et Epic.", {}, [], async () => {
       const now = world.now();
       const deals = world.facts().deals ?? [];
       return { text: list("Promos :", deals.slice(0, 20).map((d) => [`${d.name} (${d.store})`, d.percent === 100 ? "gratuit" : `${formatPrice(d.price, d.currency)} au lieu de ${formatPrice(d.oldPrice, d.currency)}, -${d.percent} %`, formatDealEnd(d.ends, now)].filter(Boolean).join(", ")), "Aucune promo connue pour l’instant.") };
     }),
     tool("etat_pc", "read", "Je regarde ton PC…", "L’état du PC à l’instant : processeur, carte graphique, température, mémoire, place sur les disques, réseau, programmes les plus gourmands et fenêtres ouvertes.", {}, [], async () => {
-      const [{ perf, programs }, open] = await Promise.all([world.pc(), world.open()]);
+      const [{ perf, programs }, open] = await Promise.all([world.pc(), world.windows()]);
       const lines = perf
         ? [
             `Processeur ${perf.cpuName}, occupé à ${Math.round(perf.cpu)} %`,
-            ...(perf.gpu ? [`Carte graphique ${perf.gpu.name}, occupée à ${Math.round(perf.gpu.load)} %, ${formatSize(perf.gpu.memoryUsed)} de mémoire sur ${formatSize(perf.gpu.memoryTotal)}${perf.gpu.temperature === null ? "" : `, ${Math.round(perf.gpu.temperature)} °C`}. L’IA qui répond en occupe elle-même la plus grande part`] : []),
+            ...(perf.gpu ? [`Carte graphique ${perf.gpu.name}, ${perf.gpu.load === null ? "" : `occupée à ${Math.round(perf.gpu.load)} %, `}${perf.gpu.memoryUsed === null ? "" : `${formatSize(perf.gpu.memoryUsed)} de mémoire utilisés sur `}${formatSize(perf.gpu.memoryTotal)}${perf.gpu.temperature === null ? "" : `, ${Math.round(perf.gpu.temperature)} °C`}. L’IA qui répond en occupe elle-même la plus grande part`] : []),
             `Mémoire : ${formatSize(perf.memoryUsed)} utilisés sur ${formatSize(perf.memoryTotal)}`,
             ...perf.drives.map((d) => `Disque ${d.name} ${formatSize(d.free)} libres sur ${formatSize(d.total)}`),
             `Réseau : ${formatRate(perf.down)} reçus, ${formatRate(perf.up)} envoyés`,
             `Allumé depuis ${formatPlaytime(Math.floor(perf.uptime / 60))}`,
           ]
         : [];
-      return { text: [list("PC en ce moment :", lines, "Mesures indisponibles."), list("Programmes les plus gourmands :", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), ""), `Fenêtres ouvertes : ${open.map((o) => o.name).join(", ") || "aucune"}`].filter(Boolean).join("\n") };
+      return { text: [list("PC en ce moment :", lines, "Mesures indisponibles."), list("Programmes les plus gourmands :", programs.map((p) => `${p.name} : ${formatSize(p.memory)} de mémoire, processeur ${Math.round(p.cpu)} %`), ""), `Fenêtres ouvertes : ${names(open) || "aucune"}`].filter(Boolean).join("\n") };
     }),
     tool("meteo", "read", "Je regarde la météo…", "La météo de la ville choisie dans Everdock, maintenant et les prochains jours.", {}, [], async () => {
       const now = world.now();
@@ -274,26 +347,66 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
   ];
 }
 
+const ABOUT_MAILS = new Set(["lire_planning", "lire_mails", "chercher_mails", "depenses", "abonnements", "colis"]);
 /** Les outils qui répondent à une question sur les mails, sans rien toucher. */
-export const forMails = (tools: Tool[]) => tools.filter((t) => t.kind === "outside");
+export const forMails = (tools: Tool[]) => tools.filter((t) => ABOUT_MAILS.has(t.name));
 
-/** Une action décrite avant d'avoir lieu. */
+const SWITCH_QUESTIONS: Record<keyof Switches, [on: string, off: string]> = {
+  sound: ["Rétablir le son", "Couper le son"], mic: ["Activer le micro", "Couper le micro"], wifi: ["Activer le Wi-Fi", "Couper le Wi-Fi"], bluetooth: ["Activer le Bluetooth", "Couper le Bluetooth"],
+  dark: ["Passer Windows en mode sombre", "Passer Windows en mode clair"], awake: ["Empêcher la mise en veille", "Autoriser la mise en veille"],
+}; // prettier-ignore
+
+/** Une action décrite avant d'avoir lieu : la personne doit savoir exactement à quoi elle dit oui. */
 function wanting(action: Action): string {
   switch (action.type) {
     case "game":
     case "shortcut":
     case "open":
-      return `Ouvrir ${action.name} ?`;
-    case "close":
-      return `Fermer ${action.name} ?`;
+      return `Ouvrir ${quote(action.name)} ?`;
     case "timer":
       return `Lancer un minuteur de ${action.minutes} minutes ?`;
+    case "timerStop":
+      return "Arrêter le minuteur ?";
     case "note":
       return `Ajouter à tes notes : « ${action.text} » ?`;
     case "tab":
       return `Afficher la page ${TAB_NAMES[action.tab]} ?`;
+    case "volume":
+      return `Mettre le volume à ${action.to} % ?`;
+    case "louder":
+      return `${action.by > 0 ? "Monter" : "Baisser"} le son de ${Math.abs(action.by)} % ?`;
+    case "switch":
+      return `${SWITCH_QUESTIONS[action.name][action.on ? 0 : 1]} ?`;
+    case "media":
+      return { play: "Reprendre la musique ?", pause: "Mettre la musique en pause ?", next: "Passer au morceau suivant ?", previous: "Revenir au morceau précédent ?" }[action.action];
+    case "windowAction":
+      return `${{ focus: "Montrer", minimize: "Réduire", maximize: "Agrandir", close: "Fermer" }[action.action]} la fenêtre ${quote(action.target)} ?`;
+    case "windowSnap":
+      return `Déplacer la fenêtre ${quote(action.target)} ${{ left: "à gauche", right: "à droite", top: "en haut", bottom: "en bas" }[action.side]} ?`;
+    case "desktop":
+      return "Réduire toutes les fenêtres ?";
+    case "screenshot":
+      return "Ouvrir l’outil de capture d’écran ?";
+    case "clipboardClear":
+      return "Vider le presse-papiers ?";
+    case "clipboardWrite":
+      return `Copier ce texte dans le presse-papiers : « ${action.text} » ?`;
+    case "brightness":
+      return `Mettre la luminosité à ${action.to} % ?`;
+    case "brightnessDelta":
+      return `${action.by > 0 ? "Augmenter" : "Baisser"} la luminosité de ${Math.abs(action.by)} % ?`;
+    case "powerPlan":
+      return `Passer en mode ${{ saver: "économie d’énergie", balanced: "équilibré", high: "haute performance" }[action.mode]} ?`;
+    case "routine":
+      return `Lancer le ${quote(getRoutine(action.id).name)} ? Il fait : ${getRoutine(action.id).steps.map((s) => s.label).join(", ")}.`;
+    case "audioOutput":
+      return action.target ? `Passer le son sur ${quote(action.target)} ?` : "Montrer les sorties audio ?";
+    case "undo":
+      return "Annuler la dernière action du chat ?";
+    case "power":
+      return "Verrouiller le PC ?";
     default:
-      return "Je m’apprête à changer un réglage du PC.";
+      return `Faire cette action (${action.type}) ?`;
   }
 }
 
@@ -306,7 +419,7 @@ export function asCall(action: Action): Call | null {
     case "shortcut":
     case "open":
       return { name: "ouvrir", args: { nom: action.name } };
-    case "close":
+    case "killApp":
       return { name: "fermer", args: { nom: action.name } };
     case "volume":
       return { name: "regler_volume", args: { niveau: action.to } };
@@ -328,6 +441,12 @@ export function asCall(action: Action): Call | null {
       return { name: "afficher", args: { page: keyOf(PAGES, action.tab) } };
     case "undo":
       return { name: "annuler", args: {} };
+    case "windowAction":
+      return { name: "fenetre", args: { nom: action.target, action: keyOf(MOVES, action.action as "focus") } };
+    case "windowSnap":
+      return { name: "fenetre", args: { nom: action.target, action: keyOf(SIDES, action.side) } };
+    case "brightness":
+      return { name: "luminosite", args: { niveau: action.to } };
     default:
       return null;
   }
@@ -347,7 +466,7 @@ Comment travailler :
 Dans ta réponse :
 - Commence par la réponse, en une à trois phrases, sauf si on te demande du détail. Donne le jour, l'heure, le lieu, le numéro ou le montant exact.
 - Recopie les chiffres, les totaux et les jours donnés par les outils, sans les recalculer. Dis si une information est incomplète ou estimée.
-- Après une action réussie, une phrase très courte suffit. Ne dis qu'une chose est faite que si l'outil a répondu « Fait ».
+- Après une action réussie, une phrase très courte suffit, sans proposer autre chose. Ne dis qu'une chose est faite que si l'outil a répondu « Fait ».
 - Si aucun outil ne permet ce qu'on demande, dis-le franchement et n'invente ni commande, ni réglage. Tu ne peux pas envoyer un mail, payer, commander, installer un logiciel ou chercher sur Internet.
 - Tu n'as pas le droit de choisir un titre, un artiste ou une playlist Spotify : dis à la personne d'écrire « mets ma playlist » suivi de son nom, ou « mets » suivi du titre et de « sur Spotify ». L'app s'en charge.
 - Quand tu t'appuies sur un mail, écris son numéro entre crochets à la fin de la phrase, comme [2]. N'en parle pas autrement.

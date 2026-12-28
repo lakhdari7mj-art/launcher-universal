@@ -23,9 +23,9 @@ pub struct Drive {
 #[serde(rename_all = "camelCase")]
 pub struct Gpu {
     name: String,
-    /// En pour cent.
-    load: f64,
-    memory_used: u64,
+    /// En pour cent. Absente si Windows ne compte rien pour cette carte : un zéro passerait pour une vraie mesure.
+    load: Option<f64>,
+    memory_used: Option<u64>,
     memory_total: u64,
     /// En degrés. Absente si le pilote ne la donne pas.
     temperature: Option<f64>,
@@ -181,7 +181,7 @@ fn heaviest(all: impl Iterator<Item = (String, f32, u64)>) -> Vec<Program> {
 
 /// Charge d'une carte : celle de son moteur le plus occupé, comme dans le Gestionnaire des tâches.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn busiest(engines: impl Iterator<Item = (String, f64)>, card: &str) -> f64 {
+fn busiest(engines: impl Iterator<Item = (String, f64)>, card: &str) -> Option<f64> {
     let mut totals: HashMap<String, f64> = HashMap::new();
     for (name, load) in engines {
         // « pid_4_luid_0x00000000_0x0000C8F5_phys_0_eng_3_engtype_3D » : une ligne par programme et par moteur.
@@ -190,12 +190,18 @@ fn busiest(engines: impl Iterator<Item = (String, f64)>, card: &str) -> f64 {
             *totals.entry(name[at..].to_string()).or_default() += load;
         }
     }
-    totals.into_values().fold(0.0, f64::max).clamp(0.0, 100.0)
+    totals.into_values().reduce(f64::max).map(|load| load.clamp(0.0, 100.0))
+}
+
+/// La place de la première carte que Windows mesure. À défaut, la première.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn measured(rows: &[(String, f64)], cards: &[String]) -> usize {
+    cards.iter().position(|card| rows.iter().any(|(name, _)| name.to_lowercase().contains(card))).unwrap_or(0)
 }
 
 #[cfg(windows)]
 mod gpu {
-    use super::{busiest, Gpu};
+    use super::{busiest, measured, Gpu};
     use std::ffi::c_void;
     use windows::{
         core::{w, PCWSTR},
@@ -218,7 +224,8 @@ mod gpu {
         query: PDH_HQUERY,
         load: PDH_HCOUNTER,
         memory: PDH_HCOUNTER,
-        card: Option<(String, u64, LUID)>,
+        /// Windows peut présenter deux fois la même carte, par exemple avec un écran virtuel. Une seule des deux a des mesures.
+        cards: Vec<Card>,
     }
 
     // SAFETY : une requête PDH peut changer de fil tant qu'un seul s'en sert à la fois, ce que garantit `&mut`.
@@ -226,8 +233,8 @@ mod gpu {
 
     impl Reader {
         pub fn new() -> Self {
-            let mut reader = Reader { query: PDH_HQUERY::default(), load: PDH_HCOUNTER::default(), memory: PDH_HCOUNTER::default(), card: card() };
-            if reader.card.is_some() {
+            let mut reader = Reader { query: PDH_HQUERY::default(), load: PDH_HCOUNTER::default(), memory: PDH_HCOUNTER::default(), cards: cards() };
+            if !reader.cards.is_empty() {
                 // SAFETY : les trois adresses sont valides. En cas d'échec, les compteurs restent vides et rien n'est lu.
                 unsafe {
                     PdhOpenQueryW(PCWSTR::null(), 0, &mut reader.query);
@@ -239,20 +246,23 @@ mod gpu {
         }
 
         pub fn collect(&mut self) {
-            if self.card.is_some() {
+            if !self.cards.is_empty() {
                 // SAFETY : la requête a été ouverte dans `new`, sinon Windows refuse un identifiant vide.
                 unsafe { PdhCollectQueryData(self.query) };
             }
         }
 
         pub fn read(&self) -> Option<Gpu> {
-            let (name, total, luid) = self.card.as_ref()?;
-            let tag = format!("luid_0x{:08x}_0x{:08x}", luid.HighPart, luid.LowPart);
-            let used: f64 = values(self.memory)?.into_iter().filter(|(n, _)| n.to_lowercase().contains(&tag)).map(|(_, v)| v).sum();
+            let memory = values(self.memory).unwrap_or_default();
+            let tags: Vec<String> = self.cards.iter().map(|c| format!("luid_0x{:08x}_0x{:08x}", c.luid.HighPart, c.luid.LowPart)).collect();
+            let at = measured(&memory, &tags);
+            let (Card { name, total, luid }, tag) = (self.cards.get(at)?, &tags[at]);
+            let used: f64 = memory.iter().filter(|(n, _)| n.to_lowercase().contains(tag)).map(|(_, v)| v).sum();
             Some(Gpu {
                 name: name.clone(),
-                load: busiest(values(self.load)?.into_iter(), &tag),
-                memory_used: used as u64,
+                load: busiest(values(self.load).unwrap_or_default().into_iter(), tag),
+                // L'écran lui-même prend de la mémoire : zéro veut dire que rien n'a été lu.
+                memory_used: (used > 0.0).then_some(used as u64),
                 memory_total: *total,
                 temperature: temperature(*luid),
             })
@@ -266,17 +276,25 @@ mod gpu {
         }
     }
 
-    /// La carte qui a le plus de mémoire : pas la puce du processeur.
-    fn card() -> Option<(String, u64, LUID)> {
+    struct Card {
+        name: String,
+        total: u64,
+        luid: LUID,
+    }
+
+    /// Celle qui a le plus de mémoire d'abord : la puce du processeur vient après.
+    fn cards() -> Vec<Card> {
         // SAFETY : chaque objet rendu par Windows est vérifié avant de servir.
         unsafe {
-            let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
-            (0..)
+            let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return Vec::new() };
+            let mut cards: Vec<Card> = (0..)
                 .map_while(|i| factory.EnumAdapters1(i).ok())
                 .filter_map(|a| a.GetDesc1().ok())
                 .filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0)
-                .max_by_key(|d| d.DedicatedVideoMemory)
-                .map(|d| (String::from_utf16_lossy(&d.Description).trim_end_matches('\0').trim().to_string(), d.DedicatedVideoMemory as u64, d.AdapterLuid))
+                .map(|d| Card { name: String::from_utf16_lossy(&d.Description).trim_end_matches('\0').trim().to_string(), total: d.DedicatedVideoMemory as u64, luid: d.AdapterLuid })
+                .collect();
+            cards.sort_by_key(|c| std::cmp::Reverse(c.total));
+            cards
         }
     }
 
@@ -355,7 +373,16 @@ mod tests {
     fn reads_the_load_of_one_card() {
         let engine = |pid: u32, card: &str, engine: u32, load| (format!("pid_{pid}_luid_0x00000000_0x{card}_phys_0_eng_{engine}_engtype_3D"), load);
         let all = vec![engine(4, "0000C8F5", 0, 30.0), engine(9, "0000C8F5", 0, 25.0), engine(9, "0000C8F5", 1, 40.0), engine(9, "0000AAAA", 0, 99.0)];
-        assert_eq!(busiest(all.into_iter(), "luid_0x00000000_0x0000c8f5"), 55.0);
+        assert_eq!(busiest(all.into_iter(), "luid_0x00000000_0x0000c8f5"), Some(55.0));
+        assert_eq!(busiest(std::iter::empty(), "luid_0x00000000_0x0000c8f5"), None);
+    }
+
+    #[test]
+    fn picks_the_twin_that_has_measures() {
+        let cards = ["luid_0x00000000_0x000254a9".to_string(), "luid_0x00000000_0x00011fae".to_string()];
+        let rows = vec![("luid_0x00000000_0x00014026_phys_0".to_string(), 0.0), ("luid_0x00000000_0x00011FAE_phys_0".to_string(), 11e9)];
+        assert_eq!(measured(&rows, &cards), 1);
+        assert_eq!(measured(&[], &cards), 0);
     }
 
     #[test]

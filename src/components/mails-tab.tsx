@@ -2,6 +2,7 @@ import { ChevronRight, CircleCheck, Inbox, ListTodo, Mail as MailIcon, Newspaper
 import { useRef, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
+import type { World } from "@/lib/tools";
 import { AskMails } from "@/components/ask-mails";
 import { Avatar } from "@/components/avatar";
 import { BoxIcon, type Box } from "@/components/box-icon";
@@ -106,7 +107,7 @@ const Heading = ({ children }: { children: React.ReactNode }) => (
   <h2 className="px-3 pt-2 pb-1 font-sans text-sm font-medium text-foreground/75">{children}</h2>
 );
 
-export function MailsTab({ mail: full, selected, onSelect }: { mail: MailState; selected: string | null; onSelect: (id: string) => void }) {
+export function MailsTab({ mail: full, world, selected, onSelect }: { mail: MailState; world: World; selected: string | null; onSelect: (id: string) => void }) {
   const [view, setView] = useState<View>("all");
   const article = useRef<HTMLElement>(null);
   const [chosen, setChosen] = useState<Box | null>(null);
@@ -193,7 +194,7 @@ export function MailsTab({ mail: full, selected, onSelect }: { mail: MailState; 
           />
         )}
       </div>
-      <AskMails read={{ ledger: full.ledger, searched: full.searched, reading: full.unfinished }} />
+      <AskMails world={world} />
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">
           {inbox.error}

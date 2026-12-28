@@ -8,6 +8,8 @@ import type { AiTrouble } from "./trouble";
 
 export type Call = { name: string; args: Record<string, unknown> };
 /** Ce qu'un outil a trouvé ou fait. */
+/** Ce que le modèle lit quand son action attend la personne. */
+export const ASKED = "La personne doit d’abord dire oui.";
 export type Result = {
   text: string;
   /** L'action qui a eu lieu, pour sa carte. */
@@ -33,13 +35,14 @@ export type Reply = { status: "said"; calls: Call[] } | AiTrouble;
 export type Send = (messages: Wire[], tools: unknown[], say: (piece: string) => void) => Promise<Reply>;
 
 export type Used = Call & { result: string; kind: Tool["kind"] };
-export type Turn = { role: "user"; text: string } | { role: "assistant"; text: string; used: Used[] };
+export type Turn = { role: "user"; text: string } | { role: "assistant"; text: string; used: Used[]; /** La réponse reprend des mots écrits par d'autres, sans outil pour le dire. */ outside?: boolean };
 export type Progress = { text: string; actions: Action[]; used: Used[]; step: string | null };
-export type Outcome = Progress & { ask?: Action; trouble?: AiTrouble };
+/** `ask` : les actions qui attendent un oui. */
+export type Outcome = Progress & { ask?: Action[]; trouble?: AiTrouble };
 
 const MAX_STEPS = 6;
 const MAX_HISTORY = 8000;
-const MAX_RESULT = 7000;
+const MAX_RESULT = 10_000;
 /** Le résultat d'un outil déjà utilisé : la réponse qui l'a suivi en dit l'essentiel. */
 const MAX_OLD_RESULT = 300;
 
@@ -72,6 +75,19 @@ export function remember(turns: Turn[]): Wire[] {
   return first < 0 ? [] : all.slice(first);
 }
 
+const tainted = (turn: Turn) => turn.role === "assistant" && (turn.outside === true || turn.used.some((u) => u.kind === "outside"));
+
+/**
+ * La conversation sans un mot venu d'ailleurs : ce que la personne a écrit, et les actions faites.
+ * Les réponses qui suivent un mail lu ont pu le reprendre : elles partent avec lui.
+ */
+export function cleaned(history: Turn[]): Turn[] {
+  const from = history.findIndex(tainted);
+  // D'une action, il ne reste que l'outil et ce qu'il visait. Un texte libre a pu être recopié d'un mail.
+  const bare = (used: Used[]) => used.filter((u) => u.kind === "act" && /^Fait/.test(u.result)).map((u) => ({ ...u, args: Object.fromEntries(Object.entries(u.args).filter(([key]) => key !== "texte")), result: "Fait." }));
+  return from < 0 ? history : history.map((turn, i) => (i < from || turn.role === "user" ? turn : { ...turn, text: "", outside: false, used: bare(turn.used) }));
+}
+
 export const declare = (tools: Tool[]) => tools.map(({ name, description, parameters }) => ({ type: "function", function: { name, description, parameters } }));
 
 const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est fait|je (?:lance|ferme|coupe|ouvre) )/i;
@@ -84,18 +100,21 @@ export type Request = {
   text: string;
   tools: Tool[];
   send: Send;
-  /** La dernière demande est un ordre clair : ce qui a été lu avant ne la rend pas douteuse. */
+  /**
+   * La dernière demande est un ordre clair. Le modèle choisit alors l'action sans rien voir de ce que d'autres ont écrit,
+   * et elle peut se faire tout de suite. Sinon, après un mail lu, il ne peut que la proposer.
+   */
   clear?: boolean;
   onProgress?: (progress: Progress) => void;
   stopped?: () => boolean;
 };
 
 export async function run({ rules, moment, history, text, tools, send, clear = false, onProgress = () => {}, stopped = () => false }: Request): Promise<Outcome> {
-  const messages: Wire[] = [{ role: "system", content: rules }, ...remember(history), { role: "user", content: `(${moment})\n\n${text}` }];
+  const messages: Wire[] = [{ role: "system", content: rules }, ...remember(clear ? cleaned(history) : history), { role: "user", content: `(${moment})\n\n${text}` }];
   const declared = declare(tools);
   const now: Progress = { text: "", actions: [], used: [], step: null };
   const show = () => onProgress({ ...now, actions: [...now.actions], used: [...now.used] });
-  let wary = !clear && history.some((t) => t.role === "assistant" && t.used.some((u) => u.kind === "outside"));
+  let wary = !clear && history.some(tainted);
   let nudged = false;
 
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -110,7 +129,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     if (reply.status !== "said") return { ...now, trouble: reply };
     if (reply.calls.length === 0) {
       now.text = now.text.trim();
-      const acted = now.used.some((u) => u.kind === "act");
+      const acted = now.actions.length > 0 || now.used.some((u) => u.kind === "act");
       if (!acted && !nudged && CLAIMS.test(now.text)) {
         // Dire qu'une chose est faite sans l'avoir faite est la pire réponse.
         nudged = true;
@@ -126,6 +145,8 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     messages.push(calling(reply.calls, now.text));
     // Les outils d'une même étape ont été choisis avant de lire leurs résultats.
     const before = wary;
+    const asked: NonNullable<Result["ask"]>[] = [];
+    const told: string[] = [];
     for (const call of reply.calls) {
       const tool = tools.find((t) => t.name === call.name);
       now.text = "";
@@ -139,11 +160,13 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read" });
       if (result.done) now.actions.push(result.done);
       if (tool?.kind === "outside") wary = true;
-      // Rien après une question : la suite dépend de la réponse.
-      if (result.ask) return { ...now, text: result.ask.question, ask: result.ask.action, step: null };
+      if (result.ask) asked.push(before ? { ...result.ask, question: `Cette proposition vient après un texte lu, pas directement de toi.\n\n${result.ask.question}` } : result.ask);
+      else if (result.done) told.push(result.text.replace(/^Fait\. /, ""));
       messages.push({ role: "tool", tool_name: call.name, content: cut(result.text, MAX_RESULT) });
       show();
     }
+    // Rien après une question : la suite dépend de la réponse.
+    if (asked.length) return { ...now, text: [...told, ...asked.map((a) => a.question)].join("\n\n"), ask: asked.map((a) => a.action), step: null };
   }
   return { ...now, step: null };
 }
