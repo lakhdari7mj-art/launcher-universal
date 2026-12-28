@@ -1,18 +1,37 @@
-import { Timer } from "lucide-react";
+import { Play, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Bar } from "@/components/perf";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { isLight } from "@/lib/motion";
+import { load, store } from "@/lib/storage";
 import { formatLeft, type TimerState } from "@/lib/timer";
+import { cn } from "@/lib/utils";
 
-const CHOICES = [5, 15, 30, 60];
+/** Fin au début, plus large ensuite : trois minutes de thé comme trois heures de four. */
+const STEPS = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 150, 180];
+const MARKED = [1, 5, 15, 30, 60, 120, 180];
+/** Le bouton du curseur fait 24 px : les traits commencent à son centre. */
+const place = (i: number) => `calc(12px + (100% - 24px) * ${i / (STEPS.length - 1)})`;
+const clock = (time: number) => new Date(time).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+/** Un anneau qui se vide. `left` va de 1 à 0. */
+function Ring({ left, children }: { left: number; children: React.ReactNode }) {
+  return (
+    <div className="relative grid size-52 place-items-center">
+      <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90">
+        <circle cx="50" cy="50" r="46" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="3" />
+        <circle cx="50" cy="50" r="46" fill="none" stroke="#7cc8f5" strokeWidth="3" strokeLinecap="round" pathLength="1" strokeDasharray={`${left} 1`} className={left <= 0 ? "opacity-0" : undefined} />
+      </svg>
+      <div className="flex flex-col items-center gap-2">{children}</div>
+    </div>
+  );
+}
 
 export function TimerWidget({ timer }: { timer: TimerState }) {
   const { running, finished, start, stop } = timer;
   const [now, setNow] = useState(Date.now);
-  const [custom, setCustom] = useState("");
+  const [step, setStep] = useState(() => Math.max(0, STEPS.indexOf(load("timer-minutes", 15))));
   useEffect(() => {
     if (!running) return;
     let id = 0;
@@ -28,7 +47,8 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
     };
   }, [running]);
 
-  const minutes = Number(custom);
+  const minutes = STEPS[step];
+  const left = running ? Math.max(0, running.end - now) : 0;
   return (
     <Card>
       <CardTitle className="min-h-11">
@@ -36,53 +56,67 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
         Minuteur
       </CardTitle>
       {running ? (
-        <>
-          <p className="flex flex-1 items-center text-[56px] leading-none font-light tracking-[-0.03em] tabular-nums">{formatLeft(running.end - now)}</p>
-          <Bar value={Math.min(100, ((running.end - now) / (running.minutes * 60_000)) * 100)} />
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-foreground/80">Fin à {new Date(running.end).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
-            <Button variant="secondary" onClick={stop}>
-              Arrêter
-            </Button>
-          </div>
-        </>
+        <div className="flex flex-1 flex-col items-center justify-center gap-5">
+          <Ring left={Math.min(1, left / (running.minutes * 60_000))}>
+            <span className="text-[44px] leading-none font-light tracking-[-0.03em] tabular-nums">{formatLeft(left)}</span>
+            <span className="text-sm text-foreground/80">Fin à {clock(running.end)}</span>
+          </Ring>
+          <Button variant="secondary" onClick={stop}>
+            Arrêter
+          </Button>
+        </div>
       ) : (
-        <>
-          <p role="status" className="flex-1 text-muted-foreground">
-            {finished ? `Terminé : ${finished} min.` : "Windows te prévient à la fin, tant que l’app reste ouverte."}
+        <form
+          className="flex flex-1 flex-col justify-between gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            store("timer-minutes", minutes);
+            start(minutes);
+          }}
+        >
+          <p className="flex flex-1 items-center gap-3">
+            <span className="text-[72px] leading-none font-light tracking-[-0.04em] tabular-nums">{minutes}</span>
+            <span className="text-lg text-foreground/80">{minutes > 1 ? "minutes" : "minute"}</span>
           </p>
-          <div className="grid grid-cols-4 gap-2.5">
-            {CHOICES.map((m) => (
-              <Button key={m} variant="secondary" className="h-16 flex-col gap-0 rounded-lg px-1" onClick={() => start(m)}>
-                <span className="text-2xl leading-none font-light">{m}</span>
-                <span className="text-sm font-normal text-foreground/80">min</span>
-              </Button>
-            ))}
-          </div>
-          <form
-            className="flex gap-2.5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setCustom("");
-              start(minutes);
-            }}
-          >
+          <div className="relative">
+            <div aria-hidden className="relative h-6">
+              {STEPS.map((m, i) => (
+                <span
+                  key={m}
+                  className={cn("absolute bottom-0 w-px -translate-x-1/2 rounded-full", MARKED.includes(m) ? "h-4" : "h-2.5", i <= step ? "bg-ring" : "bg-white/25")}
+                  style={{ left: place(i) }}
+                />
+              ))}
+            </div>
             <input
-              type="number"
-              min={1}
-              max={720}
-              required
-              aria-label="Autre durée, en minutes"
-              placeholder="Autre durée, en minutes"
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              className="h-11 min-w-0 flex-1 rounded-md field px-4 outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+              type="range"
+              min={0}
+              max={STEPS.length - 1}
+              aria-label="Durée du minuteur"
+              aria-valuetext={`${minutes} minute${minutes > 1 ? "s" : ""}`}
+              value={step}
+              onChange={(e) => setStep(Number(e.target.value))}
+              className="dial block h-9 w-full cursor-pointer rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+              style={{ "--at": place(step) } as React.CSSProperties}
             />
-            <Button type="submit" variant="secondary">
+            <div aria-hidden className="relative h-5 text-sm text-foreground/75 tabular-nums">
+              {STEPS.map((m, i) => MARKED.includes(m) && (
+                <span key={m} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: place(i) }}>
+                  {m < 60 ? m : `${m / 60} h`}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <p role="status" className="text-foreground/80">
+              {finished ? `Terminé : ${finished} min.` : ""}
+            </p>
+            <Button type="submit">
+              <Play className="fill-current" />
               Lancer
             </Button>
-          </form>
-        </>
+          </div>
+        </form>
       )}
     </Card>
   );
