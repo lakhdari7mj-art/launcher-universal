@@ -34,6 +34,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: src-tauri
       # Le magasin Steam peut refuser une machine de test : à lire, sans bloquer.
-      - run: cargo test --release -- --ignored --nocapture
+      - run: cargo test --release -- --ignored --nocapture --test-threads=1
         working-directory: src-tauri
         continue-on-error: true

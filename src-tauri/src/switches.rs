@@ -142,6 +142,15 @@ mod tests {
         println!("commandes : {:?}", read(&Awake::default()).unwrap());
     }
 
+    /// L'app relit tout cela toutes les quelques secondes, pendant des heures.
+    #[test]
+    fn reads_again_and_again() {
+        for _ in 0..40 {
+            read(&Awake::default()).unwrap();
+            crate::media::now().unwrap();
+        }
+    }
+
     #[test]
     #[cfg(windows)]
     fn keeps_awake_then_lets_go() {
