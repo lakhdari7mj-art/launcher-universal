@@ -135,16 +135,19 @@ fn mailbox(plan: &questions::Plan, limit: usize) -> Result<questions::Found, Str
 #[test]
 #[ignore]
 fn eval_totals() {
-    let totals = [("Combien j'ai dépensé en jeux ?", 38.36), ("Combien j'ai payé en transports ?", 57.0), ("Combien m'a coûté mon vélo ?", 1074.5)];
+    let totals = [("Combien d'argent dépensé en jeux vidéo ?", Some("games"), 38.36), ("Combien d'argent dépensé en transport et voyages ?", Some("transport"), 57.0), ("Combien m'a coûté mon vélo ?", None, 1074.5)];
     let period = questions::Period { from: "2026-12-01".into(), to: "2026-12-28".into() };
     let mut good = 0;
-    for (question, want) in totals {
+    for (question, spending, want) in totals {
         match questions::total(question, "2026-12-28", &period, || false, |q| ai::ask(ai::OLLAMA, q), mailbox) {
             Outcome::Answered(a) => {
-                let sum: f64 = a.amounts.iter().filter(|a| !a.repeated).map(|a| a.value).sum();
+                let sum: f64 = a.amounts.iter().filter(|a| !a.repeated && spending.map_or(a.about, |s| a.spending == s)).map(|a| a.value).sum();
                 let ok = (sum - want).abs() < 0.005;
                 good += ok as u32;
                 println!("{} {question} -> {sum:.2} pour {want:.2}, mots {:?}, {} mails lus", if ok { "OK " } else { "NON" }, a.words, a.read);
+                for a in &a.amounts {
+                    println!("      {} {} {} concerne={} doublon={} ({})", a.value, a.seller, a.spending, a.about, a.repeated, a.source.subject);
+                }
             }
             other => println!("NON {question} : {other:?}"),
         }

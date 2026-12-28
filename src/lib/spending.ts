@@ -18,7 +18,8 @@ const RULES: [Spending, RegExp][] = [
   ["shopping", /\b(amazon|ebay|cdiscount|fnac|darty|boulanger|aliexpress|temu|shein|zalando|vinted|leboncoin|etsy|ikea|leroy merlin|castorama|decathlon|zara|h&m|uniqlo|sephora|ldlc|materiel\.net|topachat|back ?market|rakuten|asos)\b/],
 ];
 
-export function spendingOf(expense: Expense): Spending {
+type Bought = { entry: Pick<Expense["entry"], "from" | "address" | "subject" | "shop" | "spending">; recurring: boolean };
+export function spendingOf(expense: Bought): Spending {
   const { entry, recurring } = expense;
   const text = normalize(`${entry.from} ${entry.address.split("@").at(-1)} ${entry.shop ?? ""}`);
   if (isMeal(entry)) return "meals";
