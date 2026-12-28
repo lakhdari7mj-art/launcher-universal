@@ -7,9 +7,10 @@ import type { AiTrouble } from "./trouble";
  */
 
 export type Call = { name: string; args: Record<string, unknown> };
-/** Ce qu'un outil a trouvé ou fait. */
+
 /** Ce que le modèle lit quand son action attend la personne. */
 export const ASKED = "La personne doit d’abord dire oui.";
+/** Ce qu'un outil a trouvé ou fait. */
 export type Result = {
   text: string;
   /** L'action qui a eu lieu, pour sa carte. */
