@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { StoreBadge, StoreIcon } from "@/components/store-icon";
 import { TimeBadge } from "@/components/game-times";
-import { GameArt } from "@/components/game-art";
+import { GameArt, HeroArt } from "@/components/game-art";
 import { Crossfade } from "@/components/effects/crossfade";
 import { Drift } from "@/components/effects/drift";
 import { Tilt } from "@/components/effects/tilt";
@@ -77,7 +77,7 @@ export function GameHero({
       <div className="absolute inset-0 -z-20">
         <Drift>
           <Crossfade id={game.id} zoom>
-            <GameArt game={game} hero className="size-full" />
+            <HeroArt game={game} />
           </Crossfade>
         </Drift>
       </div>

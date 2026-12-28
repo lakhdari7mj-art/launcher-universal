@@ -1,3 +1,4 @@
+import { subjectOf } from "./focus";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -193,6 +194,25 @@ export function gameCover(id: string): Promise<string | null> {
     covers.set(id, cover);
   }
   return cover;
+}
+
+export type Portrait = { url: string; focus: number };
+const portraits = new Map<string, Promise<Portrait | null>>();
+
+/** Pour un cadre plus haut que large : la jaquette, sinon l'image large avec la place de son sujet. */
+export function gamePortrait(id: string): Promise<Portrait | null> {
+  if (!isTauri()) return Promise.resolve(null);
+  let portrait = portraits.get(id);
+  if (!portrait) {
+    portrait = invoke<ArrayBuffer>("get_game_cover", { id })
+      .then((bytes) => ({ url: URL.createObjectURL(new Blob([bytes])), focus: 0.5 }))
+      .catch(async () => {
+        const url = await gameImage(id, true);
+        return url ? { url, focus: await subjectOf(url).catch(() => 0.5) } : null;
+      });
+    portraits.set(id, portrait);
+  }
+  return portrait;
 }
 
 export async function centred(url: string): Promise<string | null> {

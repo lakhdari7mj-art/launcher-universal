@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { gameCover, gameImage, gameThumb, type Game } from "@/lib/library";
+import { framing } from "@/lib/focus";
+import { gameCover, gameImage, gamePortrait, gameThumb, type Game, type Portrait } from "@/lib/library";
 import { cn } from "@/lib/utils";
 
 type Scene = { sky: string; sun: [number, number, number, string]; layers: [string, string][] };
@@ -112,6 +113,46 @@ export function GameArt({ game, hero = false, tall = false, className }: { game:
       />
     );
   return <SceneArt id={game.id} className={className} />;
+}
+
+/** L'image de fond d'une grande carte. Plus haute que large, elle montre la jaquette, ou l'image large centrée sur son sujet. */
+export function HeroArt({ game }: { game: Game }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [frame, setFrame] = useState<number | null>(null);
+  useEffect(() => {
+    const seen = new ResizeObserver(([entry]) => setFrame(entry.contentRect.width / Math.max(1, entry.contentRect.height)));
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, []);
+  const upright = frame !== null && frame < 0.95;
+  const [portrait, setPortrait] = useState<Portrait | null | undefined>();
+  const [shape, setShape] = useState<number | null>(null);
+  useEffect(() => {
+    if (!upright) return;
+    let current = true;
+    void gamePortrait(game.id).then((p) => current && setPortrait(p));
+    return () => {
+      current = false;
+    };
+  }, [game.id, upright]);
+  return (
+    <div ref={box} className="size-full">
+      {upright && portrait ? (
+        <img
+          src={portrait.url}
+          alt=""
+          draggable={false}
+          onLoad={(e) => setShape(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          onError={() => setPortrait(null)}
+          className="size-full object-cover transition-opacity duration-300 ease-out starting:opacity-0"
+          style={{ objectPosition: `${shape === null ? 50 : framing(portrait.focus, shape, frame)}% 50%` }}
+        />
+      ) : (
+        // Rien tant que la jaquette se lit, plutôt qu'une image remplacée aussitôt.
+        frame !== null && !(upright && portrait === undefined) && <GameArt game={game} hero className="size-full" />
+      )}
+    </div>
+  );
 }
 
 /** Dessin de secours. */
