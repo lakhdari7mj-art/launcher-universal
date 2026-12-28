@@ -176,7 +176,7 @@ export default function App() {
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
+                    <PcTab games={games} shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />

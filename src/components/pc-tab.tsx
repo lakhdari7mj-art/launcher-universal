@@ -1,6 +1,7 @@
 import { LayoutGrid } from "lucide-react";
 import { useState } from "react";
 
+import { CleanupButton } from "@/components/cleanup";
 import { PcActions } from "@/components/pc-actions";
 import { Commands, type Animations } from "@/components/commands";
 import { PerfPanel } from "@/components/perf";
@@ -13,6 +14,7 @@ import { ProgramsWidget } from "@/components/widgets/programs";
 import { TimerWidget } from "@/components/widgets/timer";
 import { WeatherWidget } from "@/components/widgets/weather";
 import { formatMinutes } from "@/lib/format";
+import type { Game } from "@/lib/library";
 import { perf } from "@/lib/pc";
 import type { Shortcuts } from "@/lib/shortcuts";
 import { load, store } from "@/lib/storage";
@@ -29,11 +31,13 @@ const WIDGETS = [
 type Widget = (typeof WIDGETS)[number][0];
 
 export function PcTab({
+  games,
   shortcuts,
   weather,
   timer,
   animations,
 }: {
+  games: Game[];
   shortcuts: Shortcuts;
   weather: WeatherState;
   timer: TimerState;
@@ -60,7 +64,10 @@ export function PcTab({
           PC
           <Uptime />
         </h1>
-        <PcActions />
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <CleanupButton games={games} />
+          <PcActions />
+        </div>
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
         <ShortcutsCard shortcuts={shortcuts} />

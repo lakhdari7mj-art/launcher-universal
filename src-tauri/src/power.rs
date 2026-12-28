@@ -7,6 +7,7 @@ const SETTINGS: &[(&str, &str)] = &[
     ("bluetooth", "ms-settings:bluetooth"),
     ("update", "ms-settings:windowsupdate"),
     ("tasks", "taskmgr.exe"),
+    ("storage", "ms-settings:storagesense"),
 ];
 
 pub fn open_setting(name: &str) -> Result<(), String> {

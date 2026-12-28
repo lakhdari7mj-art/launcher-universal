@@ -2,6 +2,7 @@ mod agenda;
 mod ai;
 mod alerts;
 mod chat;
+mod cleanup;
 #[cfg(windows)]
 mod com;
 mod deals;
@@ -590,14 +591,77 @@ fn add_site(address: String, name: String, app: tauri::AppHandle, dock: State<Do
 /// Windows demande lui-même le fichier ou le dossier : l'interface ne donne jamais de chemin.
 #[tauri::command(async)]
 fn add_path(folder: bool, window: tauri::WebviewWindow, app: tauri::AppHandle, dock: State<Dock>) -> Result<Vec<Shortcut>, String> {
-    #[cfg(windows)]
-    let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
-    #[cfg(not(windows))]
-    let handle = window.label().len() as isize;
-    match shortcuts::pick(folder, handle)? {
+    match shortcuts::pick(folder, handle_of(&window)?)? {
         Some((name, path)) => dock.add(&app, name, if folder { Kind::Folder } else { Kind::File }, path),
         None => get_shortcuts(app),
     }
+}
+
+fn handle_of(window: &tauri::WebviewWindow) -> Result<isize, String> {
+    #[cfg(windows)]
+    return Ok(window.hwnd().map_err(|e| e.to_string())?.0 as isize);
+    #[cfg(not(windows))]
+    return Ok(window.label().len() as isize);
+}
+
+/// Les fichiers montrés dans le ménage : l'interface ne peut agir que sur ceux-là.
+#[derive(Default)]
+struct Mess(Mutex<Vec<PathBuf>>);
+
+impl Mess {
+    fn known(&self, path: &Path) -> Result<(), String> {
+        let found = self.0.lock().map_err(|e| e.to_string())?.iter().any(|p| p == path);
+        found.then_some(()).ok_or_else(|| "Ce fichier n’est plus dans la liste".into())
+    }
+}
+
+#[derive(Serialize)]
+struct Cleanup {
+    files: Vec<cleanup::BigFile>,
+    /// Octets dans les corbeilles.
+    bin: Option<u64>,
+    temporary: u64,
+}
+
+/// Lancé seulement quand la personne ouvre le ménage.
+#[tauri::command(async)]
+fn get_cleanup(app: tauri::AppHandle, mess: State<Mess>, found: State<Found>) -> Result<Cleanup, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    if ai::playing(&games) {
+        return Err("Un jeu tourne en ce moment. Reviens quand il est fermé, pour ne pas occuper le disque.".into());
+    }
+    let path = app.path();
+    let folders: Vec<PathBuf> = [path.download_dir(), path.desktop_dir(), path.document_dir(), path.video_dir()].into_iter().flatten().collect();
+    let skip: Vec<PathBuf> = games.into_iter().map(|g| g.folder).collect();
+    let files = cleanup::look(&folders, &skip);
+    *mess.0.lock().map_err(|e| e.to_string())? = files.iter().map(|f| f.path.clone()).collect();
+    Ok(Cleanup { files, bin: cleanup::bin_size().ok(), temporary: cleanup::old_files_size(&std::env::temp_dir(), std::time::SystemTime::now()) })
+}
+
+#[tauri::command(async)]
+fn show_file(path: PathBuf, mess: State<Mess>) -> Result<(), String> {
+    mess.known(&path)?;
+    cleanup::show(&path)
+}
+
+/// Vers la corbeille, après le oui de la personne. `false` : Windows a posé une question et elle a dit non.
+#[tauri::command(async)]
+fn recycle_file(path: PathBuf, window: tauri::WebviewWindow, mess: State<Mess>) -> Result<bool, String> {
+    mess.known(&path)?;
+    cleanup::recycle(&path, handle_of(&window)?)
+}
+
+#[tauri::command(async)]
+fn empty_bin(window: tauri::WebviewWindow) -> Result<u64, String> {
+    cleanup::empty_bin(handle_of(&window)?)?;
+    cleanup::bin_size()
+}
+
+/// Ouvre Steam ou les réglages de Windows, qui demandent confirmation.
+#[tauri::command(async)]
+fn uninstall_game(id: String, found: State<Found>) -> Result<(), String> {
+    let game = found.game(&id)?;
+    shortcuts::start(&cleanup::uninstaller(&game.id).ok_or("Ce jeu ne peut pas être désinstallé d’ici")?, None)
 }
 
 /// `ids` : les raccourcis à garder, dans l'ordre voulu.
@@ -703,6 +767,7 @@ pub fn run() {
         .manage(Talk::default())
         .manage(Watch::default())
         .manage(Dock::default())
+        .manage(Mess::default())
         .manage(Mutex::<switches::Awake>::default())
         .invoke_handler(tauri::generate_handler![
             get_library,
@@ -757,7 +822,12 @@ pub fn run() {
             get_weather,
             time_up,
             power_action,
-            open_setting
+            open_setting,
+            get_cleanup,
+            show_file,
+            recycle_file,
+            empty_bin,
+            uninstall_game
         ])
         .run(context)
         .expect("la fenêtre n'a pas pu s'ouvrir");

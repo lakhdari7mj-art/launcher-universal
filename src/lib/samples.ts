@@ -1,3 +1,4 @@
+import type { BigFile, Cleanup } from "@/components/cleanup";
 import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
@@ -34,6 +35,8 @@ export const sampleLibrary: Library = {
     game("Pixel Plongée", "Steam", 7, 9, 9),
     game("Ligne Zéro", "Xbox", 35, 17, 13),
     game("Nuit Polaire", "Steam", 23, 12, 18),
+    game("Vieux Royaume", "Steam", 96, 3, 210),
+    game("Tour de Piste", "Xbox", 54, 2, 95),
   ],
   drives: [{ name: "C:", total: 1000 * GO, free: 404 * GO }],
   steamFound: true,
@@ -85,6 +88,13 @@ export const sampleAgenda = (): Moment[] => [
   { key: "a4", title: "Jour férié", place: null, day: inDays(4), time: null, end: null },
   { key: "a5", title: "Train pour Lyon", place: "Gare de Lyon, Paris", day: inDays(12), time: "08:04", end: "10:02" },
 ];
+
+const file = (name: string, folder: string, go: number, daysAgo: number): BigFile => ({ name, folder, path: `C:\\Users\\toi\\${folder}\\${name}`, bytes: go * GO, modified: now - daysAgo * 86400 });
+export const sampleCleanup: Cleanup = {
+  files: [file("Capture du 12 octobre.mp4", "Vidéos", 6.4, 77), file("windows-11.iso", "Téléchargements", 5.8, 240), file("sauvegarde-photos.zip", "Documents", 2.1, 400)],
+  bin: 3.2 * GO,
+  temporary: 1.7 * GO,
+};
 
 export const sampleNotes: Notes = {
   1: note("personal", "Karim propose un dîner samedi à 20 h et attend ta réponse.", { action: "Répondre à Karim pour samedi", reason: "Il doit réserver la table pour quatre.", deadline: inDays(5), date: inDays(6), tasks: [task("Répondre à Karim pour le dîner", "reply", 5), task("Dîner avec Karim", "appointment", 6, "20:00")] }),

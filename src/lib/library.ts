@@ -57,6 +57,13 @@ export function mergeGames(games: Game[], launches: Launches, sizes: Sizes): Gam
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || a.name.localeCompare(b.name, "fr"));
 }
 
+const FORGOTTEN_DAYS = 60;
+
+/** Les jeux installés qui ne servent plus, les plus gros d'abord. Une date inconnue compte aussi, l'écran le dit. */
+export function forgotten(games: Game[], now = Date.now() / 1000): Game[] {
+  return games.filter((g) => now - (g.lastPlayed ?? 0) > FORGOTTEN_DAYS * 86_400).sort((a, b) => (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0));
+}
+
 export function useLibrary() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState<string | null>(null);
