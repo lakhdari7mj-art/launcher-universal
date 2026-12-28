@@ -9,7 +9,7 @@ import type { NoteTask } from "./planning";
 import type { Perf, Program, Sound, Switches } from "./pc";
 import type { Answer, Source } from "./questions";
 import type { InstalledApp, Shortcut } from "./shortcuts";
-import type { Playlist } from "./spotify";
+import type { Playlist, Track } from "./playlists";
 import type { Stats } from "./stats";
 import type { Release } from "./upcoming";
 import type { City, Weather } from "./weather";
@@ -297,4 +297,7 @@ export const sampleSuggestions: Suggestion[] = [
 
 export const samplePlaylists: Playlist[] = ["Route de nuit", "Concentration", "Session jeu", "Dimanche matin", "Années 2000", "Sport", "Piano", "Découvertes", "Été", "Bandes originales"].map((name, i) => ({
   uri: `spotify:playlist:${i}`, name, owner: "Abder", tracks: 18 + i * 13, image: i === 6 ? null : shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][i % 4], "#142238"),
+}));
+export const sampleTracks: Track[] = [["Marée basse", "Orchestre Exemple"], ["Grand large", "Lina Test"], ["Les lampadaires", "Karim et les autres"], ["Minuit moins une", "Trio Fictif"], ["Pluie d'été sur les toits de la vieille ville", "Lina Test"], ["Contre-jour", "Studio Démo"], ["Dernier métro", "Trio Fictif"], ["Retour", "Orchestre Exemple"], ["Neige", "Studio Démo"], ["Sans titre", "Karim et les autres"]].map(([name, artist], i) => ({
+  uri: `spotify:track:${i}`, name, artist, seconds: 154 + i * 23, image: shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][i % 4], "#142238"),
 }));

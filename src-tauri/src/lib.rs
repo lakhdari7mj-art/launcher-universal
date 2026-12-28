@@ -597,9 +597,29 @@ fn get_playlists(state: State<Spotify>) -> Result<Option<Vec<spotify::Playlist>>
 }
 
 #[tauri::command(async)]
-fn play_playlist(uri: String, state: State<Spotify>) -> Result<(), String> {
+fn get_tracks(playlist: Option<String>, page: usize, state: State<Spotify>) -> Result<spotify::Tracks, String> {
+    spotify::tracks(&state.token()?, playlist.as_deref(), page)
+}
+
+#[tauri::command(async)]
+fn search_spotify(words: String, state: State<Spotify>) -> Result<spotify::Found, String> {
+    spotify::search(&state.token()?, &words)
+}
+
+#[tauri::command(async)]
+fn get_queue(state: State<Spotify>) -> Result<Vec<spotify::Track>, String> {
+    spotify::queue(&state.token()?)
+}
+
+#[tauri::command(async)]
+fn add_to_queue(uri: String, state: State<Spotify>) -> Result<(), String> {
+    spotify::enqueue(&state.token()?, &uri)
+}
+
+#[tauri::command(async)]
+fn play_spotify(order: spotify::Order, state: State<Spotify>) -> Result<(), String> {
     let pc = std::env::var("COMPUTERNAME").unwrap_or_default();
-    spotify::play(&state.token()?, &uri, &pc, || std::process::Command::new("explorer.exe").arg("spotify:").spawn().map(|_| ()).map_err(|e| e.to_string()))
+    spotify::play(&state.token()?, &order, &pc, || std::process::Command::new("explorer.exe").arg("spotify:").spawn().map(|_| ()).map_err(|e| e.to_string()))
 }
 
 /// Ouvre la page de Spotify et attend que la personne ait accepté.
@@ -1029,7 +1049,11 @@ pub fn run() {
             connect_gmail,
             disconnect_gmail,
             get_playlists,
-            play_playlist,
+            get_tracks,
+            search_spotify,
+            get_queue,
+            add_to_queue,
+            play_spotify,
             connect_spotify,
             cancel_spotify,
             disconnect_spotify,

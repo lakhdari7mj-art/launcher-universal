@@ -10,14 +10,17 @@ use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 const ACCOUNTS: &str = "https://accounts.spotify.com";
-const API: &str = "https://api.spotify.com/v1/me";
-const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-read-playback-state user-modify-playback-state";
+const API: &str = "https://api.spotify.com/v1";
+const SCOPES: &str = "playlist-read-private playlist-read-collaborative user-library-read user-read-currently-playing user-read-playback-state user-modify-playback-state";
 /// Le temps de se connecter sur le site de Spotify.
 const PATIENCE: Duration = Duration::from_secs(300);
 /// Le temps que l'app Spotify s'ouvre et se signale.
 const OPENING: Duration = Duration::from_secs(20);
 const PAGE: usize = 50;
 const MAX_PAGES: usize = 6;
+/// Spotify n'accepte pas plus de résultats par recherche.
+const FOUND: usize = 10;
+const MAX_URIS: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Account {
@@ -39,6 +42,37 @@ pub struct Playlist {
     pub image: Option<String>,
     pub owner: Option<String>,
     pub tracks: u64,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Track {
+    pub uri: String,
+    pub name: String,
+    pub artist: String,
+    pub image: Option<String>,
+    pub seconds: u64,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Tracks {
+    pub tracks: Vec<Track>,
+    /// Il en reste après ceux-ci.
+    pub more: bool,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Found {
+    pub tracks: Vec<Track>,
+    pub playlists: Vec<Playlist>,
+}
+
+/// Ce qu'il faut lancer : une playlist, à partir d'un titre si besoin, ou une suite de titres.
+#[derive(Deserialize)]
+pub struct Order {
+    pub playlist: Option<String>,
+    pub tracks: Vec<String>,
+    /// Absent : le réglage de Spotify ne change pas.
+    pub shuffle: Option<bool>,
 }
 
 /// La connexion en cours : l'adresse à ouvrir, et la porte où Spotify renverra la personne.
@@ -180,8 +214,16 @@ fn explain(error: ureq::Error) -> String {
     }
 }
 
+/// Sans contenu à envoyer, Spotify veut quand même une longueur : zéro.
+fn call(agent: &ureq::Agent, method: &str, token: &str, path: &str) -> Result<ureq::Response, ureq::Error> {
+    let request = agent.request(method, &format!("{API}/{path}")).set("Authorization", &format!("Bearer {token}"));
+    if method == "GET" { request.call() } else { request.send_bytes(&[]) }
+}
+
 fn get(agent: &ureq::Agent, token: &str, path: &str) -> Result<Value, String> {
-    agent.get(&format!("{API}/{path}")).set("Authorization", &format!("Bearer {token}")).call().map_err(explain)?.into_json().map_err(|e| e.to_string())
+    let response = call(agent, "GET", token, path).map_err(explain)?;
+    // 204 : rien ne joue.
+    if response.status() == 204 { Ok(Value::Null) } else { response.into_json().map_err(|e| e.to_string()) }
 }
 
 fn read_playlist(item: &Value) -> Option<Playlist> {
@@ -206,13 +248,80 @@ pub fn playlists(token: &str) -> Result<Vec<Playlist>, String> {
     let agent = agent()?;
     let mut list = Vec::new();
     for page in 0..MAX_PAGES {
-        let json = get(&agent, token, &format!("playlists?limit={PAGE}&offset={}", page * PAGE))?;
+        let json = get(&agent, token, &format!("me/playlists?limit={PAGE}&offset={}", page * PAGE))?;
         list.extend(json["items"].as_array().into_iter().flatten().filter_map(read_playlist));
         if json["next"].is_null() {
             break;
         }
     }
     Ok(list)
+}
+
+fn is_track(uri: &str) -> bool {
+    uri.split_once("spotify:track:").or(uri.split_once("spotify:episode:")).is_some_and(|(before, id)| before.is_empty() && !id.is_empty() && id.len() < 64 && id.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+fn read_track(item: &Value) -> Option<Track> {
+    let images = item["album"]["images"].as_array().or(item["images"].as_array());
+    let artists: Vec<&str> = item["artists"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str()).collect();
+    Some(Track {
+        uri: item["uri"].as_str().filter(|u| is_track(u))?.into(),
+        name: item["name"].as_str().filter(|n| !n.is_empty())?.into(),
+        artist: if artists.is_empty() { item["show"]["name"].as_str().unwrap_or_default().into() } else { artists.join(", ") },
+        // La plus petite image suffit pour une ligne.
+        image: images.and_then(|i| i.last()?["url"].as_str()).filter(|u| u.starts_with("https://")).map(str::to_string),
+        seconds: item["duration_ms"].as_u64().unwrap_or(0) / 1000,
+    })
+}
+
+/// Une page de titres. Un titre local ou retiré par Spotify est passé.
+fn read_page(json: &Value) -> Tracks {
+    // « track » est l'ancien nom de « item ».
+    let entry = |e: &Value| read_track(&e["item"]).or_else(|| read_track(&e["track"]));
+    Tracks { tracks: json["items"].as_array().into_iter().flatten().filter_map(entry).collect(), more: !json["next"].is_null() }
+}
+
+/// Les titres d'une playlist, ou les titres likés sans `playlist`.
+pub fn tracks(token: &str, playlist: Option<&str>, page: usize) -> Result<Tracks, String> {
+    let range = format!("limit={PAGE}&offset={}", page * PAGE);
+    let path = match playlist {
+        None => format!("me/tracks?{range}"),
+        Some(uri) if is_playlist(uri) => format!("playlists/{}/items?{range}", &uri["spotify:playlist:".len()..]),
+        Some(_) => return Err("Playlist inconnue".into()),
+    };
+    match call(&agent()?, "GET", token, &path) {
+        Ok(response) => Ok(read_page(&response.into_json().map_err(|e| e.to_string())?)),
+        Err(ureq::Error::Status(403 | 404, _)) if playlist.is_some() => Err("Spotify ne montre les titres que des playlists que tu as créées. Tu peux quand même lancer celle-ci.".into()),
+        Err(e) => Err(explain(e)),
+    }
+}
+
+pub fn search(token: &str, words: &str) -> Result<Found, String> {
+    let words: String = words.trim().chars().take(120).collect();
+    if words.is_empty() {
+        return Ok(Found::default());
+    }
+    let query: String = url::form_urlencoded::byte_serialize(words.as_bytes()).collect();
+    let json = get(&agent()?, token, &format!("search?type=track,playlist&limit={FOUND}&q={query}"))?;
+    let list = |key: &str| json[key]["items"].as_array().cloned().unwrap_or_default();
+    Ok(Found { tracks: list("tracks").iter().filter_map(read_track).collect(), playlists: list("playlists").iter().filter_map(read_playlist).collect() })
+}
+
+/// Le titre en cours, puis les suivants.
+pub fn queue(token: &str) -> Result<Vec<Track>, String> {
+    let json = get(&agent()?, token, "me/player/queue")?;
+    Ok(std::iter::once(&json["currently_playing"]).chain(json["queue"].as_array().into_iter().flatten()).filter_map(read_track).collect())
+}
+
+pub fn enqueue(token: &str, uri: &str) -> Result<(), String> {
+    if !is_track(uri) {
+        return Err("Titre inconnu".into());
+    }
+    match call(&agent()?, "POST", token, &format!("me/player/queue?uri={uri}")) {
+        Ok(_) => Ok(()),
+        Err(ureq::Error::Status(404, _)) => Err("Lance d’abord de la musique : la file d’attente suit ce qui joue.".into()),
+        Err(e) => Err(explain(e)),
+    }
 }
 
 /// L'appareil qui joue déjà, sinon ce PC, sinon un autre ordinateur.
@@ -227,24 +336,40 @@ fn device(json: &Value, pc: &str) -> Option<String> {
     best.and_then(|d| d["id"].as_str()).map(str::to_string)
 }
 
-/// Lance une playlist. `open` ouvre l'app Spotify du PC si aucun appareil n'est prêt.
-pub fn play(token: &str, uri: &str, pc: &str, open: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    if !is_playlist(uri) {
-        return Err("Playlist inconnue".into());
+fn body(order: &Order) -> Option<Value> {
+    let tracks: Vec<&String> = order.tracks.iter().filter(|t| is_track(t)).take(MAX_URIS).collect();
+    match &order.playlist {
+        Some(uri) if !is_playlist(uri) => None,
+        Some(uri) => Some(match tracks.first() {
+            Some(first) => json!({ "context_uri": uri, "offset": { "uri": first } }),
+            None => json!({ "context_uri": uri }),
+        }),
+        None if tracks.is_empty() => None,
+        None => Some(json!({ "uris": tracks })),
     }
+}
+
+/// `open` ouvre l'app Spotify du PC si aucun appareil n'est prêt.
+pub fn play(token: &str, order: &Order, pc: &str, open: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let body = body(order).ok_or("Rien à lancer")?;
     let agent = agent()?;
-    let mut ready = device(&get(&agent, token, "player/devices")?, pc);
+    let mut ready = device(&get(&agent, token, "me/player/devices")?, pc);
     if ready.is_none() {
         open().map_err(|_| "Ouvre l’app Spotify sur ton PC, puis réessaie.")?;
         let limit = Instant::now() + OPENING;
         while ready.is_none() && Instant::now() < limit {
             std::thread::sleep(Duration::from_millis(1500));
-            ready = device(&get(&agent, token, "player/devices")?, pc);
+            ready = device(&get(&agent, token, "me/player/devices")?, pc);
         }
     }
     let id = ready.ok_or("L’app Spotify ne s’est pas signalée. Ouvre-la sur ton PC, puis réessaie.")?;
-    let request = agent.put(&format!("{API}/player/play")).query("device_id", &id).set("Authorization", &format!("Bearer {token}"));
-    request.send_json(json!({ "context_uri": uri })).map(|_| ()).map_err(explain)
+    agent.put(&format!("{API}/me/player/play")).query("device_id", &id).set("Authorization", &format!("Bearer {token}")).send_json(body).map_err(explain)?;
+    if let Some(on) = order.shuffle {
+        // Un refus ici ne coupe pas la musique, déjà partie.
+        let safe: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
+        let _ = call(&agent, "PUT", token, &format!("me/player/shuffle?state={on}&device_id={safe}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -295,10 +420,23 @@ mod tests {
         assert_eq!(read_playlist(&item), Some(Playlist { uri: "spotify:playlist:37i9".into(), name: "Route".into(), image: Some("https://i/300".into()), owner: Some("Lina".into()), tracks: 42 }));
         assert_eq!(read_playlist(&json!({ "uri": "spotify:track:1", "name": "Titre" })), None);
         assert_eq!(read_playlist(&Value::Null), None);
+        assert!(is_track("spotify:track:4uLU6") && !is_track("spotify:track:") && !is_track("x spotify:track:4uLU6") && !is_track("spotify:track:a&b"));
         let device = |list: Value| device(&json!({ "devices": list }), "BUREAU");
         let one = |id: &str, name: &str, kind: &str, active: bool| json!({ "id": id, "name": name, "type": kind, "is_active": active });
         assert_eq!(device(json!([one("a", "Téléphone", "Smartphone", false), one("b", "Portable", "Computer", false), one("c", "Bureau", "Computer", false)])).as_deref(), Some("c"));
         assert_eq!(device(json!([one("c", "Bureau", "Computer", false), one("a", "Téléphone", "Smartphone", true)])).as_deref(), Some("a"));
         assert_eq!(device(json!([one("a", "Téléphone", "Smartphone", false)])), None);
+    }
+
+    #[test]
+    fn reads_tracks_and_writes_orders() {
+        let song = json!({ "uri": "spotify:track:a1", "name": "Vague", "artists": [{ "name": "Lina" }, { "name": "Karim" }], "album": { "images": [{ "url": "https://i/640" }, { "url": "https://i/64" }] }, "duration_ms": 201500 });
+        let page = read_page(&json!({ "items": [{ "item": song }, { "track": song }, { "item": null }, { "item": { "uri": "spotify:local:x", "name": "Local" } }], "next": "https://…" }));
+        assert_eq!((page.tracks.len(), page.more), (2, true));
+        assert_eq!(page.tracks[0], Track { uri: "spotify:track:a1".into(), name: "Vague".into(), artist: "Lina, Karim".into(), image: Some("https://i/64".into()), seconds: 201 });
+        let order = |playlist: Option<&str>, tracks: &[&str]| body(&Order { playlist: playlist.map(Into::into), tracks: tracks.iter().map(|t| t.to_string()).collect(), shuffle: None });
+        assert_eq!(order(Some("spotify:playlist:p"), &["spotify:track:a"]), Some(json!({ "context_uri": "spotify:playlist:p", "offset": { "uri": "spotify:track:a" } })));
+        assert_eq!(order(None, &["spotify:track:a", "file:///c:/x"]), Some(json!({ "uris": ["spotify:track:a"] })));
+        assert_eq!((order(None, &[]), order(Some("spotify:user:x"), &[])), (None, None));
     }
 }

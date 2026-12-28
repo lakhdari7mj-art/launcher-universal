@@ -2,14 +2,14 @@
 
 Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.24.0
+## État de la version 0.25.0
 
 | Partie | Source |
 | --- | --- |
 | Raccourcis | Apps du menu Démarrer avec leur icône, fichiers et dossiers choisis dans la fenêtre de Windows, sites |
 | Performances | Compteurs de Windows : processeur, carte graphique (charge, mémoire, température), mémoire, disques, réseau. La température du processeur manque : Windows ne la donne pas sans pilote ajouté |
 | Commandes | Son, micro, Wi-Fi, Bluetooth, mode sombre et veille, par Windows. Ce que le PC n'a pas n'est pas affiché |
-| Musique et son | Lecteur en cours et volume, par Windows. Les playlists viennent de Spotify, avec un Client ID créé par la personne (compte Premium) et une connexion sur son site ; l'app peut les lire et lancer la lecture, rien d'autre |
+| Musique et son | Lecteur en cours et volume, par Windows. Les playlists viennent de Spotify, avec un Client ID créé par la personne (compte Premium) et une connexion sur son site ; l'app lit les playlists et les titres likés, cherche, lance la lecture et ajoute à la file d'attente, sans modifier la bibliothèque. Un clic sur le widget l'agrandit |
 | Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
 | Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Everdock |

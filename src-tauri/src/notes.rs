@@ -198,6 +198,8 @@ fn read(answer: &Value, mail: &Mail) -> Option<Note> {
     let day = |key: &str| field(key, 10).filter(|s| near(s, mail));
     let category = CATEGORIES.into_iter().find(|c| answer["categorie"] == *c).unwrap_or("other");
     let action = field("action", 120).filter(|_| category != "news");
+    // Un simple avis de connexion n'est pas une tâche.
+    let idle = category == "news" || (category == "security" && action.is_none());
     let amount = copied("montant", 24);
     let known = |key: &str, names: &[&'static str]| names.iter().copied().find(|n| answer[key] == *n).filter(|_| category != "news");
     let payment = known("paiement", &PAYMENTS).filter(|_| amount.is_some());
@@ -218,7 +220,7 @@ fn read(answer: &Value, mail: &Mail) -> Option<Note> {
         order: number("commande"),
         parcel: number("colis"),
         date: day("date"),
-        tasks: if category == "news" { Vec::new() } else { tasks(answer, mail) },
+        tasks: if idle { Vec::new() } else { tasks(answer, mail) },
     })
 }
 
@@ -297,7 +299,11 @@ mod tests {
         );
         let mut ad = list;
         ad["categorie"] = json!("news");
-        assert_eq!(read(&answer(ad), &mail).unwrap().tasks, []);
+        assert_eq!(read(&answer(ad.clone()), &mail).unwrap().tasks, []);
+        ad["categorie"] = json!("security");
+        assert_eq!(read(&answer(ad.clone()), &mail).unwrap().tasks, []);
+        ad["action"] = json!("Changer ton mot de passe");
+        assert_eq!(read(&answer(ad), &mail).unwrap().tasks.len(), 3);
         assert!(told("14:30", &super::tests::mail("à 2:30 pm")) && !told("25:00", &mail) && !told("1430", &mail));
     }
 

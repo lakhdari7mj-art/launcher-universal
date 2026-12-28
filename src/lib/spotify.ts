@@ -1,14 +1,34 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 
-import { samplePlaylists } from "./samples";
+import { sound } from "./pc";
+import { orderKey, quick, type Order, type Playlist, type Track, type Tracks } from "./playlists";
+import { samplePlaylists, sampleTracks } from "./samples";
+import { load, store } from "./storage";
 
-export type Playlist = { uri: string; name: string; image: string | null; owner: string | null; tracks: number };
+const MAX_RECENT = 12;
+/** Une lecture lancée depuis une liste de titres emporte aussi les suivants. */
+export const MAX_FOLLOWING = 100;
+
+export const getTracks = (playlist: string | null, page: number): Promise<Tracks> =>
+  isTauri() ? invoke("get_tracks", { playlist, page }) : Promise.resolve({ tracks: sampleTracks, more: false });
+
+export const search = (words: string): Promise<{ tracks: Track[]; playlists: Playlist[] }> =>
+  isTauri() ? invoke("search_spotify", { words }) : Promise.resolve({ tracks: sampleTracks.slice(0, 6), playlists: samplePlaylists.slice(0, 5) });
+
+export const getQueue = (): Promise<Track[]> => (isTauri() ? invoke("get_queue") : Promise.resolve(sampleTracks));
+
+export const addToQueue = async (uri: string) => {
+  if (isTauri()) await invoke("add_to_queue", { uri });
+};
 
 /** `playlists` : `undefined` tant qu'on ne sait pas, `null` si Spotify n'est pas connecté. */
 export function useSpotify() {
   const [playlists, setPlaylists] = useState<Playlist[] | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>(() => load("spotify-recent", []));
+  /** Ce qui est en train de démarrer, désigné par `orderKey`. */
+  const [starting, setStarting] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -24,21 +44,41 @@ export function useSpotify() {
 
   const connect = useCallback(
     async (clientId: string) => {
-      await invoke("connect_spotify", { clientId });
+      if (isTauri()) await invoke("connect_spotify", { clientId });
       await refresh();
     },
     [refresh],
   );
   const disconnect = useCallback(async () => {
-    if (isTauri()) await invoke("disconnect_spotify");
-    setPlaylists(null);
-    setError(null);
+    try {
+      if (isTauri()) await invoke("disconnect_spotify");
+      setPlaylists(null);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
   }, []);
-  return { playlists, error, refresh, connect, disconnect };
+  const start = useCallback(async (order: Order) => {
+    setStarting(orderKey(order));
+    setError(null);
+    try {
+      if (isTauri()) await invoke("play_spotify", { order: { ...order, tracks: order.tracks?.slice(0, MAX_FOLLOWING) ?? [] } });
+      const { playlist } = order;
+      if (playlist)
+        setRecent((old) => {
+          const next = [playlist, ...old.filter((u) => u !== playlist)].slice(0, MAX_RECENT);
+          store("spotify-recent", next);
+          return next;
+        });
+      // Windows annonce le nouveau morceau avec un peu de retard.
+      window.setTimeout(() => sound.refresh(), 1200);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setStarting(null);
+    }
+  }, []);
+  return { playlists: playlists && quick(playlists, recent), error, starting, refresh, connect, disconnect, start };
 }
 
 export type SpotifyState = ReturnType<typeof useSpotify>;
-
-export async function play(uri: string): Promise<void> {
-  if (isTauri()) await invoke("play_playlist", { uri });
-}
