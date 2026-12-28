@@ -131,7 +131,6 @@ fn read_plan(answer: &Value, today: i64, hint: &Hint) -> Option<Plan> {
     }
     let total = hint.total || answer["total"] == true;
     if total {
-        words.truncate(MAX_WORDS - 2);
         words.extend(BUYING.iter().map(|w| w.to_string()).filter(|w| !words.contains(w)).collect::<Vec<_>>());
     }
     let sure = |key: &str| if key == "depuis" { &hint.from } else { &hint.to }.as_deref().and_then(midnight);

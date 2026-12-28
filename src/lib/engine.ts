@@ -1,0 +1,149 @@
+import type { Action } from "./actions";
+import type { AiTrouble } from "./trouble";
+
+/**
+ * Le moteur de l'IA, le même pour le chat et pour les questions aux mails.
+ * Le modèle lit la demande, choisit un outil, reçoit le vrai résultat, puis répond. Il ne fait rien sans outil.
+ */
+
+export type Call = { name: string; args: Record<string, unknown> };
+/** Ce qu'un outil a trouvé ou fait. */
+export type Result = {
+  text: string;
+  /** L'action qui a eu lieu, pour sa carte. */
+  done?: Action;
+  /** L'action attend un oui de la personne. */
+  ask?: { action: Action; question: string };
+};
+export type Tool = {
+  name: string;
+  description: string;
+  parameters: { type: "object"; properties: Record<string, unknown>; required: string[] };
+  /** `outside` : le résultat contient des mots écrits par d'autres, un mail par exemple. `act` : l'outil agit sur le PC. */
+  kind: "read" | "outside" | "act";
+  /** Montré pendant que l'outil travaille. */
+  label: string;
+  /** `wary` : des mots écrits par d'autres sont déjà dans la conversation, donc l'action demande un oui. */
+  run: (args: Record<string, unknown>, wary: boolean) => Promise<Result>;
+};
+
+export type Wire = { role: "system" | "user" | "assistant" | "tool"; content: string; tool_name?: string; tool_calls?: { type: "function"; function: { index: number; name: string; arguments: Record<string, unknown> } }[] };
+export type Reply = { status: "said"; calls: Call[] } | AiTrouble;
+/** Envoie la conversation au modèle. `say` reçoit chaque bout de texte. */
+export type Send = (messages: Wire[], tools: unknown[], say: (piece: string) => void) => Promise<Reply>;
+
+export type Used = Call & { result: string; kind: Tool["kind"] };
+export type Turn = { role: "user"; text: string } | { role: "assistant"; text: string; used: Used[] };
+export type Progress = { text: string; actions: Action[]; used: Used[]; step: string | null };
+export type Outcome = Progress & { ask?: Action; trouble?: AiTrouble };
+
+const MAX_STEPS = 6;
+const MAX_HISTORY = 8000;
+const MAX_RESULT = 7000;
+/** Le résultat d'un outil déjà utilisé : la réponse qui l'a suivi en dit l'essentiel. */
+const MAX_OLD_RESULT = 300;
+
+const cut = (text: string, length: number) => (text.length > length ? `${text.slice(0, length)}\n(suite coupée)` : text);
+
+const calling = (calls: Call[], content = ""): Wire => ({
+  role: "assistant",
+  content,
+  tool_calls: calls.map((c, index) => ({ type: "function", function: { index, name: c.name, arguments: c.args } })),
+});
+
+/** Les derniers échanges qui tiennent, avec les outils utilisés : « rouvre-le » n'a de sens qu'avec eux. */
+export function remember(turns: Turn[]): Wire[] {
+  let left = MAX_HISTORY;
+  const kept: Wire[][] = [];
+  for (const turn of [...turns].reverse()) {
+    const wires: Wire[] = [];
+    if (turn.role === "assistant" && turn.used.length) {
+      wires.push(calling(turn.used));
+      for (const u of turn.used) wires.push({ role: "tool", tool_name: u.name, content: cut(u.result, MAX_OLD_RESULT) });
+    }
+    if (turn.text) wires.push({ role: turn.role, content: turn.text });
+    left -= wires.reduce((sum, w) => sum + w.content.length, 0);
+    if (left < 0) break;
+    kept.unshift(wires);
+  }
+  const all = kept.flat();
+  // La conversation commence par la personne.
+  const first = all.findIndex((w) => w.role === "user");
+  return first < 0 ? [] : all.slice(first);
+}
+
+export const declare = (tools: Tool[]) => tools.map(({ name, description, parameters }) => ({ type: "function", function: { name, description, parameters } }));
+
+const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est fait|je (?:lance|ferme|coupe|ouvre) )/i;
+
+export type Request = {
+  rules: string;
+  /** L'instant présent. Placé avec la dernière demande : le début ne bouge pas, et le modèle le relit d'un coup. */
+  moment: string;
+  history: Turn[];
+  text: string;
+  tools: Tool[];
+  send: Send;
+  /** La dernière demande est un ordre clair : ce qui a été lu avant ne la rend pas douteuse. */
+  clear?: boolean;
+  onProgress?: (progress: Progress) => void;
+  stopped?: () => boolean;
+};
+
+export async function run({ rules, moment, history, text, tools, send, clear = false, onProgress = () => {}, stopped = () => false }: Request): Promise<Outcome> {
+  const messages: Wire[] = [{ role: "system", content: rules }, ...remember(history), { role: "user", content: `(${moment})\n\n${text}` }];
+  const declared = declare(tools);
+  const now: Progress = { text: "", actions: [], used: [], step: null };
+  const show = () => onProgress({ ...now, actions: [...now.actions], used: [...now.used] });
+  let wary = !clear && history.some((t) => t.role === "assistant" && t.used.some((u) => u.kind === "outside"));
+  let nudged = false;
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    now.text = "";
+    // Au dernier tour, plus d'outil : il faut répondre avec ce qui a été trouvé.
+    const reply = await send(messages, step === MAX_STEPS - 1 ? [] : declared, (piece) => {
+      now.text += piece;
+      now.step = null;
+      show();
+    });
+    if (stopped()) return now;
+    if (reply.status !== "said") return { ...now, trouble: reply };
+    if (reply.calls.length === 0) {
+      now.text = now.text.trim();
+      const acted = now.used.some((u) => u.kind === "act");
+      if (!acted && !nudged && CLAIMS.test(now.text)) {
+        // Dire qu'une chose est faite sans l'avoir faite est la pire réponse.
+        nudged = true;
+        messages.push({ role: "assistant", content: now.text }, { role: "user", content: "(Rappel de l'app : aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas.)" });
+        continue;
+      }
+      if (now.text) return { ...now, step: null };
+      if (now.actions.length || nudged) return { ...now, step: null };
+      nudged = true;
+      messages.push({ role: "user", content: "(Rappel de l'app : ta réponse était vide. Réponds à la demande.)" });
+      continue;
+    }
+    messages.push(calling(reply.calls, now.text));
+    // Les outils d'une même étape ont été choisis avant de lire leurs résultats.
+    const before = wary;
+    for (const call of reply.calls) {
+      const tool = tools.find((t) => t.name === call.name);
+      now.text = "";
+      now.step = tool?.label ?? null;
+      show();
+      let result: Result;
+      if (!tool) result = { text: `L'outil « ${call.name} » n'existe pas.` };
+      else if (now.used.some((u) => u.kind === "act" && u.name === call.name && JSON.stringify(u.args) === JSON.stringify(call.args))) result = { text: "Déjà fait à l'instant." };
+      else result = await tool.run(call.args, before).catch((e: unknown): Result => ({ text: `Échec : ${e instanceof Error ? e.message : e}` }));
+      if (stopped()) return now;
+      now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read" });
+      if (result.done) now.actions.push(result.done);
+      if (tool?.kind === "outside") wary = true;
+      // Rien après une question : la suite dépend de la réponse.
+      if (result.ask) return { ...now, text: result.ask.question, ask: result.ask.action, step: null };
+      messages.push({ role: "tool", tool_name: call.name, content: cut(result.text, MAX_RESULT) });
+      show();
+    }
+  }
+  return { ...now, step: null };
+}

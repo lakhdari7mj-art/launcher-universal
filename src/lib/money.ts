@@ -103,15 +103,22 @@ const long = (day: string, year: boolean) => {
   return text.replace(/^1 /, "1er ");
 };
 
+/** Les mois passés de cette période qui n'ont pas été lus en entier : leur total serait trop petit. */
+export function unreadMonths({ from, to }: Period, searched: Record<string, string>, now = new Date()): string[] {
+  const missing: string[] = [];
+  for (let month = new Date(`${from.slice(0, 7)}-01T12:00`); localDay(month) <= to; month = new Date(month.getFullYear(), month.getMonth() + 1, 1, 12))
+    if (monthKey(month) !== monthKey(now) && !searched[monthKey(month)]) missing.push(monthKey(month));
+  return missing;
+}
+
 /** `searched` : les mois déjà lus en entier. `reading` : des mails attendent encore l'IA. */
 export function moneyAnswer(question: string, ledger: Ledger, searched: Record<string, string>, reading: boolean, now = new Date()): Answer | null {
   const asked = moneyQuestion(question, now);
-  if (!asked) return null;
-  const { from, to, spendings, shop } = asked;
-  // Un mois passé qui n'a pas été lu en entier donnerait un total trop petit.
-  for (let month = new Date(`${from.slice(0, 7)}-01T12:00`); localDay(month) <= to; month = new Date(month.getFullYear(), month.getMonth() + 1, 1, 12))
-    if (monthKey(month) !== monthKey(now) && !searched[monthKey(month)]) return null;
+  return !asked || unreadMonths(asked, searched, now).length ? null : spent(asked, ledger, reading, now);
+}
 
+/** Les paiements d'une période, et leur total. `null` : ce marchand n'est dans aucun paiement. */
+export function spent({ from, to, spendings, shop }: Omit<MoneyQuestion, "assumed">, ledger: Ledger, reading: boolean, now = new Date()): Answer | null {
   const all = expenses(ledger);
   const words = shop.split(" ").filter(Boolean);
   const about = (e: Expense) => {

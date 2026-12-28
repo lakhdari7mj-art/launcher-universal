@@ -6,6 +6,9 @@ import { sampleApps, sampleShortcuts } from "./samples";
 export type Shortcut = { id: number; name: string; kind: "app" | "file" | "folder" | "site"; target: string };
 export type InstalledApp = { id: string; name: string };
 
+/** Une app qui a une fenêtre. Son titre n'est pas lu : celui de Spotify donne le morceau en cours. */
+export type OpenApp = { id: string; name: string; game?: boolean };
+
 export type Shortcuts = ReturnType<typeof useShortcuts>;
 
 export function useShortcuts() {
@@ -37,6 +40,22 @@ export function useShortcuts() {
 
 /** Le menu Démarrer, relu à chaque ouverture du choix. */
 export const getApps = () => (isTauri() ? invoke<InstalledApp[]>("get_apps") : Promise.resolve(sampleApps));
+
+let known: Promise<InstalledApp[]> | null = null;
+let readAt = 0;
+/** Le même menu, gardé cinq minutes : le chat le consulte à chaque ordre. */
+export function knownApps(): Promise<InstalledApp[]> {
+  if (!known || Date.now() - readAt > 5 * 60_000) {
+    readAt = Date.now();
+    known = getApps().catch(() => {
+      known = null;
+      return [];
+    });
+  }
+  return known;
+}
+
+export const openApps = () => (isTauri() ? invoke<OpenApp[]>("get_open_apps").catch(() => []) : Promise.resolve<OpenApp[]>([{ id: "musique", name: "Musique" }, { id: "navigateur", name: "Navigateur" }]));
 
 /** Largeur sur quatre octets, puis les pixels : dessinés une fois, gardés en image. */
 async function draw(bytes: ArrayBuffer): Promise<string | null> {

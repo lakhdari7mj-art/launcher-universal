@@ -1,16 +1,20 @@
 import { normalize } from "./format";
 import type { Game } from "./library";
 import type { Switches } from "./pc";
-import type { Shortcut } from "./shortcuts";
+import type { InstalledApp, OpenApp, Shortcut } from "./shortcuts";
 import { almost, corrected, loosely, tidy } from "./wording";
 
 /**
- * Ce que le chat sait faire. L'ordre est lu dans ce que la personne vient d'écrire, et nulle part ailleurs :
- * ni un mail, ni une réponse de l'IA ne peut déclencher une action.
+ * Ce que le chat sait faire. Les phrases simples sont lues ici, sans IA : elles marchent tout de suite, même pendant un jeu.
+ * Pour les autres, l'IA choisit un outil de `tools.ts`, qui passe par les mêmes actions.
  */
 export type Action =
   | { type: "game"; id: string; name: string }
   | { type: "shortcut"; id: number; name: string }
+  /** Une app du menu Démarrer, par son nom. */
+  | { type: "open"; id: string; name: string }
+  /** Ferme les fenêtres d'une app, comme avec la croix. */
+  | { type: "close"; id: string; name: string; game?: boolean }
   | { type: "tab"; tab: Tab }
   | { type: "volume"; to: number }
   | { type: "louder"; by: number }
@@ -31,7 +35,7 @@ export type Action =
   | { type: "which"; names: string[] };
 
 export type Tab = "home" | "pc" | "mails" | "planning" | "parcels" | "budget" | "games" | "shop";
-export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
+export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[]; /** Le menu Démarrer. */ apps?: InstalledApp[]; /** Ce qui a une fenêtre en ce moment. */ open?: OpenApp[] };
 
 const TABS: Record<Tab, RegExp> = {
   home: /^(home|accueil|widgets|raccourcis|notes)$/,
@@ -43,7 +47,7 @@ const TABS: Record<Tab, RegExp> = {
   shop: /^(boutique|promos?|promotions|souhaits|liste de souhaits|sorties)$/,
   games: /^(games|jeux|bibliotheque)$/,
 };
-const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
+export const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
 const SWITCHES: [keyof Switches, RegExp][] = [
   ["sound", /^(son|volume|audio)$/],
   ["mic", /^(micro|microphone)$/],
@@ -52,7 +56,7 @@ const SWITCHES: [keyof Switches, RegExp][] = [
   ["dark", /^(mode|theme) (sombre|nuit)$/],
 ];
 const PC = "(?:le |mon |l')?(?:pc|ordi|ordinateur|machine)";
-const MAX_MINUTES = 24 * 60;
+export const MAX_MINUTES = 24 * 60;
 
 const POLITE =
   /^(?:(?:ok|allez|bon|hey|salut|dis|et|puis|everdock|stp|s'il te plait|(?:est[- ]ce que )?(?:tu peux|peux[- ]tu|tu pourrais|pourrais[- ]tu)|(?:je veux|je voudrais|j'aimerais) que tu|je veux|je voudrais|j'aimerais|il faut)[ ,]+)+/;
@@ -60,6 +64,7 @@ const AFTER = /[ ,]*(?:stp|svp|s'il te plait|please|merci|maintenant|tout de sui
 const ARTICLE = /^(?:(?:moi|le jeu|la partie de|l'app(?:li(?:cation)?)?|le logiciel|le site|le dossier|l'onglet|le|la|les|mon|ma|mes|un|une|du|de la)\s+|l'|d')+/;
 
 const LAUNCH = /^(?:lancer?|relancer?|demarrer?|ouvre|ouvrir|jouer? a|affiche|afficher|montre|montrer|va (?:sur|dans)|aller (?:sur|dans))\s+/;
+const CLOSE = /^(?:fermer?|quitter?)\s+/;
 const ON = /^(?:activer?|reactiver?|allumer?|rallumer?|mets|met|mettre|remets|remettre|retablis)\s+/;
 const OFF = /^(?:desactiver?|couper?|eteins|eteindre|enleve|enlever|arreter?|mute|muter)\s+/;
 /** « 1 h 30 », « une demi-heure », « 20 min ». */
@@ -76,23 +81,33 @@ export function minutesIn(text: string): number | null {
 
 const words = (text: string) => normalize(text).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Le jeu ou le raccourci de ce nom, même écrit en partie. */
-function named(target: string, { games, shortcuts }: Known): Action | null {
+/** Ceux qui portent ce nom, même écrit en partie ou avec une faute. */
+export function matching<T extends { name: string }>(target: string, all: T[]): T[] {
   const wanted = words(target);
-  if (wanted.length === 0) return null;
-  const all: { name: string; action: Action }[] = [
-    ...games.map(({ id, name }) => ({ name, action: { type: "game", id, name } as const })),
-    ...shortcuts.map(({ id, name }) => ({ name, action: { type: "shortcut", id, name } as const })),
-  ];
-  const same = all.find(({ name }) => words(name).join(" ") === wanted.join(" "));
-  if (same) return same.action;
+  // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose, sauf si c'est le nom entier.
+  const same = all.filter(({ name }) => words(name).join(" ") === wanted.join(" "));
+  if (same.length || wanted.join("").length < 3) return wanted.length ? same.slice(0, 1) : [];
   const having = (same: (a: string, b: string) => boolean) => all.filter(({ name }) => wanted.every((w) => words(name).some((part) => same(w, part))));
   const exact = having((a, b) => a === b);
   // Un nom mal écrit, seulement quand aucun ne correspond vraiment.
-  const close = exact.length > 0 ? exact : having(almost);
-  // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose.
-  if (close.length === 0 || wanted.join("").length < 3) return null;
-  return close.length === 1 ? close[0].action : { type: "which", names: close.map((c) => c.name) };
+  return exact.length > 0 ? exact : having(almost);
+}
+
+const chosen = <T extends { name: string }>(found: T[], action: (one: T) => Action): Action | null =>
+  found.length === 0 ? null : found.length === 1 ? action(found[0]) : { type: "which", names: found.map((f) => f.name) };
+
+/** Le jeu, le raccourci ou l'app à ouvrir. Ce que la personne a choisi dans Everdock passe avant le menu Démarrer. */
+export function toOpen(target: string, { games, shortcuts, apps = [] }: Known): Action | null {
+  const own: { name: string; action: Action }[] = [
+    ...games.map(({ id, name }) => ({ name, action: { type: "game", id, name } as const })),
+    ...shortcuts.map(({ id, name }) => ({ name, action: { type: "shortcut", id, name } as const })),
+  ];
+  return chosen(matching(target, own), (o) => o.action) ?? chosen(matching(target, apps), ({ id, name }) => ({ type: "open", id, name }));
+}
+
+/** L'app à fermer, parmi celles qui ont une fenêtre. */
+export function toClose(target: string, { games, open = [] }: Known): Action | null {
+  return chosen(matching(target, open), ({ id, name, game }) => ({ type: "close", id, name, game: game || games.some((g) => words(g.name).join(" ") === words(name).join(" ")) }));
 }
 
 const PLAY = "(?:mets|met|mettre|remets|remet|lancer?|lances|jouer?|joues|ecouter?|demarrer?)(?: moi)?";
@@ -174,11 +189,16 @@ function strict(raw: string, text: string, known: Known): Action | null {
     // « mets le son » peut vouloir dire plus fort ou rétablir : le rétablir convient aux deux.
     if (name) return { type: "switch", name, on };
   }
+  if (CLOSE.test(t)) {
+    const target = t.replace(CLOSE, "");
+    const found = toClose(target, known) ?? toClose(target.replace(ARTICLE, ""), known);
+    if (found) return found;
+  }
   if (LAUNCH.test(t)) {
     const target = t.replace(LAUNCH, "");
     const bare = target.replace(ARTICLE, "");
     // « The Last of Us » ou « Le Phare » : l'article peut faire partie du nom.
-    const direct = named(target, known) ?? named(bare, known);
+    const direct = toOpen(target, known) ?? toOpen(bare, known);
     if (direct) return direct;
     const tab = (Object.keys(TABS) as Tab[]).find((name) => TABS[name].test(bare));
     if (tab) return { type: "tab", tab };
@@ -223,44 +243,6 @@ export function opposite(action: Action, volumeBefore?: number): Action | null {
   }
 }
 
-/** Vrai si ces mots désignent un jeu ou un raccourci connu. */
-export const mentions = (target: string, known: Known) => named(target, known) !== null;
-
-export type Guess = { action: string; target: string; value: number };
-
-/** Ce que l'IA a compris, revérifié : une action connue, sur un jeu ou une app qui existe. */
-export function fromGuess({ action, target, value }: Guess, known: Known): Action | null {
-  const name = target === "awake" ? target : SWITCHES.find(([n, names]) => n === target || names.test(normalize(target)))?.[0];
-  switch (action) {
-    case "open":
-      return named(target, known);
-    case "volume":
-      return value >= 0 && value <= 100 ? { type: "volume", to: Math.round(value) } : null;
-    case "louder":
-    case "quieter":
-      return { type: "louder", by: (action === "louder" ? 1 : -1) * (value > 0 && value <= 100 ? Math.round(value) : 10) };
-    case "on":
-    case "off":
-      return name ? { type: "switch", name, on: action === "on" } : null;
-    case "play":
-    case "pause":
-    case "next":
-    case "previous":
-      return { type: "media", action };
-    case "timer":
-      return value >= 1 && value <= MAX_MINUTES ? { type: "timer", minutes: Math.round(value) } : null;
-    case "stop_timer":
-      return { type: "timerStop" };
-    case "lock":
-    case "sleep":
-    case "restart":
-    case "shutdown":
-      return { type: "power", action: action === "shutdown" ? "off" : action };
-    default:
-      return null;
-  }
-}
-
 const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string]> = {
   sound: ["Le son est rétabli.", "Le son est coupé.", "couper le son"],
   mic: ["Le micro est activé.", "Le micro est coupé.", "couper le micro"],
@@ -269,7 +251,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
   dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
   awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
 };
-const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", parcels: "Colis", budget: "Budget", games: "Jeux", shop: "Boutique" };
+export const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", parcels: "Colis", budget: "Budget", games: "Jeux", shop: "Boutique" };
 
 export const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {
@@ -284,6 +266,10 @@ export function said(action: Action): string {
       return `Je lance ${quote(action.name)}. Bon jeu !`;
     case "shortcut":
       return `J’ouvre ${quote(action.name)}.`;
+    case "open":
+      return `J’ouvre ${quote(action.name)}.`;
+    case "close":
+      return `J’ai fermé ${quote(action.name)}.`;
     case "tab":
       return `Voilà l’onglet ${TAB_NAMES[action.tab]}.`;
     case "volume":
@@ -319,6 +305,7 @@ export function said(action: Action): string {
 export function confirmation(action: Action): { question: string; button: string } | null {
   if (action.type === "switch" && action.name === "bluetooth" && !action.on)
     return { question: "Couper le Bluetooth ? Une souris, un clavier ou un casque sans fil ne marchera plus.", button: "Couper" };
+  if (action.type === "close" && action.game) return { question: `Fermer ${quote(action.name)} ? Enregistre ta partie avant.`, button: "Fermer" };
   if (action.type !== "power" || action.action === "lock") return null;
   if (action.action === "sleep") return { question: "Mettre le PC en veille ?", button: "Mettre en veille" };
   return action.action === "off"

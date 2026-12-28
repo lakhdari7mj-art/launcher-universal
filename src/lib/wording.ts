@@ -1,5 +1,5 @@
 import { normalize } from "./format";
-import { minutesIn, type Action } from "./actions";
+import type { Action } from "./actions";
 
 /**
  * La deuxième lecture d'un ordre : les mots dans n'importe quel ordre, avec leurs fautes.
@@ -220,38 +220,9 @@ export function loosely(text: string, last: Action | null = null): Action | "und
 
 const QUESTION = /^(?:pourquoi|comment|combien|quand|quels?|quelles?|qui|que|qu'|quoi|ou|est-ce|c'est quoi|a quoi)(?:\b|$)/;
 
-/** Vrai quand la phrase ressemble à un ordre que les règles n'ont pas su lire : l'IA la relit. */
+/** Vrai quand la phrase donne un ordre : un verbe d'action connu, et pas une question. */
 export function soundsLikeOrder(text: string): boolean {
   const t = tidy(text);
   if (text.length > 400 || QUESTION.test(t)) return false;
   return /\b(?:note|previens|rappelle|reveille|plus fort|moins fort)\b/.test(t) || t.split(/[^a-z0-9]+/).some((w) => MEANING.get(known(w))?.verb);
-}
-
-const EXAMPLES: Partial<Record<Thing, string>> = {
-  sound: "« coupe le son », « remets le son » ou « mets le son à 30 »",
-  mic: "« coupe le micro » ou « remets le micro »",
-  wifi: "« coupe le Wi-Fi » ou « remets le Wi-Fi »",
-  bluetooth: "« coupe le Bluetooth » ou « remets le Bluetooth »",
-  dark: "« mets le mode sombre » ou « mets le mode clair »",
-  light: "« mets le mode sombre » ou « mets le mode clair »",
-  music: "« mets la musique en pause », « remets la musique » ou « chanson suivante »",
-  timer: "« minuteur 20 minutes » ou « arrête le minuteur »",
-  awake: "« mets le PC en veille » ou « garde le PC allumé »",
-  pc: "« verrouille le PC », « redémarre le PC » ou « éteins le PC »",
-};
-
-/** Quand un ordre court n'est toujours pas compris : une réponse sur ce qui était demandé. `null` : ce n'en était pas un. */
-export function hint(text: string, mentions: (target: string) => boolean): string | null {
-  const t = tidy(text);
-  const words = t.split(/[^a-z0-9]+/).filter(Boolean);
-  if (words.length === 0 || words.length > 8 || QUESTION.test(t)) return null;
-  const meanings = words.map((w) => MEANING.get(known(w)) ?? {});
-  const first = meanings[0];
-  const thing = meanings.find((m) => m.thing)?.thing;
-  if (thing === "timer" && first.verb !== "off" && !words.some((w) => /\d/.test(w)) && (first.verb || first.thing || minutesIn(t)))
-    return "Pour combien de temps ? Écris par exemple « minuteur 20 minutes ».";
-  if (!first.verb) return null;
-  if (first.verb === "off" && !thing && mentions(words.slice(1).filter((w) => !FILLERS.includes(w) && !["jeu", "app", "application"].includes(w)).join(" ")))
-    return "Je ne sais pas fermer un jeu ou une app : ferme-le depuis sa fenêtre, pour ne rien perdre.";
-  return thing ? `Je n’ai pas compris ce que tu veux faire. Tu peux écrire ${EXAMPLES[thing]}.` : null;
 }
