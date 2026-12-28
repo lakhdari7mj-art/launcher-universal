@@ -13,23 +13,23 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 | Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
 | Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Everdock |
+| Jeux déjà achetés | Fichiers locaux de Steam pour ceux qui ne sont pas installés, et le bouton « Je l’ai déjà ». Ils ne sont plus proposés |
 | Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
 | Fiches des jeux : Metacritic, avis, images | Magasin Steam, gardées 7 jours sur le PC. La fiche d'un jeu Xbox vient du même jeu sur Steam, s'il y est |
 | Liste de souhaits | Steam, sans clé, si la liste est visible de tous. Prix du magasin français |
 | Prochaines sorties | Magasin Steam, sans clé, d'après les étiquettes de tes jeux les plus joués. Lu à l'ouverture du calendrier, puis toutes les six heures au plus |
 | Statistiques | Compteurs et succès Steam gardés sur le PC. L'app note leur progression à chaque ouverture : rien n'est connu par semaine avant la première. Xbox ne partage ni temps de jeu ni succès |
 | Durée des jeux | [IGDB](https://www.igdb.com), avec une clé Twitch gratuite, créée par la personne et gardée dans le Gestionnaire d'identification. Les résultats restent 30 jours sur le PC. Un bouton ouvre aussi HowLongToBeat, qui n'a pas d'API ouverte |
-| Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
+| Mails | Gmail par IMAP avec un mot de passe d'application, et Outlook personnel par Microsoft Graph avec un numéro d'application créé par la personne. Lecture seule |
 | Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
 | « Trouver un nouveau jeu » | Le magasin Steam donne les jeux, les prix et les avis ; Ollama choisit parmi ceux que tu n’as pas |
 | Ménage (onglet PC) | Jeux oubliés, gros fichiers, corbeille et fichiers temporaires, cherchés seulement à l'ouverture. Un fichier part à la corbeille après un oui, Steam ou Windows désinstalle les jeux |
 | Planning | Ollama lit tes mails et en tire les rendez-vous, paiements, colis, réponses et démarches, avec leur jour. Cocher une tâche ne change rien dans Gmail. Un mail de plus de deux semaines garde ses tâches tant que leur date est à venir. Google Agenda s'y ajoute avec l'adresse secrète iCal de chaque agenda, en lecture seule |
-| Achats | Ollama repère dans tes mails les colis, les paiements et les abonnements. Gmail ne donne que deux semaines de mails : l'app garde l'historique sur le PC à partir de là |
+| Achats | Ollama repère dans tes mails les colis, les paiements et les abonnements. Les achats sont lus depuis le 1er du mois, les abonnements sur un an, par lots, puis gardés sur le PC. Les dates de prélèvement calculées sont marquées « estimées » |
+| Logos des marques | [Simple Icons](https://simpleicons.org) (CC0), livrés avec l'app et choisis d'après l'adresse de l'expéditeur : aucun site n'est interrogé |
 | Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il exécute aussi des ordres simples (lancer un jeu, régler le son, mettre un minuteur, éteindre le PC après un oui), lus seulement dans ce que tu écris, jamais dans un mail. Il n'a pas accès à Internet. La conversation n'est enregistrée nulle part. L'interface vient de [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT), sans son service en ligne |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
-
-Outlook n'est pas connecté.
 
 ### L'app et les performances
 
