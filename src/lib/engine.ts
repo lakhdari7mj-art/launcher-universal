@@ -140,15 +140,18 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       now.text = now.text.trim();
       const acted = now.actions.length > 0 || now.used.some((u) => u.kind === "act");
       // Dire qu'une chose est faite sans l'avoir faite, ou inventer une somme, sont les pires réponses.
-      const wrong =
-        !acted && CLAIMS.test(now.text)
-          ? "aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas"
-          : !now.used.length && unfounded(now.text, messages)
-            ? "cette somme ne vient d'aucun outil. Appelle l'outil qui la connaît, puis réponds"
-            : !now.text && !now.actions.length
-              ? "ta réponse était vide. Réponds à la demande, avec un outil si elle demande une action"
-              : null;
-      if (!wrong || nudges === MAX_NUDGES) return { ...now, step: null };
+      const claims = !acted && CLAIMS.test(now.text);
+      const guessed = !now.used.length && unfounded(now.text, messages);
+      const wrong = claims
+        ? "aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas"
+        : guessed
+          ? "cette somme ne vient d'aucun outil. Appelle l'outil qui la connaît, puis réponds"
+          : !now.text && !now.actions.length
+            ? "ta réponse était vide. Réponds à la demande, avec un outil si elle demande une action"
+            : null;
+      if (!wrong) return { ...now, step: null };
+      // Le modèle insiste : la personne doit le savoir. Une somme peut être un simple calcul, donc elle reste.
+      if (nudges === MAX_NUDGES) return { ...now, text: claims ? "Je n’ai rien fait : je n’ai pas compris quelle action lancer. Dis-le-moi autrement." : guessed ? `${now.text}\n\nCette somme est calculée par l’IA, sans vérification.` : now.text, step: null };
       nudges++;
       if (now.text) messages.push({ role: "assistant", content: now.text });
       messages.push({ role: "user", content: `(Rappel de l'app : ${wrong}.)` });
