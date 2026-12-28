@@ -45,7 +45,7 @@ export async function loadBefore(folder: string, speak: Speak) {
       }
       if (found) {
         last = found.at(-1) ?? null;
-        answered.acts = found.filter((a) => a.type !== "which");
+        answered.acts = found.filter((a) => a.type !== "which").map((a) => (a.type === "louder" ? { type: "volume", to: Math.min(100, Math.max(0, 60 + a.by)) } : a));
         answered.text = found.map((a) => actions.said(a)).join("\n");
         continue;
       }
