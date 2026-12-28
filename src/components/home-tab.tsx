@@ -1,3 +1,5 @@
+import { Gamepad2, Mail } from "lucide-react";
+
 import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
@@ -5,7 +7,7 @@ import { PerfSummary } from "@/components/perf";
 import { ShortcutsCard } from "@/components/shortcuts";
 import { Tonight } from "@/components/tonight";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMailDate, formatToday } from "@/lib/format";
 import type { Game } from "@/lib/library";
@@ -74,14 +76,20 @@ export function HomeTab({
         {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
           <section className="flex flex-col gap-4.5">
-            <h2 className="text-lg">Derniers jeux joués</h2>
+            <h2 className="flex items-center gap-3 text-lg">
+              <TitleIcon icon={Gamepad2} />
+              Derniers jeux joués
+            </h2>
             <GameGrid games={recent} info="last" onPick={onOpenGame} />
           </section>
         )}
         <div className="flex flex-wrap gap-6">
           <Card className="flex-[1_1_460px]">
             <CardHeader>
-              <CardTitle>Mails importants</CardTitle>
+              <CardTitle>
+                <TitleIcon icon={Mail} />
+                Mails importants
+              </CardTitle>
               {inbox?.gmail && (
                 <Button variant="secondary" onClick={() => onOpenTab("mails")}>
                   Voir tous les mails

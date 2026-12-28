@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import * as React from "react";
 
 import { MagicCard } from "@/components/effects/magic-card";
@@ -27,4 +28,9 @@ function CardTitle({ className, ...props }: React.ComponentProps<"h2">) {
   return <h2 data-slot="card-title" className={cn("flex items-center gap-3 text-lg", className)} {...props} />;
 }
 
-export { Card, CardHeader, CardTitle };
+/** Le dessin fin devant le titre d'un widget. */
+function TitleIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return <Icon aria-hidden strokeWidth={1.5} className="size-5.5 shrink-0 text-ring" />;
+}
+
+export { Card, CardHeader, CardTitle, TitleIcon };

@@ -514,6 +514,13 @@ fn get_programs(watch: State<Watch>) -> Result<Vec<perf::Program>, String> {
     Ok(watch.programs.lock().map_err(|e| e.to_string())?.list())
 }
 
+/// Seulement pour un programme que la liste a montré : l'interface ne choisit pas de fichier.
+#[tauri::command(async)]
+fn get_program_icon(name: String, watch: State<Watch>) -> Result<Response, String> {
+    let file = watch.programs.lock().map_err(|e| e.to_string())?.file(&name).ok_or("Programme introuvable")?;
+    shortcuts::icon(Kind::File, &file.to_string_lossy()).map(Response::new)
+}
+
 const SHORTCUTS: &str = "raccourcis.json";
 
 /// `apps` : le menu Démarrer, lu à l'ouverture du choix. `turn` : une seule écriture à la fois.
@@ -803,6 +810,7 @@ pub fn run() {
             release_ai,
             get_perf,
             get_programs,
+            get_program_icon,
             get_shortcuts,
             get_apps,
             get_app_icon,

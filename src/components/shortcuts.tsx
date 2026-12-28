@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight, File, Folder, Globe, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, File, Rocket, Folder, Globe, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,7 +53,10 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
   return (
     <Card className={cn("rounded-2xl p-6", className)}>
       <CardHeader>
-        <CardTitle>Raccourcis</CardTitle>
+        <CardTitle>
+          <TitleIcon icon={Rocket} />
+          Raccourcis
+        </CardTitle>
         {ids.length > 0 && (
           <Button variant="ghost" onClick={() => setEditing(!editing)}>
             {editing ? "Terminé" : "Modifier"}

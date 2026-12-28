@@ -1,7 +1,9 @@
+import { Tag } from "lucide-react";
+
 import { SceneArt } from "@/components/game-art";
 import { StoreBadge } from "@/components/store-icon";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink, type useDeals } from "@/lib/deals";
 import { formatDealEnd, formatPrice } from "@/lib/format";
@@ -25,7 +27,10 @@ export function DealsCard({
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>
+          <TitleIcon icon={Tag} />
+          {title}
+        </CardTitle>
         {action}
       </CardHeader>
       <DealList state={state} limit={limit} />

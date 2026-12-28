@@ -2,8 +2,9 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use sysinfo::{Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 /// Une charge se calcule entre deux lectures. Au-delà, la précédente est trop vieille pour servir.
 const STALE: Duration = Duration::from_secs(12);
@@ -115,11 +116,17 @@ pub struct Program {
 pub struct Programs {
     system: System,
     read: Option<Instant>,
+    /// Le fichier de chaque programme déjà montré, pour son icône.
+    files: HashMap<String, PathBuf>,
 }
 
 impl Programs {
+    pub fn file(&self, name: &str) -> Option<PathBuf> {
+        self.files.get(name).cloned()
+    }
+
     pub fn list(&mut self) -> Vec<Program> {
-        let what = ProcessRefreshKind::nothing().with_cpu().with_memory();
+        let what = ProcessRefreshKind::nothing().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet);
         if self.read.is_none_or(|t| t.elapsed() > STALE) {
             self.system.refresh_cpu_usage();
             self.system.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
@@ -129,8 +136,21 @@ impl Programs {
         self.read = Some(Instant::now());
         let threads = self.system.cpus().len().max(1) as f32;
         let all = self.system.processes().values().map(|p| (p.name().to_string_lossy().into_owned(), p.cpu_usage() / threads, p.memory()));
-        heaviest(all)
+        let list = heaviest(all);
+        for process in self.system.processes().values() {
+            let name = process.name().to_string_lossy();
+            let name = bare(&name);
+            // Un même nom peut cacher un programme sans fichier lisible : le premier trouvé convient.
+            if let Some(file) = process.exe().filter(|_| !self.files.contains_key(name) && list.iter().any(|p| p.name == name)) {
+                self.files.insert(name.into(), file.into());
+            }
+        }
+        list
     }
+}
+
+fn bare(name: &str) -> &str {
+    name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name)
 }
 
 /// Cinq pour le processeur et cinq pour la mémoire, sans doublon.
@@ -140,7 +160,7 @@ fn heaviest(all: impl Iterator<Item = (String, f32, u64)>) -> Vec<Program> {
     const SYSTEM: &[&str] = &["", "Idle", "System Idle Process", "Memory Compression", "Registry", "vmmem"];
     let mut groups: HashMap<String, (f32, u64)> = HashMap::new();
     for (name, cpu, memory) in all {
-        let name = name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(&name);
+        let name = bare(&name);
         if SYSTEM.contains(&name) {
             continue;
         }

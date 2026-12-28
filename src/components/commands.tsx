@@ -1,8 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Bluetooth, BluetoothOff, Coffee, Mic, MicOff, Moon, Sparkles, Sun, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { Bluetooth, BluetoothOff, Coffee, Mic, MicOff, Moon, Sparkles, Sun, ToggleRight, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { TitleIcon } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SwitchMark } from "@/components/ui/switch-mark";
@@ -45,7 +46,10 @@ export function Commands({ animations }: { animations: Animations }) {
 
   return (
     <section className="flex flex-col gap-4.5">
-      <h2 className="text-lg">Commandes</h2>
+      <h2 className="flex items-center gap-3 text-lg">
+        <TitleIcon icon={ToggleRight} />
+        Commandes
+      </h2>
       {!value && !failed && <Skeleton className="h-30" />}
       {failed && !value && <p className="text-destructive">Windows n’a pas donné l’état des commandes. Nouvel essai dans quelques secondes.</p>}
       {value && (

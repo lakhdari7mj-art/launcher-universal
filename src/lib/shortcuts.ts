@@ -66,3 +66,5 @@ function icon(key: string, command: string, args: Record<string, unknown>) {
 // Une app et son raccourci partagent la même icône, déjà lue.
 export const appIcon = (app: InstalledApp) => icon(`app:${app.id}`, "get_app_icon", { id: app.id });
 export const shortcutIcon = (s: Shortcut) => (s.kind === "site" ? Promise.resolve(null) : icon(`${s.kind}:${s.target}`, "get_shortcut_icon", { id: s.id }));
+/** Un programme en cours, montré dans « Ce qui tourne ». */
+export const programIcon = (name: string) => icon(`program:${name}`, "get_program_icon", { name });

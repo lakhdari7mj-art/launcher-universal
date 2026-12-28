@@ -1,8 +1,8 @@
-import { Umbrella } from "lucide-react";
+import { CloudSun, Umbrella } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
@@ -21,6 +21,7 @@ export function WeatherWidget({ state }: { state: WeatherState }) {
     <Card>
       <CardHeader>
         <CardTitle className="min-w-0">
+          <TitleIcon icon={CloudSun} />
           <span className="truncate">{city && !searching ? city.name : "Météo"}</span>
         </CardTitle>
         {city && (

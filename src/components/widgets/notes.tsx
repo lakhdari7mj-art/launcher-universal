@@ -1,13 +1,17 @@
+import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { load, store } from "@/lib/storage";
 
 export function NotesWidget() {
   const [text, setText] = useState(() => load("notepad", ""));
   return (
     <Card>
-      <CardTitle className="min-h-11">Notes</CardTitle>
+      <CardTitle className="min-h-11">
+        <TitleIcon icon={NotebookPen} />
+        Notes
+      </CardTitle>
       <textarea
         aria-label="Notes"
         placeholder="Écris ici ce que tu ne veux pas oublier. C’est enregistré à mesure, sur ton PC."

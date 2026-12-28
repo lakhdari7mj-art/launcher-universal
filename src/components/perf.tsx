@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
@@ -132,7 +132,10 @@ export function PerfPanel() {
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle>Performances</CardTitle>
+        <CardTitle>
+          <TitleIcon icon={Activity} />
+          Performances
+        </CardTitle>
         <button
           type="button"
           role="switch"

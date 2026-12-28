@@ -5,7 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { ConnectGmail } from "@/components/connect-gmail";
 import type { DealsState } from "@/components/deals";
 import { SceneArt } from "@/components/game-art";
-import { Card } from "@/components/ui/card";
+import { Card, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
 import { formatDealEnd, formatPrice } from "@/lib/format";
@@ -63,7 +63,10 @@ export function Brief({
         style={{ background: `radial-gradient(closest-side, rgb(${glow} / 0.15), transparent)` }}
       />
       <header className="flex items-center justify-between gap-3">
-        <h2 className="text-lg">Ton point du jour</h2>
+        <h2 className="flex items-center gap-3 text-lg">
+          <TitleIcon icon={Sunrise} />
+          Ton point du jour
+        </h2>
         <Icon aria-hidden strokeWidth={1.6} className="size-8" style={{ color: `rgb(${glow})` }} />
       </header>
       {!connected ? (

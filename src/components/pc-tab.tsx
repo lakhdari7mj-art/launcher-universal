@@ -1,4 +1,4 @@
-import { LayoutGrid } from "lucide-react";
+import { CloudSun, LayoutGrid, ListTree, Music, NotebookPen, Timer } from "lucide-react";
 import { useState } from "react";
 
 import { CleanupButton } from "@/components/cleanup";
@@ -22,11 +22,11 @@ import type { TimerState } from "@/lib/timer";
 import type { WeatherState } from "@/lib/weather";
 
 const WIDGETS = [
-  ["music", "Musique et son"],
-  ["weather", "Météo"],
-  ["timer", "Minuteur"],
-  ["notes", "Notes"],
-  ["programs", "Ce qui tourne"],
+  ["music", "Musique et son", Music],
+  ["weather", "Météo", CloudSun],
+  ["timer", "Minuteur", Timer],
+  ["notes", "Notes", NotebookPen],
+  ["programs", "Ce qui tourne", ListTree],
 ] as const;
 type Widget = (typeof WIDGETS)[number][0];
 
@@ -83,9 +83,12 @@ export function PcTab({
                 </Button>
               </MenuTrigger>
               <MenuContent>
-                {WIDGETS.map(([id, label]) => (
+                {WIDGETS.map(([id, label, Icon]) => (
                   <MenuCheck key={id} checked={!hidden.includes(id)} onCheckedChange={(on) => toggle(id, on === true)}>
-                    {label}
+                    <span className="flex items-center gap-2.5">
+                      <Icon aria-hidden strokeWidth={1.5} className="size-4.5 text-ring" />
+                      {label}
+                    </span>
                   </MenuCheck>
                 ))}
               </MenuContent>

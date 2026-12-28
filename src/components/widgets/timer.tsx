@@ -1,8 +1,9 @@
+import { Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Bar } from "@/components/perf";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { isLight } from "@/lib/motion";
 import { formatLeft, type TimerState } from "@/lib/timer";
 
@@ -30,7 +31,10 @@ export function TimerWidget({ timer }: { timer: TimerState }) {
   const minutes = Number(custom);
   return (
     <Card>
-      <CardTitle className="min-h-11">Minuteur</CardTitle>
+      <CardTitle className="min-h-11">
+        <TitleIcon icon={Timer} />
+        Minuteur
+      </CardTitle>
       {running ? (
         <>
           <p className="flex flex-1 items-center text-[56px] leading-none font-light tracking-[-0.03em] tabular-nums">{formatLeft(running.end - now)}</p>
