@@ -7,6 +7,8 @@ mod cleanup;
 mod com;
 mod deals;
 mod details;
+#[cfg(test)]
+mod eval;
 mod finder;
 mod games;
 mod http;

@@ -233,7 +233,7 @@ pub fn take(mail: &Mail, received: &str, games: &[Game]) -> Outcome {
     note(ai::OLLAMA, mail, received)
 }
 
-fn note(server: &str, mail: &Mail, received: &str) -> Outcome {
+pub fn note(server: &str, mail: &Mail, received: &str) -> Outcome {
     let received: String = received.chars().take(60).collect();
     match ai::ask(server, request(mail, &received)) {
         Ok(answer) => read(&answer, mail).map_or(Outcome::Failed { reason: "réponse illisible".into() }, Outcome::Done),
