@@ -1,4 +1,4 @@
-import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Repeat, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
+import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Repeat, ShoppingBag, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
@@ -15,6 +15,7 @@ import type { MailState } from "@/lib/mails";
 import { parcels, STEPS, type Delivery, type Entry, type Parcel } from "@/lib/purchases";
 import { formatDay } from "@/lib/sorting";
 import { load, store } from "@/lib/storage";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** Dans l'ordre des sections : ce qui demande d'agir d'abord. */
@@ -76,7 +77,15 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
       {parcel.number && (
         <button
           type="button"
-          onClick={() => void navigator.clipboard.writeText(parcel.number!).then(() => setCopied(true), () => {})}
+          onClick={() =>
+            void navigator.clipboard.writeText(parcel.number!).then(
+              () => {
+                setCopied(true);
+                toast("Numéro de suivi copié", { detail: parcel.number ?? undefined, tone: "success", duration: 2200 });
+              },
+              () => {},
+            )
+          }
           aria-label={copied ? "Copié" : `Copier le numéro de suivi ${parcel.number}`}
           className={cn("relative z-10 -my-1 flex min-w-0 cursor-pointer items-center gap-2 self-start rounded-sm py-1 text-sm text-foreground/75 tabular-nums hover:text-foreground", FOCUS)}
         >
@@ -144,7 +153,10 @@ export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMa
   if (state.connected === false)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="text-[28px]">Achats</h1>
+        <h1 className="flex items-center gap-3 text-[26px]">
+        <TitleIcon icon={ShoppingBag} />
+        Achats
+      </h1>
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte mail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">L’IA de ton PC y trouvera tes colis, tes dépenses et tes abonnements.</p>
@@ -156,7 +168,10 @@ export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMa
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px]">Achats</h1>
+        <h1 className="flex items-center gap-3 text-[26px]">
+          <TitleIcon icon={ShoppingBag} />
+          Achats
+        </h1>
         <Segmented
           label="Afficher"
           value={view}

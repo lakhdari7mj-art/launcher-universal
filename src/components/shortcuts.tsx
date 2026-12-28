@@ -32,8 +32,9 @@ function Icon({ load, name, kind, className }: { load: () => Promise<string | nu
   return <Fallback aria-hidden strokeWidth={1.5} className={cn("text-ring", className)} />;
 }
 
-const TILE = "press flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl px-0.5 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
-const PLATE = "grid size-16 place-items-center rounded-[22px] control";
+const TILE = "group/app press flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl px-0.5 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
+/** L'icône seule, sans plaque derrière. Elle grossit un peu sous la souris. */
+const PLATE = "grid size-14 place-items-center transition-transform duration-150 ease-out motion-safe:group-hover/app:scale-110";
 
 export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; className?: string }) {
   const { list } = shortcuts;
@@ -65,7 +66,7 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
       </CardHeader>
       {!list && <Skeleton className="h-26 bg-secondary" />}
       {list && (
-        <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-x-1 gap-y-2">
+        <ul className="-mx-1 grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-x-1 gap-y-2">
           {list.map((s, i) => (
             <li key={s.id} className="relative">
               <button
@@ -73,10 +74,10 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
                 title={s.name}
                 disabled={editing}
                 onClick={() => attempt(shortcuts.open(s))}
-                className={cn(TILE, "enabled:hover:bg-white/6 disabled:cursor-default")}
+                className={cn(TILE, "disabled:cursor-default")}
               >
                 <span className={PLATE}>
-                  <Icon key={s.target} load={() => shortcutIcon(s)} name={s.name} kind={s.kind} className="size-10" />
+                  <Icon key={s.target} load={() => shortcutIcon(s)} name={s.name} kind={s.kind} className="size-12" />
                 </span>
                 {/* La place du nom sert aux flèches pendant la modification : la rangée ne bouge pas. */}
                 <span className={cn("line-clamp-2 max-w-full text-sm leading-tight hyphens-auto [overflow-wrap:anywhere]", editing && "invisible")}>{s.name}</span>
@@ -89,16 +90,16 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
                     Icon={X}
                     className="top-0 left-[calc(50%+16px)] text-destructive"
                   />
-                  <Round label={`Reculer ${s.name}`} disabled={i === 0} onClick={() => move(i, -1)} Icon={ChevronLeft} className="top-19 right-[calc(50%+3px)]" />
-                  <Round label={`Avancer ${s.name}`} disabled={i === ids.length - 1} onClick={() => move(i, 1)} Icon={ChevronRight} className="top-19 left-[calc(50%+3px)]" />
+                  <Round label={`Reculer ${s.name}`} disabled={i === 0} onClick={() => move(i, -1)} Icon={ChevronLeft} className="top-17 right-[calc(50%+3px)]" />
+                  <Round label={`Avancer ${s.name}`} disabled={i === ids.length - 1} onClick={() => move(i, 1)} Icon={ChevronRight} className="top-17 left-[calc(50%+3px)]" />
                 </>
               )}
             </li>
           ))}
           <li>
             <button type="button" onClick={() => setAdding(true)} className={cn(TILE, "text-foreground/80 hover:text-foreground")}>
-              <span className="grid size-16 place-items-center rounded-[22px] border border-dashed border-white/30">
-                <Plus aria-hidden strokeWidth={1.6} className="size-7" />
+              <span className={PLATE}>
+                <Plus aria-hidden strokeWidth={1.6} className="size-9" />
               </span>
               <span className="text-sm leading-tight">Ajouter</span>
             </button>

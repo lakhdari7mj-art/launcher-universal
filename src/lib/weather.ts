@@ -8,9 +8,12 @@ import { load, store } from "./storage";
 export type City = { name: string; region: string | null; latitude: number; longitude: number };
 export type Weather = {
   temperature: number;
+  feels: number | null;
+  humidity: number | null;
+  wind: number | null;
   code: number;
   daylight: boolean;
-  days: { date: string; code: number; low: number; high: number; rain: number | null }[];
+  days: { date: string; code: number; low: number; high: number; rain: number | null; sunrise: string | null; sunset: string | null; uv: number | null }[];
 };
 
 const REFRESH_AFTER_MS = 30 * 60_000;
@@ -27,6 +30,20 @@ export function sky(code: number, daylight = true): { label: string; Icon: Lucid
   if (code <= 82) return { label: "Averses", Icon: CloudRain };
   if (code <= 86) return { label: "Averses de neige", Icon: CloudSnow };
   return { label: "Orage", Icon: CloudLightning };
+}
+
+/** Le paysage qui va avec le temps qu'il fait. */
+export type Scene = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "storm";
+export function scene(code: number): Scene {
+  if (code === 0) return "clear";
+  if (code <= 2) return "partly";
+  if (code === 3) return "cloudy";
+  if (code <= 48) return "fog";
+  if (code <= 67) return "rain";
+  if (code <= 77) return "snow";
+  if (code <= 82) return "rain";
+  if (code <= 86) return "snow";
+  return "storm";
 }
 
 export const findCities = (name: string) => (isTauri() ? invoke<City[]>("find_cities", { name }) : Promise.resolve(sampleCities));

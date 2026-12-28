@@ -14,9 +14,9 @@ export function MagicCard({
   const running = useContext(Running);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
-  const glow = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(120 200 235 / 0.07), transparent)`;
-  const edge = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(140 210 245 / 0.5), transparent) border-box`;
-  const light = "pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-300 group-hover/card:opacity-100";
+  const glow = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(var(--accent-rgb) / 0.085), transparent)`;
+  const edge = useMotionTemplate`radial-gradient(${size}px circle at ${x}px ${y}px, rgb(var(--accent-rgb) / 0.42), transparent) border-box`;
+  const light = "pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-250 [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:opacity-100";
   return (
     <motion.section
       onPointerMove={(e) => {

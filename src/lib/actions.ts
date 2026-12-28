@@ -267,7 +267,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
   dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
   awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
 };
-const TAB_NAMES: Record<Tab, string> = { home: "Home", pc: "PC", mails: "Mails", planning: "Planning", purchases: "Achats", games: "Games" };
+const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", purchases: "Achats", games: "Jeux" };
 
 export const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {

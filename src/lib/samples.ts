@@ -272,8 +272,8 @@ export const sampleCities: City[] = [
 ];
 
 export const sampleWeather: Weather = {
-  temperature: 7.4, code: 2, daylight: true,
-  days: [[2, 3, 9, 10], [61, 4, 8, 85], [3, 2, 7, 25], [0, -1, 6, 0], [71, -2, 2, 60]].map(([code, low, high, rain], i) => ({ date: inDays(i), code, low, high, rain })),
+  temperature: 7.4, feels: 5.1, humidity: 71, wind: 14, code: 2, daylight: true,
+  days: [[2, 3, 9, 10], [61, 4, 8, 85], [3, 2, 7, 25], [0, -1, 6, 0], [71, -2, 2, 60]].map(([code, low, high, rain], i) => ({ date: inDays(i), code, low, high, rain, sunrise: `${inDays(i)}T08:21`, sunset: `${inDays(i)}T17:02`, uv: 1.2 })),
 };
 
 export const sampleSwitches: Switches = { sound: true, mic: false, wifi: true, bluetooth: true, dark: true, awake: false };

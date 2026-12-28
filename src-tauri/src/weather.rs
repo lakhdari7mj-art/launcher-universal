@@ -21,11 +21,20 @@ pub struct Day {
     high: f64,
     /// Risque de pluie, en pour cent.
     rain: Option<u64>,
+    /// « AAAA-MM-JJTHH:MM », à l'heure de la ville.
+    sunrise: Option<String>,
+    sunset: Option<String>,
+    uv: Option<f64>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Weather {
     temperature: f64,
+    feels: Option<f64>,
+    /// En pour cent.
+    humidity: Option<f64>,
+    /// En km/h.
+    wind: Option<f64>,
     code: u64,
     daylight: bool,
     days: Vec<Day>,
@@ -63,8 +72,8 @@ pub fn forecast(latitude: f64, longitude: f64) -> Result<Weather, String> {
         &[
             ("latitude", &latitude.to_string()),
             ("longitude", &longitude.to_string()),
-            ("current", "temperature_2m,weather_code,is_day"),
-            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
+            ("current", "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"),
+            ("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max"),
             ("timezone", "auto"),
             ("forecast_days", "5"),
         ],
@@ -81,10 +90,16 @@ fn read(json: &Value) -> Option<Weather> {
             low: daily["temperature_2m_min"][i].as_f64()?,
             high: daily["temperature_2m_max"][i].as_f64()?,
             rain: daily["precipitation_probability_max"][i].as_u64(),
+            sunrise: daily["sunrise"][i].as_str().map(Into::into),
+            sunset: daily["sunset"][i].as_str().map(Into::into),
+            uv: daily["uv_index_max"][i].as_f64(),
         })
     };
     Some(Weather {
         temperature: now["temperature_2m"].as_f64()?,
+        feels: now["apparent_temperature"].as_f64(),
+        humidity: now["relative_humidity_2m"].as_f64(),
+        wind: now["wind_speed_10m"].as_f64(),
         code: now["weather_code"].as_u64()?,
         daylight: now["is_day"].as_u64() == Some(1),
         days: daily["time"].as_array()?.iter().enumerate().filter_map(day).collect(),
@@ -99,12 +114,14 @@ mod tests {
     #[test]
     fn reads_the_forecast() {
         let json = json!({
-            "current": { "temperature_2m": 6.4, "weather_code": 61, "is_day": 0 },
-            "daily": { "time": ["2026-12-28", "2026-12-29"], "weather_code": [61, 3], "temperature_2m_max": [8.1, 7.0], "temperature_2m_min": [3.2, null], "precipitation_probability_max": [90, 10] }
+            "current": { "temperature_2m": 6.4, "apparent_temperature": 3.9, "relative_humidity_2m": 84, "weather_code": 61, "is_day": 0 },
+            "daily": { "time": ["2026-12-28", "2026-12-29"], "weather_code": [61, 3], "temperature_2m_max": [8.1, 7.0], "temperature_2m_min": [3.2, null], "precipitation_probability_max": [90, 10], "sunrise": ["2026-12-28T08:21"], "uv_index_max": [0.6] }
         });
         let weather = read(&json).unwrap();
         assert!(!weather.daylight);
-        assert_eq!(weather.days, [Day { date: "2026-12-28".into(), code: 61, low: 3.2, high: 8.1, rain: Some(90) }]);
+        assert_eq!((weather.feels, weather.humidity, weather.wind), (Some(3.9), Some(84.0), None));
+        let first = Day { date: "2026-12-28".into(), code: 61, low: 3.2, high: 8.1, rain: Some(90), sunrise: Some("2026-12-28T08:21".into()), sunset: None, uv: Some(0.6) };
+        assert_eq!(weather.days, [first]);
         assert_eq!(read(&json!({ "error": true })), None);
         assert!(read_cities(&json!({ "generationtime_ms": 0.5 })).is_empty());
     }

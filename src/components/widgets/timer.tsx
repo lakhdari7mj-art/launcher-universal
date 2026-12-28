@@ -21,7 +21,7 @@ function Ring({ left, children }: { left: number; children: React.ReactNode }) {
     <div className="relative grid size-52 place-items-center">
       <svg aria-hidden viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90">
         <circle cx="50" cy="50" r="46" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="3" />
-        <circle cx="50" cy="50" r="46" fill="none" stroke="#7cc8f5" strokeWidth="3" strokeLinecap="round" pathLength="1" strokeDasharray={`${left} 1`} className={left <= 0 ? "opacity-0" : undefined} />
+        <circle cx="50" cy="50" r="46" fill="none" stroke="var(--accent-color)" strokeWidth="3.2" strokeLinecap="round" pathLength="1" strokeDasharray={`${left} 1`} className={left <= 0 ? "opacity-0" : undefined} />
       </svg>
       <div className="flex flex-col items-center gap-2">{children}</div>
     </div>

@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Gamepad2, Search } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 
@@ -8,7 +8,7 @@ import { StoreIcon } from "@/components/store-icon";
 import { DealList, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
+import { Card, TitleIcon } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
 import { Upcoming } from "@/components/upcoming";
 import { WishlistPanel, type WishlistState } from "@/components/wishlist";
@@ -44,13 +44,16 @@ export function GamesTab({
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 pr-6 pb-6 pl-2 tall:overflow-visible">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px]">
-          Games
-          {current && (
-            <span className="ml-3 font-sans text-base font-normal tracking-normal text-muted-foreground">
-              {games.length === 1 ? "1 jeu installé" : `${games.length} jeux installés`}
-            </span>
-          )}
+        <h1 className="flex items-center gap-3 text-[26px]">
+          <TitleIcon icon={Gamepad2} />
+          <span>
+            Jeux
+            {current && (
+              <span className="ml-3 font-sans text-base font-normal tracking-normal text-muted-foreground">
+                {games.length === 1 ? "1 jeu installé" : `${games.length} jeux installés`}
+              </span>
+            )}
+          </span>
         </h1>
         {current && (
           <div className="flex flex-wrap items-center gap-3">

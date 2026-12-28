@@ -11,9 +11,15 @@ const buttonVariants = cva(
       variant: {
         default: "control-primary text-primary-foreground",
         secondary: "control text-secondary-foreground",
+        outline: "control text-foreground border border-white/10",
         ghost: "text-muted-foreground hover:bg-secondary hover:text-foreground",
       },
-      size: { default: "h-11 px-4", lg: "h-13 rounded-lg px-7 text-lg font-semibold", icon: "size-11" },
+      size: {
+        sm: "h-9 px-3 text-sm",
+        default: "h-11 px-4",
+        lg: "h-13 rounded-lg px-7 text-lg font-semibold",
+        icon: "size-11",
+      },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

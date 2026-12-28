@@ -28,9 +28,17 @@ function CardTitle({ className, ...props }: React.ComponentProps<"h2">) {
   return <h2 data-slot="card-title" className={cn("flex items-center gap-3 text-lg", className)} {...props} />;
 }
 
-/** Le dessin fin devant le titre d'un widget. */
-function TitleIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return <Icon aria-hidden strokeWidth={1.5} className="size-5.5 shrink-0 text-ring" />;
+/** L'icône encadrée devant le titre d'un widget, teintée par l'univers actif. */
+function TitleIcon({ icon: Icon, tint }: { icon: LucideIcon; tint?: string }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[rgb(var(--accent-rgb)/0.13)] text-(--accent-color) ring-1 ring-inset ring-[rgb(var(--accent-rgb)/0.22)]"
+      style={tint ? { color: tint, backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 24%, transparent)` } : undefined}
+    >
+      <Icon strokeWidth={1.75} className="size-4.5" />
+    </span>
+  );
 }
 
 export { Card, CardHeader, CardTitle, TitleIcon };

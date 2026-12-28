@@ -1,9 +1,23 @@
-import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { CalendarDays, Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, ShoppingBag, Sparkles } from "lucide-react";
+import { AssistantRuntimeProvider, useAuiState } from "@assistant-ui/react";
+import {
+  CalendarDays,
+  Gamepad2,
+  House,
+  Mail,
+  MessageCircle,
+  Monitor,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { ChatDrawer } from "@/components/chat-drawer";
 import { ChatTab } from "@/components/chat-tab";
+import { CommandPalette } from "@/components/command-palette";
 import { Ambiance } from "@/components/effects/ambiance";
 import { Glider } from "@/components/effects/glider";
 import { GameDetails } from "@/components/game-details";
@@ -13,47 +27,56 @@ import { MailsTab } from "@/components/mails-tab";
 import { PcTab } from "@/components/pc-tab";
 import { PlanningTab } from "@/components/planning-tab";
 import { PurchasesTab } from "@/components/purchases-tab";
+import { SidebarMusic } from "@/components/widgets/sidebar-music";
 import { TitleBar } from "@/components/title-bar";
+import { VoicePrompt } from "@/components/voice-prompt";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToastHost } from "@/components/ui/toast";
 import { useAgenda } from "@/lib/agenda";
-import { useChat } from "@/lib/chat";
+import { describe, useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
-import { useWishlist } from "@/lib/wishlist";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
 import { Running, useAwake, useMotion } from "@/lib/motion";
 import { useShortcuts } from "@/lib/shortcuts";
+import { load, store } from "@/lib/storage";
+import { SECTION_THEMES, type SectionId } from "@/lib/theme";
 import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
-import { cn } from "@/lib/utils";
-import { useSpotify } from "@/lib/spotify";
+import { useSpotify, type SpotifyState } from "@/lib/spotify";
+import { toast } from "@/lib/toast";
 import { useActions } from "@/lib/use-actions";
+import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
+import { useWishlist } from "@/lib/wishlist";
 import logo from "./everdock.svg";
 
-const TABS = [
-  ["home", "Home", House],
-  ["pc", "PC", Monitor],
-  ["mails", "Mails", Mail],
-  ["planning", "Planning", CalendarDays],
-  ["purchases", "Achats", ShoppingBag],
-  ["games", "Games", Gamepad2],
-  ["chat", "Chat", MessageCircle],
-] as const;
+const TABS: readonly [SectionId, typeof House][] = [
+  ["home", House],
+  ["pc", Monitor],
+  ["mails", Mail],
+  ["planning", CalendarDays],
+  ["purchases", ShoppingBag],
+  ["games", Gamepad2],
+  ["chat", MessageCircle],
+];
 
 export default function App() {
   const motionChoice = useMotion();
-  const [tab, setTab] = useState("home");
-  // L'onglet arrive d'en haut ou d'en bas, selon sa place dans la barre.
+  const [tab, setTab] = useState<SectionId>("home");
   const [from, setFrom] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [detailed, setDetailed] = useState<string | null>(null);
   const [openMail, setOpenMail] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [railExpanded, setRailExpanded] = useState(() => load("rail-expanded", false));
+
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
-  // Même si la lecture des jeux échoue, les promos et les mails s'affichent.
   const ready = loaded || error !== null;
   const { awake, light } = useAwake(ready);
   const animated = motionChoice.moving && !light;
@@ -71,23 +94,42 @@ export default function App() {
     chat.pause(fromChat);
     return launch(game);
   };
+
   const refreshAll = () => {
     void refresh();
     void deals.refresh();
     void mail.refresh();
     void agenda.refresh();
     void weather.refresh();
+    toast("Actualisation lancée", { detail: "Jeux, mails, agenda, météo et promos", tone: "accent" });
   };
 
-  const openTab = (next: string) => {
-    const place = (value: string) => TABS.findIndex(([v]) => v === value);
-    setFrom(Math.sign(place(next) - place(tab)) * 22);
-    setTab(next);
-  };
+  const openTab = useCallback(
+    (next: string) => {
+      const target = (TABS.some(([id]) => id === next) ? next : "home") as SectionId;
+      const place = (value: SectionId) => TABS.findIndex(([v]) => v === value);
+      setFrom(Math.sign(place(target) - place(tab)) * 12);
+      setTab(target);
+      if (target === "chat") setDrawerOpen(false);
+    },
+    [tab],
+  );
+
   const openGame = (game: Game) => {
     setSelected(game.id);
     setDetailed(game.id);
   };
+
+  const toggleRail = () => {
+    const next = !railExpanded;
+    setRailExpanded(next);
+    store("rail-expanded", next);
+  };
+
+  const toggleDrawer = useCallback(() => {
+    if (tab === "chat") return;
+    setDrawerOpen((was) => !was);
+  }, [tab]);
 
   const spotify = useSpotify();
   const { act, run } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
@@ -95,12 +137,78 @@ export default function App() {
     chat.act.current = act;
   });
 
+  // Fallback des faits pour les appels directs (ex. depuis Ctrl+K avant ouverture du chat).
+  const chatFacts = { games, mail, agenda: agenda.moments, deals: deals.deals, owned: deals.owned, weather };
+  useEffect(() => {
+    if (tab !== "chat" && !drawerOpen) {
+      chat.facts.current = () => describe({ ...chatFacts, now: new Date(), perf: null, programs: null });
+    }
+  });
+
+  const askAi = useCallback(
+    (prompt: string, spoken = false) => {
+      if (tab !== "chat") setDrawerOpen(true);
+      chat.runtime.thread.append({ role: "user", content: [{ type: "text", text: prompt }], metadata: { custom: { spoken } } });
+    },
+    [tab, chat.runtime],
+  );
+
+  const toggleVoice = useCallback(() => {
+    setPaletteOpen(false);
+    setVoiceOpen((was) => !was);
+  }, []);
+
+  // Raccourcis clavier globaux : Ctrl+K (palette), Ctrl+J (tiroir Chat IA), Alt+V / Ctrl+Maj+Espace (voix), Ctrl+1..7 (onglets).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (e.altKey && !e.ctrlKey && !e.metaKey && key === "v") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setVoiceOpen((was) => !was);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "Space") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setVoiceOpen((was) => !was);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (key === "k") {
+        e.preventDefault();
+        setVoiceOpen(false);
+        setPaletteOpen((was) => !was);
+      } else if (key === "j") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        if (tab === "chat") return;
+        setDrawerOpen((was) => !was);
+      } else if (key >= "1" && key <= "7") {
+        const target = TABS[Number(key) - 1]?.[0];
+        if (target) {
+          e.preventDefault();
+          setPaletteOpen(false);
+          openTab(target);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openTab, tab]);
+
   const showMail = (id: string) => {
     setOpenMail(id);
     openTab("mails");
   };
 
-  const unread = mail.useful.some((m) => m.unread);
+  const unreadCount = mail.useful.filter((m) => m.unread).length;
+  const activeTheme = SECTION_THEMES[tab];
+  // Sur la page entière : les fenêtres et les menus s'affichent hors des onglets et prennent la même couleur.
+  useEffect(() => {
+    document.documentElement.dataset.section = tab;
+  }, [tab]);
+
   const empty =
     loaded || error ? (
       <Card className="min-h-[430px] flex-[999_1_560px] items-start justify-center">
@@ -124,44 +232,68 @@ export default function App() {
       <Running.Provider value={awake && animated}>
         <AssistantRuntimeProvider runtime={chat.runtime}>
           <TimesProvider games={games}>
-            <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
-              <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
-              <TitleBar />
+            <Tabs
+              value={tab}
+              orientation="vertical"
+              data-section={tab}
+              style={{ "--from": `${from}px` } as React.CSSProperties}
+              onValueChange={openTab}
+              className="h-dvh"
+            >
+              <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} tint={activeTheme.glow} />
+              <TitleBar
+                timer={timer}
+                drawerOpen={drawerOpen}
+                voiceOpen={voiceOpen}
+                onOpenPalette={() => setPaletteOpen(true)}
+                onToggleDrawer={toggleDrawer}
+                onToggleVoice={toggleVoice}
+                onOpenTimer={() => openTab("pc")}
+              />
               <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
+              <CommandPalette
+                open={paletteOpen}
+                onClose={() => setPaletteOpen(false)}
+                games={games}
+                shortcuts={shortcuts}
+                mail={mail}
+                onLaunchGame={(game) => play(game)}
+                onOpenGame={openGame}
+                onOpenMail={showMail}
+                onOpenTab={openTab}
+                onRunAction={run}
+                onAskAi={askAi}
+                onStartVoice={() => setVoiceOpen(true)}
+              />
+              <VoicePrompt open={voiceOpen} onClose={() => setVoiceOpen(false)} onSubmit={(text) => askAi(text, true)} />
+              <ChatDrawer
+                open={drawerOpen && tab !== "chat"}
+                chat={chat}
+                run={run}
+                timer={timer}
+                onOpenGame={openGame}
+                onOpenTab={openTab}
+                facts={chatFacts}
+                onClose={() => setDrawerOpen(false)}
+                onExpand={() => openTab("chat")}
+              />
+
               <div className="flex min-h-0 flex-1">
-                <motion.nav layoutRoot aria-label="Navigation" className="glass mr-4 mb-5 ml-4 flex w-16 shrink-0 flex-col items-center justify-between overflow-hidden rounded-2xl py-4 [--glow:50%_40%]">
-                  <img src={logo} alt="" draggable={false} className="mb-6 size-9" />
-                  <TabsList aria-label="Onglets" className="mb-auto">
-                    {TABS.map(([value, label, Icon]) => (
-                      <TabsTrigger key={value} value={value} aria-label={label} title={label}>
-                        {tab === value && <Glider group="tab" radius={0} className="absolute! border-l-[3px] border-white bg-linear-to-r from-white/14 to-transparent" />}
-                        <Icon strokeWidth={1.6} />
-                        {value === "mails" && unread && <span aria-hidden className="absolute! top-2 right-4 size-2 rounded-full bg-primary" />}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                  <div className="flex flex-col items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-pressed={motionChoice.moving}
-                      aria-label="Animations"
-                      title={
-                        !motionChoice.moving
-                          ? "Activer les animations"
-                          : light
-                            ? "Animations en pause : un jeu tourne ou la carte graphique est chargée"
-                            : "Arrêter les animations"
-                      }
-                      onClick={() => motionChoice.choose(!motionChoice.moving)}
-                    >
-                      <Sparkles className={cn("size-5!", !animated && "opacity-50")} />
-                    </Button>
-                    <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
-                      <RefreshCw className={cn("size-5!", loading && "animate-spin motion-reduce:animate-none")} />
-                    </Button>
-                  </div>
-                </motion.nav>
+                <Sidebar
+                  tab={tab}
+                  spotify={spotify}
+                  expanded={railExpanded}
+                  unreadCount={unreadCount}
+                  timerRunning={Boolean(timer.running)}
+                  loading={loading}
+                  animated={animated}
+                  light={light}
+                  motionMoving={motionChoice.moving}
+                  onToggleMotion={() => motionChoice.choose(!motionChoice.moving)}
+                  onRefresh={refreshAll}
+                  onToggleExpanded={toggleRail}
+                />
+
                 <main className="min-w-0 flex-1">
                   <TabsContent value="home">
                     <HomeTab
@@ -175,10 +307,19 @@ export default function App() {
                       onOpenGame={openGame}
                       onOpenMail={showMail}
                       onOpenTab={openTab}
+                      onOpenPalette={() => setPaletteOpen(true)}
+                      onToggleChat={toggleDrawer}
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab spotify={spotify} games={games} shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
+                    <PcTab
+                      spotify={spotify}
+                      games={games}
+                      shortcuts={shortcuts}
+                      weather={weather}
+                      timer={timer}
+                      animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }}
+                    />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
@@ -203,11 +344,12 @@ export default function App() {
                     <PurchasesTab state={mail} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
-                    <ChatTab chat={chat} run={run} facts={{ games, mail, agenda: agenda.moments, deals: deals.deals, owned: deals.owned, weather }} />
+                    <ChatTab chat={chat} run={run} timer={timer} onOpenGame={openGame} onOpenTab={openTab} facts={chatFacts} />
                   </TabsContent>
                 </main>
               </div>
               {motionChoice.asks && <MotionNotice choose={motionChoice.choose} />}
+              <ToastHost />
             </Tabs>
           </TimesProvider>
         </AssistantRuntimeProvider>
@@ -216,12 +358,175 @@ export default function App() {
   );
 }
 
+type SidebarProps = {
+  tab: SectionId;
+  spotify: SpotifyState;
+  expanded: boolean;
+  unreadCount: number;
+  timerRunning: boolean;
+  loading: boolean;
+  animated: boolean;
+  light: boolean;
+  motionMoving: boolean;
+  onToggleMotion: () => void;
+  onRefresh: () => void;
+  onToggleExpanded: () => void;
+};
+
+function Sidebar({
+  tab,
+  spotify,
+  expanded,
+  unreadCount,
+  timerRunning,
+  loading,
+  animated,
+  light,
+  motionMoving,
+  onToggleMotion,
+  onRefresh,
+  onToggleExpanded,
+}: SidebarProps) {
+  const aiRunning = useAuiState((s) => s.thread.isRunning);
+
+  return (
+    <motion.nav
+      layoutRoot
+      aria-label="Navigation"
+      className={cn(
+        "glass mr-4 mb-5 ml-4 flex shrink-0 flex-col justify-between overflow-hidden rounded-2xl py-3.5 transition-[width] duration-200 ease-out [--glow:50%_30%]",
+        expanded ? "w-50 px-2.5" : "w-16 items-center px-2",
+      )}
+    >
+      <div className={cn("mb-4 flex items-center", expanded ? "justify-between px-2" : "justify-center")}>
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          <img src={logo} alt="" draggable={false} className="size-8 shrink-0" />
+          {expanded && <span className="truncate text-[15px] font-semibold tracking-tight text-foreground">Everdock</span>}
+        </div>
+      </div>
+
+      <TabsList aria-label="Onglets" className="mb-auto gap-1.5">
+        {TABS.map(([value, Icon]) => {
+          const theme = SECTION_THEMES[value];
+          const isActive = tab === value;
+          return (
+            <TabsTrigger
+              key={value}
+              value={value}
+              aria-label={theme.label}
+              title={`${theme.label} (Ctrl+${theme.shortcut})`}
+              className={cn(expanded ? "justify-start gap-3 px-3" : "justify-center px-0")}
+            >
+              {isActive && (
+                <Glider
+                  group="tab"
+                  radius={12}
+                  className="absolute! border-l-[3px]"
+                  style={{
+                    borderColor: theme.accent,
+                    backgroundImage: `linear-gradient(90deg, rgb(${theme.rgb} / 0.22), rgb(${theme.rgb} / 0.06))`,
+                    boxShadow: `inset 0 0 0 1px rgb(${theme.rgb} / 0.24)`,
+                  }}
+                />
+              )}
+              <Icon
+                strokeWidth={isActive ? 2 : 1.65}
+                className="shrink-0 transition-colors duration-150"
+                style={{ color: isActive ? theme.accent : undefined }}
+              />
+              {expanded && (
+                <>
+                  <span className={cn("min-w-0 flex-1 truncate text-left text-sm", isActive ? "font-medium text-foreground" : "text-foreground/75")}>
+                    {theme.label}
+                  </span>
+                  {value === "mails" && unreadCount > 0 ? (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+                      style={{ backgroundColor: `rgb(${theme.rgb} / 0.2)`, color: theme.accent }}
+                    >
+                      {unreadCount}
+                    </span>
+                  ) : value === "pc" && timerRunning ? (
+                    <span className="size-2 rounded-full bg-[#5ce0b8]" />
+                  ) : value === "chat" && aiRunning ? (
+                    <span className="size-2 animate-pulse rounded-full bg-[#9da8ff]" />
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground/55 opacity-0 transition-opacity duration-150 group-hover/nav:opacity-100">
+                      ^{theme.shortcut}
+                    </span>
+                  )}
+                </>
+              )}
+              {!expanded && value === "mails" && unreadCount > 0 && (
+                <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
+              )}
+              {!expanded && value === "pc" && timerRunning && (
+                <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full bg-[#5ce0b8]" />
+              )}
+              {!expanded && value === "chat" && aiRunning && (
+                <span aria-hidden className="absolute! top-2 right-2.5 size-2 animate-pulse rounded-full bg-[#9da8ff]" />
+              )}
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+
+      <div className={cn("mt-3 flex flex-col gap-1 border-t border-white/8 pt-3", !expanded && "items-center")}>
+        <SidebarMusic spotify={spotify} expanded={expanded} />
+        <Button
+          variant="ghost"
+          size={expanded ? "default" : "icon"}
+          aria-pressed={motionMoving}
+          aria-label="Animations"
+          title={
+            !motionMoving
+              ? "Activer les animations"
+              : light
+                ? "Animations en pause : un jeu tourne ou la carte graphique est chargée"
+                : "Arrêter les animations"
+          }
+          onClick={onToggleMotion}
+          className={cn("h-9.5 rounded-xl", expanded ? "w-full justify-start px-3 text-sm" : "size-10")}
+        >
+          <Sparkles className={cn("size-4.5!", !animated && "opacity-45")} />
+          {expanded && <span className="truncate">{animated ? "Animations actives" : "Animations coupées"}</span>}
+        </Button>
+
+        <Button
+          variant="ghost"
+          size={expanded ? "default" : "icon"}
+          aria-label="Actualiser"
+          title="Actualiser tout"
+          disabled={loading}
+          onClick={onRefresh}
+          className={cn("h-9.5 rounded-xl", expanded ? "w-full justify-start px-3 text-sm" : "size-10")}
+        >
+          <RefreshCw className={cn("size-4.5!", loading && "animate-spin motion-reduce:animate-none")} />
+          {expanded && <span className="truncate">Actualiser</span>}
+        </Button>
+
+        <Button
+          variant="ghost"
+          size={expanded ? "default" : "icon"}
+          aria-label={expanded ? "Réduire la barre latérale" : "Déplier la barre latérale"}
+          title={expanded ? "Réduire la barre" : "Déplier la barre"}
+          onClick={onToggleExpanded}
+          className={cn("h-9.5 rounded-xl", expanded ? "w-full justify-start px-3 text-sm" : "size-10")}
+        >
+          {expanded ? <PanelLeftClose className="size-4.5!" /> : <PanelLeftOpen className="size-4.5!" />}
+          {expanded && <span className="truncate">Réduire</span>}
+        </Button>
+      </div>
+    </motion.nav>
+  );
+}
+
 /** Sans ce mot, le fond immobile passerait pour un oubli. */
 function MotionNotice({ choose }: { choose: (on: boolean) => void }) {
   return (
     <div
       role="status"
-      className="rise fixed bg-popover right-6 bottom-6 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border p-4"
+      className="rise fixed right-6 bottom-6 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-4 shadow-2xl"
     >
       <p className="flex-1 basis-60">Windows est réglé pour réduire les animations, donc le fond reste immobile.</p>
       <Button onClick={() => choose(true)}>Animer quand même</Button>
