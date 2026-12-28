@@ -7,6 +7,19 @@ pub struct Track {
     title: String,
     artist: String,
     playing: bool,
+    /// En secondes. Absentes quand le lecteur ne les donne pas.
+    position: Option<f64>,
+    length: Option<f64>,
+}
+
+/// Le lecteur ne note sa position que de temps en temps : le temps écoulé depuis s'y ajoute.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn place(position: f64, length: f64, noted_ago: f64, playing: bool) -> (Option<f64>, Option<f64>) {
+    if length <= 0.0 {
+        return (None, None);
+    }
+    let ran = if playing && (0.0..86_400.0).contains(&noted_ago) { noted_ago } else { 0.0 };
+    (Some((position + ran).clamp(0.0, length)), Some(length))
 }
 
 #[derive(Debug, Serialize)]
@@ -19,7 +32,7 @@ pub struct Sound {
 
 #[cfg(windows)]
 mod windows_sound {
-    use super::{Sound, Track};
+    use super::{place, Sound, Track};
     use crate::com;
     use windows::{
         core::Result,
@@ -50,7 +63,20 @@ mod windows_sound {
     fn track() -> Result<Track> {
         let session = session()?;
         let about = session.TryGetMediaPropertiesAsync()?.join()?;
-        Ok(Track { title: about.Title()?.to_string(), artist: about.Artist()?.to_string(), playing: session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing })
+        let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let (position, length) = timeline(&session, playing).unwrap_or_default();
+        Ok(Track { title: about.Title()?.to_string(), artist: about.Artist()?.to_string(), playing, position, length })
+    }
+
+    fn timeline(session: &Session, playing: bool) -> Result<(Option<f64>, Option<f64>)> {
+        /// Windows compte en dixièmes de microseconde, depuis 1601.
+        const TICKS: f64 = 1e7;
+        const FROM_1601_TO_1970: f64 = 11_644_473_600.0;
+        let line = session.GetTimelineProperties()?;
+        let start = line.StartTime()?.Duration;
+        let seconds = |ticks: i64| (ticks - start) as f64 / TICKS;
+        let noted = line.LastUpdatedTime()?.UniversalTime as f64 / TICKS - FROM_1601_TO_1970;
+        Ok(place(seconds(line.Position()?.Duration), seconds(line.EndTime()?.Duration), crate::now() as f64 - noted, playing))
     }
 
     pub fn now() -> std::result::Result<Sound, String> {
@@ -137,5 +163,15 @@ mod tests {
     #[test]
     fn reads_without_a_player() {
         println!("{:?}", super::now().unwrap());
+    }
+
+    #[test]
+    fn follows_the_track_between_two_notes() {
+        assert_eq!(super::place(60.0, 200.0, 5.0, true), (Some(65.0), Some(200.0)));
+        assert_eq!(super::place(60.0, 200.0, 5.0, false), (Some(60.0), Some(200.0)));
+        assert_eq!(super::place(198.0, 200.0, 5.0, true), (Some(200.0), Some(200.0)));
+        // Une date jamais notée, ou un lecteur sans durée.
+        assert_eq!(super::place(60.0, 200.0, 1e10, true), (Some(60.0), Some(200.0)));
+        assert_eq!(super::place(0.0, 0.0, 0.0, true), (None, None));
     }
 }

@@ -10,6 +10,7 @@ mod details;
 mod finder;
 mod games;
 mod http;
+mod island;
 mod mail;
 mod media;
 mod notes;
@@ -138,6 +139,47 @@ fn launch_game(id: String, found: State<Found>) -> Result<(), String> {
 fn game_running(found: State<Found>) -> Result<bool, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     Ok(ai::playing(&games))
+}
+
+/// L'îlot, en haut de l'écran.
+#[tauri::command(async)]
+fn set_island(on: bool, app: tauri::AppHandle) -> Result<(), String> {
+    if on { island::open(&app) } else { island::close(&app) }
+}
+
+/// `zones` : les parties dessinées. Sans zone, l'îlot se cache.
+#[tauri::command]
+fn shape_island(zones: Vec<island::Zone>, window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != island::LABEL {
+        return Err("Réservé à l’îlot".into());
+    }
+    if zones.is_empty() {
+        island::show(&window, false);
+        return Ok(());
+    }
+    island::shape(&window, &zones)?;
+    island::show(&window, true);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn get_cover_state(window: tauri::WebviewWindow) -> island::Cover {
+    island::cover_now(&window)
+}
+
+#[tauri::command(async)]
+fn game_now(found: State<Found>) -> Result<Option<island::Playing>, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    Ok(island::playing(&games))
+}
+
+/// Remet Everdock devant, depuis l'îlot.
+#[tauri::command]
+fn show_everdock(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 /// Seuls ces sites peuvent être ouverts, dans le navigateur habituel.
@@ -1025,6 +1067,13 @@ pub fn run() {
             }
             Ok(())
         })
+        // L'îlot est une fenêtre : sans ça, il garderait l'app ouverte après elle.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
+        .manage(island::Watch::default())
         .manage(Found::default())
         .manage(Mailbox::default())
         .manage(Archive::default())
@@ -1042,6 +1091,11 @@ pub fn run() {
             get_size,
             launch_game,
             game_running,
+            set_island,
+            shape_island,
+            get_cover_state,
+            game_now,
+            show_everdock,
             open_link,
             open_mail_link,
             get_deals,

@@ -75,6 +75,37 @@ pub fn playing(games: &[Game]) -> bool {
     system.processes().values().filter_map(|p| p.exe()).any(|exe| games.iter().any(|g| belongs(&exe.to_string_lossy(), g)))
 }
 
+/// Steam donne le numéro du jeu en cours, zéro sans jeu.
+#[cfg(windows)]
+fn steam_says() -> u32 {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").and_then(|k| k.get_value("RunningAppID")).unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+fn steam_says() -> u32 {
+    0
+}
+
+/// Le nom du jeu en cours et l'heure de son lancement, s'ils sont connus. Une vidéo en plein écran n'est pas un jeu.
+pub fn current(games: &[Game]) -> Option<(Option<String>, Option<u64>)> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::Always));
+    let first = |games: &[&Game]| {
+        let running = system.processes().values().filter_map(|p| {
+            let exe = p.exe()?.to_string_lossy().into_owned();
+            games.iter().find(|g| belongs(&exe, g)).map(|g| (g.name.clone(), p.start_time()))
+        });
+        running.min_by_key(|(_, since)| *since).map(|(name, since)| (Some(name), Some(since).filter(|s| *s > 0)))
+    };
+    let steam = steam_says();
+    if steam != 0 {
+        let game = games.iter().find(|g| g.id == format!("steam:{steam}"));
+        return Some(game.and_then(|g| first(&[g])).unwrap_or((game.map(|g| g.name.clone()), None)));
+    }
+    first(&games.iter().collect::<Vec<_>>())
+}
+
 /// Une question à l'IA, avec la forme exacte de la réponse attendue.
 pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question: &str) -> Value {
     let mut request = talk(temperature, length, vec![json!({ "role": "system", "content": rules }), json!({ "role": "user", "content": question })]);

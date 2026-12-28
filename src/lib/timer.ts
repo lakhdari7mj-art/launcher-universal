@@ -34,6 +34,7 @@ export function useTimer() {
       setFinished(null);
       setRunning({ minutes, end: Date.now() + minutes * 60_000 });
     },
+    extend: (minutes: number) => setRunning((old) => old && { minutes: old.minutes + minutes, end: old.end + minutes * 60_000 }),
     stop: () => setRunning(null),
   };
 }

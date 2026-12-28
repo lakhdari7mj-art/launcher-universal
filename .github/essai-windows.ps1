@@ -19,11 +19,44 @@ $app = Start-Process (Resolve-Path "essai/Everdock.exe") -PassThru
 Start-Sleep 20
 $app.Refresh()
 if ($app.HasExited) { throw "L'app s'est fermée, code $($app.ExitCode)" }
-"Fenêtre : $($app.MainWindowTitle)"
 
 # Lit le texte affiché, comme le ferait un lecteur d'écran.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-$root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public struct P { public int X, Y; } public struct R { public int L, T, Right, B; }
+public class M {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+}
+'@
+# L'îlot est aussi une fenêtre de l'app : celle-ci est cherchée par son titre.
+$window = [M]::FindWindowW([NullString]::Value, "Everdock")
+if ($window -eq [IntPtr]::Zero) { throw "La fenêtre ne s'est pas ouverte" }
+$root = [Windows.Automation.AutomationElement]::FromHandle($window)
+function Click-At($x, $y) {
+  $null = [M]::SetCursorPos([int]$x, [int]$y)
+  [M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 80
+  [M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+function Find-All($from = $root) { $from.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) }
+# Un vrai clic : un onglet n'a pas d'action que ce script pourrait appeler.
+function Open-Tab($label) {
+  $tab = Find-All | Where-Object { $_.Current.Name -eq $label -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::TabItem } | Select-Object -First 1
+  if (-not $tab) { throw "L'onglet $label est introuvable" }
+  $null = [M]::SetForegroundWindow($window)
+  $box = $tab.Current.BoundingRectangle
+  Click-At ($box.X + $box.Width / 2) ($box.Y + $box.Height / 2)
+}
 function Find-Text($expected) {
   foreach ($try in 1..10) {
     $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
@@ -36,14 +69,15 @@ function Find-Text($expected) {
 $homeText = Find-Text "Jeu Steam"
 $homeText
 
-# Un jeu Xbox jamais lancé n'est pas sur Home : il faut ouvrir Games.
-$name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Voir toutes les promos")
-$button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $name)
-$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-Start-Sleep 1
-$gamesText = Find-Text "Finit|Encore|n’ont pas pu"
-"--- Games ---"
+# Un jeu Xbox jamais lancé n'est pas sur l'accueil : il faut ouvrir Jeux.
+Open-Tab "Jeux"
+$gamesText = Find-Text "Jeu Xbox"
+"--- Jeux ---"
 $gamesText
+Open-Tab "Boutique"
+$shopText = Find-Text "Finit|Encore|n’ont pas pu"
+"--- Boutique ---"
+$shopText
 
 $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
@@ -62,17 +96,8 @@ function Save-Screen($file) {
   [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
   $image.Save("$PWD\essai\$file")
 }
-function Find-All { $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) }
 function Find-Button($pattern) { Find-All | Where-Object { $_.Current.Name -match $pattern -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } }
-$tab = Find-All | Where-Object { $_.Current.Name -eq "PC" -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::TabItem } | Select-Object -First 1
-# Un vrai clic : un onglet n'a pas d'action que ce script pourrait appeler.
-Add-Type 'using System; using System.Runtime.InteropServices; public class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
-$null = [M]::SetForegroundWindow($app.MainWindowHandle)
-$box = $tab.Current.BoundingRectangle
-$null = [M]::SetCursorPos([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
-[M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 80
-[M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+Open-Tab "PC"
 $pcText = Find-Text "Disque C:"
 Start-Sleep 5
 Save-Screen "pc.png"
@@ -99,21 +124,89 @@ $before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()
 
 Get-Process | Where-Object { $_.Id -eq $app.Id } | ForEach-Object { "Mémoire de l'app : $([math]::Round($_.WorkingSet64 / 1MB)) Mo" }
 
+# L'îlot : au-dessus de tout, sans prendre le clavier, et sans gêner autour de lui.
+$isle = [M]::FindWindowW([NullString]::Value, "Îlot Everdock")
+if ($isle -eq [IntPtr]::Zero) { throw "L'îlot ne s'est pas ouvert" }
+$r = New-Object R
+$null = [M]::GetWindowRect($isle, [ref]$r)
+$middle = [int](($r.L + $r.Right) / 2)
+"Îlot : $($r.L), $($r.T), $($r.Right - $r.L) x $($r.B - $r.T)"
+function Is-Isle($x, $y) { $p = New-Object P; $p.X = $x; $p.Y = $y; [M]::GetAncestor([M]::WindowFromPoint($p), 2) -eq $isle }
+function Test-Isle($what, $edge, $pill, $below) {
+  $seen = (Is-Isle $middle ($r.T + 2)), (Is-Isle $middle ($r.T + 26)), (Is-Isle $middle ($r.T + 120))
+  "Îlot, $what : bord $($seen[0]), pastille $($seen[1]), dessous $($seen[2]), à côté $(Is-Isle ($r.L + 4) ($r.T + 26))"
+  if (($seen -join " ") -ne ("$edge $pill $below")) { Save-Screen "ilot-erreur.png"; throw "L'îlot n'est pas à sa place : $what" }
+}
+$inside = [Windows.Automation.AutomationElement]::FromHandle($isle)
+function Read-Isle { (Find-All $inside | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " | " }
+$null = [M]::SetCursorPos($middle, $screen.Height - 200)
+Start-Sleep 2
+# La fenêtre de l'app passe sous la pastille : il ne reste que le trait.
+$box = New-Object R
+$null = [M]::GetWindowRect($window, [ref]$box)
+"App : $($box.L), $($box.T), $($box.Right), $($box.B)"
+Save-Screen "ilot-trait.png"
+Test-Isle "sur une fenêtre" $true $false $false
+$null = [M]::SetForegroundWindow($window)
+$front = [M]::GetForegroundWindow()
+$null = [M]::SetCursorPos($middle, $r.T + 1)
+Start-Sleep 2
+Save-Screen "ilot-ouvert.png"
+"Îlot ouvert : $(Read-Isle)"
+Test-Isle "ouvert" $false $true $true
+$pc = Find-All $inside | Where-Object { $_.Current.Name -eq "Santé du PC" } | Select-Object -First 1
+$b = $pc.Current.BoundingRectangle
+Click-At ($b.X + $b.Width / 2) ($b.Y + $b.Height / 2)
+Start-Sleep 4
+Save-Screen "ilot-pc.png"
+$text = Read-Isle
+"Îlot, santé du PC : $text"
+if ($text -notmatch "Processeur") { throw "Un clic dans l'îlot ne fait rien" }
+"Clavier resté à l'app : $([M]::GetForegroundWindow() -eq $front)"
+if ([M]::GetForegroundWindow() -ne $front) { throw "L'îlot a pris le clavier" }
+$null = [M]::SetCursorPos($middle, $screen.Height - 200)
+Start-Sleep 2
+Test-Isle "refermé" $true $false $false
+$before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()
+"Processeur pris par l'app avec l'îlot : $([math]::Round(($app.TotalProcessorTime - $before).TotalMilliseconds / 200, 2)) % d'un cœur"
+# Un jeu, tel que Steam l'annonce.
+Set-ItemProperty "HKCU:\Software\Valve\Steam" RunningAppID 292030 -Type DWord
+Start-Sleep 18
+Save-Screen "ilot-jeu.png"
+"Îlot en jeu : $(Read-Isle)"
+Test-Isle "en jeu" $false $true $false
+$null = [M]::SetCursorPos($middle, $r.T + 26)
+Start-Sleep 2
+Save-Screen "ilot-jeu-ouvert.png"
+$text = Read-Isle
+"Îlot ouvert en jeu : $text"
+if ($text -notmatch "Jeu Steam") { throw "L'îlot ne reconnaît pas le jeu" }
+$shut = Find-All $inside | Where-Object { $_.Current.Name -eq "Fermer l’îlot" } | Select-Object -First 1
+$b = $shut.Current.BoundingRectangle
+Click-At ($b.X + $b.Width / 2) ($b.Y + $b.Height / 2)
+$null = [M]::SetCursorPos($middle, $screen.Height - 200)
+Start-Sleep 2
+"Îlot fermé pendant la partie : $(-not [M]::IsWindowVisible($isle))"
+if ([M]::IsWindowVisible($isle)) { throw "La croix ne ferme pas l'îlot" }
+Set-ItemProperty "HKCU:\Software\Valve\Steam" RunningAppID 0 -Type DWord
+Start-Sleep 18
+if (-not [M]::IsWindowVisible($isle)) { throw "L'îlot ne revient pas après la partie" }
+Test-Isle "revenu" $true $false $false
+
 # La barre de la fenêtre est dessinée par l'app : ses boutons doivent marcher.
-Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); }'
 function Press($label) {
   $name = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $label)
   $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
   Start-Sleep 2
 }
 Press "Agrandir"
-if (-not [W]::IsZoomed($app.MainWindowHandle)) { throw "Le bouton Agrandir ne marche pas" }
+if (-not [M]::IsZoomed($window)) { throw "Le bouton Agrandir ne marche pas" }
 Press "Fermer"
 if (-not $app.WaitForExit(10000)) { throw "Le bouton Fermer ne marche pas" }
 "Boutons de la fenêtre : ok"
 if ($homeText -notmatch "Jeu Steam") { throw "Le jeu Steam de test ne s'affiche pas" }
 if ($gamesText -notmatch "Jeu Xbox" -or $gamesText -notmatch "2 jeux install") { throw "Le jeu Xbox de test ne s'affiche pas" }
-if ($gamesText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas" }
+if ($shopText -notmatch "Finit|Encore") { throw "Les promos ne s'affichent pas" }
 
 # La vérification des souhaits, comme Windows la lance : sans fenêtre, puis l'app se ferme.
 $wishes = "$env:LOCALAPPDATA\app.desktoplauncher.dashboard\souhaits.json"

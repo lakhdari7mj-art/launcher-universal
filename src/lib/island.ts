@@ -1,0 +1,188 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { AgendaState, Moment } from "./agenda";
+import type { MailState } from "./mails";
+import { parcels, type Delivery } from "./purchases";
+import { load, store } from "./storage";
+import type { TimerState } from "./timer";
+import type { WeatherState } from "./weather";
+import type { Wish } from "./wishlist";
+
+/** Ce que l'îlot a le droit de montrer. L'heure et la météo restent toujours là. */
+export type Info = "game" | "event" | "timer" | "music" | "parcel" | "deal";
+/** Les infos coupées sont notées, pas les autres : une nouvelle info se montre d'elle-même. */
+export type IslandSettings = { on: boolean; off: Info[] };
+/** Fermé avec la croix : jusqu'à une heure donnée, ou jusqu'à la fin de la partie. */
+export type Snooze = { until: number } | { game: true } | null;
+
+/** Ce que la fenêtre principale dit à l'îlot. Rien ne sort du PC. */
+export type Feed = {
+  weather: { temperature: number; code: number; daylight: boolean; city: string } | null;
+  events: { key: string; title: string; place: string | null; start: number; end: number | null }[];
+  parcels: { ids: string[]; name: string; subject: string; state: Delivery; day: string | null }[];
+  /** `null` tant que la liste de souhaits n'est pas lue. */
+  deals: Pick<Wish, "id" | "name" | "price" | "oldPrice" | "percent" | "currency" | "ends" | "url" | "image">[] | null;
+  spotify: boolean;
+};
+export const EMPTY: Feed = { weather: null, events: [], parcels: [], deals: null, spotify: false };
+
+/** Ce que l'îlot demande à la fenêtre principale. */
+export type Order =
+  | { do: "start"; minutes: number }
+  | { do: "extend"; minutes: number }
+  | { do: "stop" }
+  | { do: "received"; ids: string[] }
+  | { do: "open"; tab: string }
+  | { do: "ask" };
+
+const DEFAULTS: IslandSettings = { on: true, off: [] };
+export const useIslandSettings = () => useShared<IslandSettings>("island", DEFAULTS);
+export const useSnooze = () => useShared<Snooze>("island-snooze", null);
+
+/** Une valeur gardée sur le PC, la même dans les deux fenêtres. */
+export function useShared<T>(key: string, fallback: T): [T, (next: T) => void] {
+  const first = useRef(fallback);
+  const [value, setValue] = useState<T>(() => load(key, first.current));
+  useEffect(() => {
+    const read = (e: StorageEvent) => e.key === key && setValue(load(key, first.current));
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, [key]);
+  const set = useCallback(
+    (next: T) => {
+      store(key, next);
+      setValue(next);
+    },
+    [key],
+  );
+  return [value, set];
+}
+
+let link: BroadcastChannel | null = null;
+const channel = () => (link ??= new BroadcastChannel("everdock-island"));
+export const order = (what: Order) => channel().postMessage(what);
+
+const AHEAD_MS = 24 * 3600_000;
+
+/** Les rendez-vous des prochaines heures, avec leur heure exacte. Une journée entière n'a pas de compte à rebours. */
+export function upcoming(moments: Moment[], now = Date.now()): Feed["events"] {
+  const at = (day: string, time: string) => new Date(`${day}T${time}`).getTime();
+  return moments.flatMap((m) => {
+    if (!m.time) return [];
+    const start = at(m.day, m.time);
+    const end = m.end ? at(m.day, m.end) : null;
+    return start > now + AHEAD_MS || (end ?? start) < now ? [] : [{ key: m.key, title: m.title, place: m.place, start, end }];
+  });
+}
+
+const BACKGROUND_MS = 15 * 60_000;
+
+type Sources = {
+  settings: IslandSettings;
+  timer: TimerState;
+  mail: MailState;
+  agenda: AgendaState;
+  wishes: Wish[] | null;
+  weather: WeatherState;
+  spotify: boolean;
+  /** Relit ce qui a pu changer. */
+  refresh: () => void;
+  openTab: (tab: string) => void;
+  ask: () => void;
+};
+
+/** Du côté de la fenêtre principale : ouvre l'îlot, lui donne les infos et fait ce qu'il demande. */
+export function useIslandFeed({ settings: { on, off }, timer, mail, agenda, wishes, weather, spotify, refresh, openTab, ask }: Sources) {
+  useEffect(() => {
+    if (isTauri()) void invoke("set_island", { on }).catch(() => null);
+  }, [on]);
+
+  const { ledger, received } = mail;
+  const said = useRef("");
+  useEffect(() => {
+    if (!on) return;
+    const { city, weather: sky } = weather;
+    const feed: Feed = {
+      weather: sky && city && { temperature: sky.temperature, code: sky.code, daylight: sky.daylight, city: city.name },
+      events: upcoming(agenda.moments),
+      parcels: parcels(ledger, received)
+        .filter((p) => !p.received && (p.state === "arriving" || p.state === "pickup"))
+        .map(({ ids, name, subject, state, day }) => ({ ids, name, subject, state, day })),
+      deals: wishes && wishes.filter((w) => w.wantedPrice).map(({ id, name, price, oldPrice, percent, currency, ends, url, image }) => ({ id, name, price, oldPrice, percent, currency, ends, url, image })),
+      spotify,
+    };
+    const text = JSON.stringify(feed);
+    if (text === said.current) return;
+    said.current = text;
+    store("island-feed", feed);
+  }, [on, ledger, received, agenda.moments, wishes, weather, spotify]);
+
+  const act = useRef<(what: Order) => void>(() => {});
+  act.current = (what) => {
+    if (what.do === "start") timer.start(what.minutes);
+    else if (what.do === "extend") timer.extend(what.minutes);
+    else if (what.do === "stop") timer.stop();
+    else if (what.do === "received") mail.receive(what.ids, true);
+    else if (what.do === "open") openTab(what.tab);
+    else ask();
+  };
+  useEffect(() => {
+    const listen = (e: MessageEvent<Order>) => act.current(e.data);
+    channel().addEventListener("message", listen);
+    return () => channel().removeEventListener("message", listen);
+  }, []);
+
+  // L'app est souvent derrière : sans cette relecture, un colis ne serait annoncé qu'en y revenant.
+  const wanted = on && (["event", "parcel", "deal"] as const).some((info) => !off.includes(info));
+  const again = useRef(refresh);
+  again.current = refresh;
+  useEffect(() => {
+    if (!wanted || !isTauri()) return;
+    const timer = window.setInterval(() => {
+      if (document.hasFocus()) return;
+      // Jamais pendant une partie.
+      void invoke<boolean>("game_running").then((playing) => !playing && again.current(), () => null);
+    }, BACKGROUND_MS);
+    return () => window.clearInterval(timer);
+  }, [wanted]);
+}
+
+export type Item = { info: "parcel"; key: string; item: Feed["parcels"][number] } | { info: "deal"; key: string; item: NonNullable<Feed["deals"]>[number] };
+export type Told = Partial<Record<Item["info"], string[]>>;
+const MAX_TOLD = 200;
+
+/** Les nouveautés à annoncer, et ce qu'il faut retenir pour ne pas les redire. À la toute première lecture, rien n'est nouveau. */
+export function news(feed: Feed, told: Told): { fresh: Item[]; told: Told } {
+  const lists: Record<Item["info"], Item[] | null> = {
+    parcel: feed.parcels.map((item) => ({ info: "parcel", key: `${item.ids[0]} ${item.state}`, item })),
+    deal: feed.deals && feed.deals.map((item) => ({ info: "deal", key: `${item.id} ${item.price}`, item })),
+  };
+  const next = { ...told };
+  const fresh: Item[] = [];
+  for (const info of ["parcel", "deal"] as const) {
+    const list = lists[info];
+    if (!list) continue;
+    const known = told[info];
+    if (known) fresh.push(...list.filter((n) => !known.includes(n.key)));
+    const keys = list.map((n) => n.key);
+    next[info] = [...(known ?? []).filter((k) => !keys.includes(k)), ...keys].slice(-MAX_TOLD);
+  }
+  return { fresh, told: next };
+}
+
+export const EVENT_SOON_MS = 15 * 60_000;
+const EVENT_STAYS_MS = 5 * 60_000;
+
+/** Le rendez-vous à garder sous les yeux : dans le quart d'heure, ou commencé à l'instant. */
+export const soon = (events: Feed["events"], now: number) => events.find((e) => now >= e.start - EVENT_SOON_MS && now < e.start + EVENT_STAYS_MS) ?? null;
+
+export type View = "game" | "home" | "music" | "timer" | "event" | "parcel" | "deal" | "pc";
+
+/** Une seule info dans la pastille, la plus urgente. La suivante se détache dans une bulle. */
+export function priorities(now: { game: boolean; event: boolean; timer: boolean; music: boolean }, off: Info[]): [View, View | null] {
+  const all = (["game", "event", "timer", "music"] as const).filter((info) => now[info] && !off.includes(info));
+  return [all[0] ?? "home", all[1] ?? null];
+}
+
+export const snoozed = (snooze: Snooze, game: boolean, now: number) => snooze !== null && ("game" in snooze ? game : now < snooze.until);

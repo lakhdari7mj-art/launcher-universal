@@ -2,6 +2,7 @@ import { Monitor } from "lucide-react";
 
 import { CleanupButton } from "@/components/cleanup";
 import { Commands, type Animations } from "@/components/commands";
+import { IslandPanel } from "@/components/island-panel";
 import { PcActions } from "@/components/pc-actions";
 import { PerfPanel } from "@/components/perf";
 import { TitleIcon } from "@/components/ui/card";
@@ -30,6 +31,7 @@ export function PcTab({ games, animations }: { games: Game[]; animations: Animat
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
         <Commands animations={animations} />
         <PerfPanel />
+        <IslandPanel />
         <ProgramsWidget />
       </div>
     </>
