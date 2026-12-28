@@ -17,9 +17,9 @@ export function DealList({ state: { deals, failed, refresh, ownDeal, removed, un
         deals.length === 0 ? (
           <p className="text-muted-foreground">Aucune promo en ce moment.</p>
         ) : (
-          <div className="-mx-3 flex min-h-0 flex-col scroll-area">
+          <div className="-mx-3 flex min-h-0 flex-col scroll-area wide:grid wide:grid-cols-[repeat(auto-fill,minmax(440px,1fr))] wide:content-start">
             {removed && (
-              <p role="status" className="mx-3 mb-1 flex items-center justify-between gap-3 text-sm text-foreground/80">
+              <p role="status" className="mx-3 mb-1 flex wide:col-span-full items-center justify-between gap-3 text-sm text-foreground/80">
                 <span className="truncate">Noté, tu as déjà {removed.name}.</span>
                 <button type="button" onClick={undoOwn} className="cursor-pointer rounded-sm text-ring underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
                   Annuler

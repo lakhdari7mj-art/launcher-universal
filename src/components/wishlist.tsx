@@ -48,7 +48,7 @@ export function WishlistPanel({ state: { list, failed, refresh, setTarget, setAl
   return (
     <>
       <Alerts on={list.alerts} onChange={setAlerts} />
-      <ul className="-mx-3 flex min-h-0 flex-col scroll-area">
+      <ul className="-mx-3 flex min-h-0 flex-col scroll-area wide:grid wide:grid-cols-[repeat(auto-fill,minmax(440px,1fr))] wide:content-start">
         {list.wishes.map((wish, i) => (
           <li key={wish.id} style={{ "--i": Math.min(i, 8) } as React.CSSProperties} className="rise mx-1">
             <Row wish={wish} open={editing === wish.id} onToggle={() => setEditing(editing === wish.id ? null : wish.id)} />

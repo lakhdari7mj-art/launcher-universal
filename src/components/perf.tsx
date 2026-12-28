@@ -2,6 +2,7 @@ import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, CircuitBoard, 
 import { useId, useState } from "react";
 
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
+import { Tile } from "@/components/widgets/tile";
 import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
@@ -238,45 +239,43 @@ export function Bar({ value, full }: { value: number; full?: boolean }) {
   );
 }
 
-/** Le résumé de Home. */
-export function PerfSummary({ onOpen, className }: { onOpen: () => void; className?: string }) {
+/** L'état du PC en trois petits cadrans, pour l'accueil. */
+export function PcTile({ onOpen }: { onOpen: () => void }) {
   const { value, failed } = perf.use();
   const now = value?.at(-1);
-  const main: [string, number | null, string | undefined][] = now
+  const tint = SECTION_THEMES.pc.accent;
+  const main: [string, number | null][] = now
     ? [
-        ["Processeur", now.cpu, undefined],
-        ["Mémoire", share(now.memoryUsed, now.memoryTotal), undefined],
+        ["Processeur", now.cpu],
+        ...(now.gpu ? [["Graphique", now.gpu.load] as [string, number | null]] : []),
+        ["Mémoire", share(now.memoryUsed, now.memoryTotal)],
       ]
     : [];
-  if (now?.gpu) main.splice(1, 0, ["Graphique", now.gpu.load, now.gpu.temperature === null ? undefined : `${Math.round(now.gpu.temperature)} °C`]);
+  const heat = now?.gpu?.temperature;
+  const below = now && [...(heat == null ? [] : [`Graphique à ${Math.round(heat)} °C`]), ...now.drives.map((d) => `${d.name} ${formatSize(d.free)} libres`)].join(", ");
   return (
-    <Card className={cn("p-0", className)}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="group flex h-full w-full cursor-pointer flex-col gap-4 rounded-[inherit] p-6 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-      >
-        <span className="flex min-h-11 items-center justify-between text-lg font-medium">
-          <span className="flex items-center gap-3">
-            <TitleIcon icon={Activity} tint={SECTION_THEMES.pc.accent} />
-            Ton PC
-          </span>
-          <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
-        </span>
-        {!now && (failed ? <span className="text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="h-24 w-full bg-secondary" />)}
-        <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-5 empty:hidden">
-          {main.map(([name, load, extra]) => (
-            <span key={name} className="min-w-0 text-center">
-              <span className="relative block">
-                <Gauge value={load ?? 0} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
-                <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{load === null ? "?" : percent(load)}</span>
-              </span>
-              <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>
-              <span className="block text-sm text-muted-foreground tabular-nums">{extra ?? "\u00a0"}</span>
+    <button type="button" onClick={onOpen} className="press block h-full w-full cursor-pointer rounded-2xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+      <Tile Icon={Activity} tint={tint} title="Ton PC" action={<ChevronRight aria-hidden className="size-4.5 text-muted-foreground" />}>
+        {!now && (failed ? <span className="text-sm text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="w-full flex-1 bg-secondary" />)}
+        {now && (
+          <>
+            <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-3">
+              {main.map(([name, load]) => (
+                <span key={name} className="min-w-0 text-center">
+                  <span className="relative block">
+                    <Gauge value={load ?? 0} color={tint} className="h-13" />
+                    <span className="absolute inset-x-0 bottom-0 text-lg leading-none tabular-nums">{load === null ? "?" : percent(load)}</span>
+                  </span>
+                  <span className="mt-1.5 block truncate text-xs text-foreground/80">{name}</span>
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
-      </button>
-    </Card>
+            <span className="block truncate text-xs text-muted-foreground tabular-nums" title={below ?? undefined}>
+              {below}
+            </span>
+          </>
+        )}
+      </Tile>
+    </button>
   );
 }

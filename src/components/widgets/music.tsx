@@ -1,4 +1,4 @@
-import { Maximize2, Music } from "lucide-react";
+import { Maximize2, Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { QuickPlaylists } from "@/components/widgets/playlists";
 import type { SpotifyState } from "@/lib/spotify";
 import { cn } from "@/lib/utils";
 
-/** La carte seule : dans l'onglet PC, ou flottante à côté de la barre. Un clic en dehors des commandes l'agrandit. */
+/** La carte flottante à côté de la barre. Un clic en dehors des commandes l'agrandit. */
 export function MusicCard({ now, spotify, onExpand, className, ...props }: { now: NowPlaying; spotify: SpotifyState; onExpand: () => void } & Omit<ComponentProps<typeof Card>, "onClick" | "children">) {
   const { value, track, cover } = now;
   return (
@@ -42,13 +42,57 @@ export function MusicCard({ now, spotify, onExpand, className, ...props }: { now
   );
 }
 
-export function MusicWidget({ spotify }: { spotify: SpotifyState }) {
+/** Le petit widget de l'accueil : le morceau, ses commandes, le volume et une ligne de playlists. */
+export function MusicTile({ spotify }: { spotify: SpotifyState }) {
   const now = useNowPlaying();
   const [open, setOpen] = useState(false);
   const card = useRef<HTMLDivElement>(null);
+  const { value, track, cover, control } = now;
   return (
     <>
-      <MusicCard ref={card} now={now} spotify={spotify} onExpand={() => setOpen(true)} />
+      <Card
+        ref={card}
+        onClick={(e) => !(e.target as Element).closest("button, input") && setOpen(true)}
+        className={cn("isolate h-full cursor-pointer justify-between gap-1 p-4", cover && "overflow-hidden text-shadow-[0_1px_10px_rgb(0_0_0/0.75)]")}
+      >
+        {cover && <CoverBackground cover={cover} />}
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-lg" title={track?.title}>
+              {track?.title ?? "Musique et son"}
+            </h2>
+            <p className="truncate text-sm text-foreground/80">{track ? track.artist || "Artiste inconnu" : value ? "Rien en lecture" : "\u00a0"}</p>
+          </div>
+          {spotify.playlists === null ? (
+            <Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              Connecter Spotify
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon" className="-mt-1 -mr-1 size-8" aria-haspopup="dialog" aria-label="Agrandir la musique" onClick={() => setOpen(true)}>
+              <Maximize2 />
+            </Button>
+          )}
+        </div>
+        <div className="-ml-2 flex items-center">
+          {track && (
+            <>
+              <Button variant="ghost" size="icon" className="size-9" aria-label="Morceau précédent" onClick={() => control("previous")}>
+                <SkipBack />
+              </Button>
+              <Button variant="secondary" size="icon" className="size-10 rounded-full" aria-label={track.playing ? "Mettre en pause" : "Lire"} onClick={() => control("toggle")}>
+                {track.playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+              </Button>
+              <Button variant="ghost" size="icon" className="mr-1 size-9" aria-label="Morceau suivant" onClick={() => control("next")}>
+                <SkipForward />
+              </Button>
+            </>
+          )}
+          <div className={cn("min-w-0 flex-1", !track && "pl-2")}>
+            <Volume now={now} small />
+          </div>
+        </div>
+        <QuickPlaylists spotify={spotify} small />
+      </Card>
       <Player open={open} onOpenChange={setOpen} from={card} now={now} spotify={spotify} />
     </>
   );

@@ -6,11 +6,11 @@ import { cn } from "@/lib/utils";
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
 /** Autant de pochettes que la largeur en permet, sur une seule ligne : un clic lance la playlist. */
-export function QuickPlaylists({ spotify }: { spotify: SpotifyState }) {
+export function QuickPlaylists({ spotify, small }: { spotify: SpotifyState; small?: boolean }) {
   if (!spotify.playlists?.length) return null;
   return (
     <div className="flex flex-col gap-2">
-      <ul aria-label="Accès rapide à tes playlists" className="grid h-14 grid-cols-[repeat(auto-fill,56px)] justify-between gap-2 overflow-hidden p-0.5 -m-0.5 box-content">
+      <ul aria-label="Accès rapide à tes playlists" className={cn("grid justify-between gap-2 overflow-hidden p-0.5 -m-0.5 box-content", small ? "h-10 grid-cols-[repeat(auto-fill,40px)]" : "h-14 grid-cols-[repeat(auto-fill,56px)]")}>
         {spotify.playlists.slice(0, 12).map((p) => (
           <li key={p.uri}>
             <button
@@ -19,7 +19,7 @@ export function QuickPlaylists({ spotify }: { spotify: SpotifyState }) {
               aria-label={`Lancer la playlist ${p.name}`}
               disabled={spotify.starting !== null}
               onClick={() => void spotify.start({ playlist: p.uri })}
-              className={cn("press group relative grid size-14 cursor-pointer place-items-center overflow-hidden rounded-lg bg-secondary shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]", spotify.starting && spotify.starting !== p.uri && "opacity-50", FOCUS)}
+              className={cn("press group relative grid cursor-pointer place-items-center overflow-hidden rounded-lg bg-secondary shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]", small ? "size-10" : "size-14", spotify.starting && spotify.starting !== p.uri && "opacity-50", FOCUS)}
             >
               <ListMusic aria-hidden strokeWidth={1.4} className="size-6 text-muted-foreground" />
               <Cover image={p.image} />

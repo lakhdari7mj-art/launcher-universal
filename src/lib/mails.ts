@@ -381,9 +381,14 @@ export function useMails(gamesReady: boolean) {
       });
   }, []);
 
+  // « Annuler » arrive plusieurs secondes après, quand d'autres tâches ont pu être cochées.
+  const latest = useRef({ ticked, done, notes, kept });
+  latest.current = { ticked, done, notes, kept };
+
   /** Coche une tâche du planning. Un mail dont tout est coché est traité. */
   const tick = useCallback(
     (task: Task, isDone: boolean) => {
+      const { ticked, done, notes, kept } = latest.current;
       const nextTicked = { ...ticked };
       const nextDone = { ...done };
       for (const key of task.keys) {
@@ -399,10 +404,11 @@ export function useMails(gamesReady: boolean) {
       }
       store("task-done", nextTicked);
       store("mail-done", nextDone);
+      latest.current = { ...latest.current, ticked: nextTicked, done: nextDone };
       setTicked(nextTicked);
       setDone(nextDone);
     },
-    [ticked, done, notes, kept],
+    [],
   );
 
   const receive = useCallback((ids: string[], isReceived: boolean) => {

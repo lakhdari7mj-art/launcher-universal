@@ -12,10 +12,12 @@ import { openLink } from "@/lib/deals";
 import type { MailState } from "@/lib/mails";
 import type { Entry } from "@/lib/purchases";
 import { load, store } from "@/lib/storage";
+import { useWide } from "@/lib/wide";
 
 /** Où part l'argent : les dépenses du mois ou le calendrier des prélèvements, toujours à côté des abonnements. */
 export function BudgetTab({ state, onOpenMail }: { state: MailState; onOpenMail: (id: string) => void }) {
   const { inbox } = state;
+  const wide = useWide();
   const [view, setView] = useState<"spending" | "calendar">(() => load("budget-view", "spending"));
   const onOpen = (entry: Entry) => (inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
   return (
@@ -25,7 +27,8 @@ export function BudgetTab({ state, onOpenMail }: { state: MailState; onOpenMail:
           <TitleIcon icon={Wallet} />
           Budget
         </h1>
-        {state.connected !== false && (
+        {/* Un écran très large montre les deux vues côte à côte. */}
+        {state.connected !== false && !wide && (
           <Segmented
             label="Afficher"
             value={view}
@@ -50,7 +53,8 @@ export function BudgetTab({ state, onOpenMail }: { state: MailState; onOpenMail:
         <Skeleton className="h-96" />
       ) : (
         <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
-          {view === "spending" ? <SpendingCard state={state} onOpen={onOpen} className="xl:min-h-0 xl:flex-[1.4]" /> : <SubscriptionsCalendar state={state} onOpen={onOpen} />}
+          {(wide || view === "spending") && <SpendingCard state={state} onOpen={onOpen} className="xl:min-h-0 xl:flex-[1.4]" />}
+          {(wide || view === "calendar") && <SubscriptionsCalendar state={state} onOpen={onOpen} />}
           <SubscriptionsList state={state} onOpen={onOpen} />
         </div>
       )}

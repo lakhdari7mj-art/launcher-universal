@@ -26,16 +26,24 @@ export function PcTab({ games, animations, onRunRoutine }: { games: Game[]; anim
           </span>
         </h1>
         <div className="flex flex-wrap items-center justify-end gap-3">
+          <RoutinesBar onRun={onRunRoutine} />
           <CleanupButton games={games} />
           <PcActions />
         </div>
       </header>
-      <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
-        <RoutinesBar onRun={onRunRoutine} />
-        <Commands animations={animations} />
-        <PerfPanel />
-        <IslandPanel />
-        <ProgramsWidget />
+      <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-5 pt-3 pr-6 pb-8 pl-2 *:shrink-0 wide:grid wide:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] wide:content-start wide:items-start">
+        <div className="contents wide:flex wide:flex-col wide:gap-5">
+          <Commands animations={animations} />
+          <div className="order-1 wide:order-none">
+            <IslandPanel />
+          </div>
+        </div>
+        <div className="contents wide:flex wide:flex-col wide:gap-5">
+          <PerfPanel />
+          <div className="order-2 wide:order-none">
+            <ProgramsWidget />
+          </div>
+        </div>
       </div>
     </>
   );

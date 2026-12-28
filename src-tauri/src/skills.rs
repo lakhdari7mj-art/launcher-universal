@@ -213,6 +213,12 @@ mod win {
             if hwnd.0 as isize == state.self_hwnd || !IsWindowVisible(hwnd).as_bool() {
                 return BOOL(1);
             }
+            // L'îlot aussi est une fenêtre de l'app.
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == std::process::id() {
+                return BOOL(1);
+            }
             let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
             if ex & WS_EX_TOOLWINDOW.0 != 0 {
                 return BOOL(1);
@@ -507,7 +513,9 @@ if (Get-Module -ListAvailable -Name AudioDeviceCmdlets) {
                 let _ = RegisterHotKey(None, ID_VOICE, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_V);
                 let mut msg = MSG::default();
                 while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                    if msg.message == WM_HOTKEY {
+                    // Pendant un jeu, ces touches ne doivent pas faire surgir l'app par-dessus.
+                    let playing = || app.state::<crate::Found>().0.lock().is_ok_and(|games| crate::ai::playing(&games));
+                    if msg.message == WM_HOTKEY && !playing() {
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.unminimize();
                             let _ = win.show();

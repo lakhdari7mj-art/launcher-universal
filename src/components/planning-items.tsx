@@ -1,5 +1,7 @@
-import { CalendarClock, Check, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
+import { CalendarClock, ExternalLink, FileText, ListTodo, Package, ReceiptEuro, Reply, type LucideIcon } from "lucide-react";
 
+import { CheckButton } from "@/components/effects/check-button";
+import { offerUndo, SettleList, SettleRow, useSettle } from "@/components/effects/settle";
 import type { Moment } from "@/lib/agenda";
 import { openLink } from "@/lib/deals";
 import { mailSite } from "@/lib/mail-html";
@@ -29,27 +31,22 @@ function Item({ task, state, onOpenMail, dated = false }: Rest & { task: Task; d
   const { label, Icon, color } = KINDS[task.kind];
   const here = state.inbox?.mails.some((m) => m.id === task.mail.id);
   const when = task.late ? "En retard" : [dated && task.day ? sentence(formatDay(task.day).text) : null, task.time && clock(task.time)].filter(Boolean).join(", ");
+  const { settling, mark } = useSettle();
   return (
-    <li className="tile press relative rounded-xl p-3 hover:bg-[#1a242b]">
+    <SettleRow settling={settling} className="tile rounded-xl p-3 hover:bg-[#1a242b]">
       <div className="flex min-h-6 items-center gap-2.5">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={task.done}
-          aria-label={`Fait : ${task.title}`}
-          title={task.done ? "Remettre à faire" : "Cocher, dans l’app seulement"}
-          onClick={() => state.tick(task, !task.done)}
-          className={cn("group/check relative z-10 -m-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full", FOCUS)}
-        >
-          <span
-            className={cn(
-              "grid size-6 place-items-center rounded-full border-[1.5px] border-white/35 group-hover/check:border-ring",
-              task.done && "border-transparent bg-primary text-primary-foreground",
-            )}
-          >
-            <Check aria-hidden strokeWidth={2.6} className={cn("size-3.5 opacity-0 group-hover/check:opacity-60", task.done && "opacity-100 group-hover/check:opacity-100")} />
-          </span>
-        </button>
+        <CheckButton
+          checked={task.done}
+          settling={settling}
+          label={`Fait : ${task.title}`}
+          title={task.done ? "Remettre à faire" : undefined}
+          onClick={() => {
+            mark(!task.done);
+            state.tick(task, !task.done);
+            if (!task.done) offerUndo("Tâche faite", task.title, () => state.tick(task, false));
+          }}
+          className="-m-2"
+        />
         <span className={cn("min-w-0 flex-1 truncate text-sm tabular-nums", task.late ? "text-[#ffe3a8]" : when ? "font-medium" : "text-foreground/75")}>{when || (dated ? "Sans date" : label)}</span>
         <Icon aria-label={label} strokeWidth={1.7} className={cn("size-4.5 shrink-0", (task.late || !when) && "xl:max-[1500px]:hidden")} style={{ color }} />
       </div>
@@ -59,7 +56,7 @@ function Item({ task, state, onOpenMail, dated = false }: Rest & { task: Task; d
         className={cn(
           "mt-2.5 block cursor-pointer rounded-sm text-left leading-snug font-medium break-words after:absolute after:inset-0 after:rounded-xl",
           FOCUS,
-          task.done && "text-muted-foreground line-through",
+          (task.done || settling) && "text-muted-foreground line-through",
         )}
       >
         {task.title}
@@ -70,7 +67,7 @@ function Item({ task, state, onOpenMail, dated = false }: Rest & { task: Task; d
         <span className="truncate">{task.mail.from}</span>
         {!here && <ExternalLink aria-hidden className="size-3.5 shrink-0" />}
       </p>
-    </li>
+    </SettleRow>
   );
 }
 
@@ -96,8 +93,10 @@ export const blend = (tasks: Task[], moments: Moment[]): Entry[] =>
   [...moments.map((moment) => ({ moment, at: `${moment.day} ${moment.time ?? ""}` })), ...tasks.map((task) => ({ task, at: `${task.day ?? "9999"} ${task.late ? "" : (task.time ?? "24")}` }))]
     .sort((a, b) => a.at.localeCompare(b.at));
 
-export function Entries({ entries, dated, ...rest }: Rest & { entries: Entry[]; dated?: boolean }) {
-  return entries.map((e) => ("task" in e ? <Item key={e.task.keys[0]} task={e.task} dated={dated || e.task.late} {...rest} /> : <Event key={e.moment.key} moment={e.moment} dated={dated} />));
-}
+export const Entries = ({ entries, dated, ...rest }: Rest & { entries: Entry[]; dated?: boolean }) => (
+  <SettleList>
+    {entries.map((e) => ("task" in e ? <Item key={e.task.keys[0]} task={e.task} dated={dated || e.task.late} {...rest} /> : <Event key={e.moment.key} moment={e.moment} dated={dated} />))}
+  </SettleList>
+);
 
 export const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);

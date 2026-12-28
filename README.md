@@ -10,6 +10,7 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 | Performances | Compteurs de Windows : processeur, carte graphique (charge, mémoire, température), mémoire, disques, réseau. La température du processeur manque : Windows ne la donne pas sans pilote ajouté |
 | Commandes | Son, micro, Wi-Fi, Bluetooth, mode sombre et veille, par Windows. Ce que le PC n'a pas n'est pas affiché |
 | Musique et son | Lecteur en cours et volume, par Windows. Les playlists viennent de Spotify, avec un Client ID créé par la personne (compte Premium) et une connexion sur son site ; l'app lit les playlists et les titres likés, cherche, lance la lecture et ajoute à la file d'attente, sans modifier la bibliothèque. Un clic sur le widget l'agrandit. Le chat lance une playlist ou un titre avec des règles fixes, sans IA, comme le veulent les règles de Spotify |
+| Skills Windows | Fenêtres, presse-papiers, fichiers, luminosité, profil d'alimentation et sortie audio, demandés dans le chat (`src-tauri/src/skills.rs`). Fermer une app demande un oui. Rien ne part d'un mail |
 | Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
 | Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
 | Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Everdock |

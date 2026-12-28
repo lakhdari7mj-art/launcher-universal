@@ -37,6 +37,18 @@ export function ToastHost() {
                 <p className="text-sm font-medium leading-snug text-foreground">{item.title}</p>
                 {item.detail && <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{item.detail}</p>}
               </div>
+              {item.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    item.action?.run();
+                    dismissToast(item.id);
+                  }}
+                  className="press -my-1 h-8 shrink-0 cursor-pointer rounded-lg bg-white/10 px-3 text-sm font-medium outline-none hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {item.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Fermer la notification"
