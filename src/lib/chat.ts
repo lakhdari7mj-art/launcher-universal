@@ -1,5 +1,6 @@
+import { useLocalRuntime, type ChatModelAdapter, type ThreadMessage } from "@assistant-ui/react";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type { Deal } from "./deals";
 import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, formatPrice, formatRate, formatReceived, formatSize } from "./format";
@@ -9,9 +10,6 @@ import type { Perf, Program } from "./pc";
 import { sampleAnswer } from "./samples";
 import type { AiTrouble } from "./tonight";
 import { sky, type WeatherState } from "./weather";
-
-/** `trouble` : ce qui a empêché ou coupé la réponse. */
-export type Message = { id: number; role: "user" | "assistant"; content: string; trouble?: AiTrouble };
 
 export type Facts = {
   now: Date;
@@ -96,94 +94,88 @@ export function describe({ now, games, mail, deals, weather, perf, programs }: F
 type End = { status: "said" } | AiTrouble;
 
 /** Sans Windows, pour l'aperçu : une réponse d'exemple, mot à mot. */
-async function pretend(say: (text: string) => void, stopped: () => boolean): Promise<End> {
+async function pretend(say: (text: string) => void, stop: AbortSignal): Promise<End> {
   await new Promise((done) => setTimeout(done, 700));
   for (const word of sampleAnswer.split(/(?<= )/)) {
-    if (stopped()) break;
+    if (stop.aborted) break;
     say(word);
     await new Promise((done) => setTimeout(done, 25));
   }
   return { status: "said" };
 }
 
-/** La conversation vit le temps de l'app : elle n'est écrite nulle part. */
+async function ask(messages: Sent[], facts: string, say: (text: string) => void): Promise<End> {
+  const pieces = new Channel<string>();
+  pieces.onmessage = say;
+  try {
+    return await invoke<End>("chat", { messages, facts, pieces });
+  } catch (e) {
+    return { status: "failed", reason: String(e) };
+  }
+}
+
+type Sent = { role: "user" | "assistant"; content: string };
+
+/** Ce qui part à l'IA : le texte seul, sans les réponses vides. */
+export function toSend(messages: readonly Pick<ThreadMessage, "role" | "content">[]): Sent[] {
+  return messages.flatMap(({ role, content }) => {
+    const text = content.map((part) => (part.type === "text" ? part.text : "")).join("").trim();
+    return role === "system" || !text ? [] : [{ role, content: text }];
+  });
+}
+
+/** Relie assistant-ui à l'IA du PC. `facts` est lu au moment de chaque question. */
+export function localModel(facts: () => string): ChatModelAdapter {
+  return {
+    async *run({ messages, abortSignal }) {
+      let text = "";
+      let end: End | null = null;
+      let wake = () => {};
+      const say = (piece: string) => {
+        text += piece;
+        wake();
+      };
+      const stop = () => {
+        if (isTauri()) void invoke("stop_chat");
+        wake();
+      };
+      abortSignal.addEventListener("abort", stop, { once: true });
+      const sent = toSend(messages);
+      void (isTauri() ? ask(sent, facts(), say) : pretend(say, abortSignal)).then((how) => {
+        end = how;
+        wake();
+      });
+      let shown = "";
+      try {
+        while (!abortSignal.aborted) {
+          if (text !== shown) {
+            shown = text;
+            yield { content: [{ type: "text", text }] };
+          } else if (end) break;
+          else await new Promise<void>((done) => (wake = done));
+        }
+      } finally {
+        abortSignal.removeEventListener("abort", stop);
+      }
+      const how = end as End | null;
+      if (how && how.status !== "said" && !abortSignal.aborted)
+        yield { content: [{ type: "text", text }], status: { type: "incomplete", reason: "other" }, metadata: { custom: { trouble: how } } };
+    },
+  };
+}
+
+/** La conversation vit le temps de l'app : elle n'est écrite nulle part. Le service en ligne d'assistant-ui n'est pas utilisé. */
 export function useChat() {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [busy, setBusy] = useState(false);
-  const turn = useRef(0);
-  const last = useRef(0);
-
-  const stop = useCallback(() => {
-    turn.current++;
-    setBusy(false);
-    if (isTauri()) void invoke("stop_chat");
-  }, []);
-
-  const send = async (text: string, facts: string) => {
-    const content = text.trim();
-    if (!content || busy) return;
-    const mine = ++turn.current;
-    const id = (last.current += 2);
-    const before = [...messages, { id: id - 1, role: "user" as const, content }];
-    setMessages([...before, { id, role: "assistant", content: "" }]);
-    setBusy(true);
-    const edit = (change: (old: Message) => Message) => mine === turn.current && setMessages((all) => all.map((m) => (m.id === id ? change(m) : m)));
-    const say = (piece: string) => edit((m) => ({ ...m, content: m.content + piece }));
-    let end: End;
-    try {
-      if (isTauri()) {
-        const pieces = new Channel<string>();
-        pieces.onmessage = say;
-        end = await invoke<End>("chat", { messages: before.map(({ role, content }) => ({ role, content })), facts, pieces });
-      } else end = await pretend(say, () => mine !== turn.current);
-    } catch (e) {
-      end = { status: "failed", reason: String(e) };
-    }
-    if (mine !== turn.current) return;
-    const { status } = end;
-    if (status !== "said") edit((m) => ({ ...m, trouble: end as AiTrouble }));
-    setBusy(false);
+  const facts = useRef<() => string>(() => "");
+  const [model] = useState(() => localModel(() => facts.current()));
+  const runtime = useLocalRuntime(model);
+  /** Avant un jeu : la réponse s'arrête et le modèle laisse la carte graphique. */
+  const pause = () => {
+    const { isRunning, messages } = runtime.thread.getState();
+    if (isRunning) runtime.thread.cancelRun();
+    if (messages.length > 0 && isTauri()) void invoke("release_ai");
   };
-
-  const clear = () => {
-    if (busy) stop();
-    setMessages([]);
-  };
-  return { messages, busy, send, stop, clear };
+  return { runtime, facts, pause };
 }
 
 export type ChatState = ReturnType<typeof useChat>;
-
-export type Block = { kind: "text" | "bullets" | "numbers" | "code"; lines: string[] };
-
-/** La mise en forme demandée à l'IA, et rien de plus : paragraphes, listes et code. */
-export function blocks(text: string): Block[] {
-  const found: Block[] = [];
-  let open = false;
-  let gap = true;
-  for (const line of text.split("\n")) {
-    if (line.trimStart().startsWith("```")) {
-      open = !open;
-      if (open) found.push({ kind: "code", lines: [] });
-      gap = true;
-      continue;
-    }
-    if (open) {
-      found[found.length - 1].lines.push(line);
-      continue;
-    }
-    const item = /^\s*(?:([-*•])|\d+[.)])\s+(.*)$/.exec(line);
-    const kind = item ? (item[1] ? "bullets" : "numbers") : "text";
-    const content = item ? item[2] : line.replace(/^#+\s+/, "").trim();
-    if (!content) {
-      gap = true;
-      continue;
-    }
-    const previous = found[found.length - 1];
-    // Une ligne vide sépare deux paragraphes, pas deux éléments d'une même liste.
-    if (previous?.kind === kind && (kind !== "text" || !gap)) previous.lines.push(content);
-    else found.push({ kind, lines: [content] });
-    gap = false;
-  }
-  return found;
-}

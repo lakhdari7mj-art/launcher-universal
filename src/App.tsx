@@ -1,5 +1,5 @@
+import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { motion, MotionConfig } from "motion/react";
 import { useState } from "react";
 
@@ -60,9 +60,7 @@ export default function App() {
 
   const play = (game: Game) => {
     mail.pause();
-    // Le modèle laisse la carte graphique au jeu.
-    if (chat.busy) chat.stop();
-    if (chat.messages.length > 0 && isTauri()) void invoke("release_ai");
+    chat.pause();
     return launch(game);
   };
   const refreshAll = () => {
@@ -109,87 +107,89 @@ export default function App() {
   return (
     <MotionConfig reducedMotion={animated ? "never" : "always"}>
       <Running.Provider value={awake && animated}>
-        <TimesProvider games={games}>
-          <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
-            <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
-            <TitleBar />
-            <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
-            <div className="flex min-h-0 flex-1">
-              <motion.nav layoutRoot aria-label="Navigation" className="glass mr-4 mb-5 ml-4 flex w-16 shrink-0 flex-col items-center justify-between overflow-hidden rounded-2xl py-4 [--glow:50%_40%]">
-                <img src={icon} alt="" draggable={false} className="mb-6 size-9" />
-                <TabsList aria-label="Onglets" className="mb-auto">
-                  {TABS.map(([value, label, Icon]) => (
-                    <TabsTrigger key={value} value={value} aria-label={label} title={label}>
-                      {tab === value && <Glider group="tab" radius={0} className="absolute! border-l-[3px] border-white bg-linear-to-r from-white/14 to-transparent" />}
-                      <Icon strokeWidth={1.6} />
-                      {value === "mails" && unread && <span aria-hidden className="absolute! top-2 right-4 size-2 rounded-full bg-primary" />}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                <div className="flex flex-col items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-pressed={motionChoice.moving}
-                    aria-label="Animations"
-                    title={
-                      !motionChoice.moving
-                        ? "Activer les animations"
-                        : light
-                          ? "Animations en pause : un jeu tourne ou la carte graphique est chargée"
-                          : "Arrêter les animations"
-                    }
-                    onClick={() => motionChoice.choose(!motionChoice.moving)}
-                  >
-                    <Sparkles className={cn("size-5!", !animated && "opacity-50")} />
-                  </Button>
-                  <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
-                    <RefreshCw className={cn("size-5!", loading && "animate-spin motion-reduce:animate-none")} />
-                  </Button>
-                </div>
-              </motion.nav>
-              <main className="min-w-0 flex-1">
-                <TabsContent value="home">
-                  <HomeTab
-                    games={games}
-                    launch={play}
-                    empty={empty}
-                    mail={mail}
-                    deals={deals}
-                    shortcuts={shortcuts}
-                    weather={weather}
-                    onOpenGame={openGame}
-                    onOpenMail={showMail}
-                    onOpenTab={openTab}
-                  />
-                </TabsContent>
-                <TabsContent value="pc">
-                  <PcTab shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
-                </TabsContent>
-                <TabsContent value="mails">
-                  <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
-                </TabsContent>
-                <TabsContent value="games">
-                  <GamesTab
-                    games={games}
-                    drives={drives}
-                    deals={deals}
-                    wishlist={wishlist}
-                    launch={play}
-                    onDetails={(g) => setDetailed(g.id)}
-                    empty={empty}
-                    selected={selected}
-                    onSelect={setSelected}
-                  />
-                </TabsContent>
-                <TabsContent value="chat">
-                  <ChatTab chat={chat} facts={{ games, mail, deals: deals.deals, weather }} />
-                </TabsContent>
-              </main>
-            </div>
-            {motionChoice.asks && <MotionNotice choose={motionChoice.choose} />}
-          </Tabs>
-        </TimesProvider>
+        <AssistantRuntimeProvider runtime={chat.runtime}>
+          <TimesProvider games={games}>
+            <Tabs value={tab} orientation="vertical" style={{ "--from": `${from}px` } as React.CSSProperties} onValueChange={openTab} className="h-dvh">
+              <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} />
+              <TitleBar />
+              <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
+              <div className="flex min-h-0 flex-1">
+                <motion.nav layoutRoot aria-label="Navigation" className="glass mr-4 mb-5 ml-4 flex w-16 shrink-0 flex-col items-center justify-between overflow-hidden rounded-2xl py-4 [--glow:50%_40%]">
+                  <img src={icon} alt="" draggable={false} className="mb-6 size-9" />
+                  <TabsList aria-label="Onglets" className="mb-auto">
+                    {TABS.map(([value, label, Icon]) => (
+                      <TabsTrigger key={value} value={value} aria-label={label} title={label}>
+                        {tab === value && <Glider group="tab" radius={0} className="absolute! border-l-[3px] border-white bg-linear-to-r from-white/14 to-transparent" />}
+                        <Icon strokeWidth={1.6} />
+                        {value === "mails" && unread && <span aria-hidden className="absolute! top-2 right-4 size-2 rounded-full bg-primary" />}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                  <div className="flex flex-col items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-pressed={motionChoice.moving}
+                      aria-label="Animations"
+                      title={
+                        !motionChoice.moving
+                          ? "Activer les animations"
+                          : light
+                            ? "Animations en pause : un jeu tourne ou la carte graphique est chargée"
+                            : "Arrêter les animations"
+                      }
+                      onClick={() => motionChoice.choose(!motionChoice.moving)}
+                    >
+                      <Sparkles className={cn("size-5!", !animated && "opacity-50")} />
+                    </Button>
+                    <Button variant="ghost" size="icon" aria-label="Actualiser" title="Actualiser" disabled={loading} onClick={refreshAll}>
+                      <RefreshCw className={cn("size-5!", loading && "animate-spin motion-reduce:animate-none")} />
+                    </Button>
+                  </div>
+                </motion.nav>
+                <main className="min-w-0 flex-1">
+                  <TabsContent value="home">
+                    <HomeTab
+                      games={games}
+                      launch={play}
+                      empty={empty}
+                      mail={mail}
+                      deals={deals}
+                      shortcuts={shortcuts}
+                      weather={weather}
+                      onOpenGame={openGame}
+                      onOpenMail={showMail}
+                      onOpenTab={openTab}
+                    />
+                  </TabsContent>
+                  <TabsContent value="pc">
+                    <PcTab shortcuts={shortcuts} weather={weather} timer={timer} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
+                  </TabsContent>
+                  <TabsContent value="mails">
+                    <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
+                  </TabsContent>
+                  <TabsContent value="games">
+                    <GamesTab
+                      games={games}
+                      drives={drives}
+                      deals={deals}
+                      wishlist={wishlist}
+                      launch={play}
+                      onDetails={(g) => setDetailed(g.id)}
+                      empty={empty}
+                      selected={selected}
+                      onSelect={setSelected}
+                    />
+                  </TabsContent>
+                  <TabsContent value="chat">
+                    <ChatTab chat={chat} facts={{ games, mail, deals: deals.deals, weather }} />
+                  </TabsContent>
+                </main>
+              </div>
+              {motionChoice.asks && <MotionNotice choose={motionChoice.choose} />}
+            </Tabs>
+          </TimesProvider>
+        </AssistantRuntimeProvider>
       </Running.Provider>
     </MotionConfig>
   );

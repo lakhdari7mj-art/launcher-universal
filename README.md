@@ -2,7 +2,7 @@
 
 Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.16.2
+## État de la version 0.17.0
 
 | Partie | Source |
 | --- | --- |
@@ -22,7 +22,7 @@ Desktop Launcher, un tableau de bord pour Windows : raccourcis, performances, wi
 | Mails | Gmail par IMAP, en lecture seule, avec un mot de passe d'application |
 | Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
 | « Je joue à quoi ce soir ? » | Ollama choisit parmi les jeux installés, avec leurs fiches et ton temps de jeu |
-| Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il répond sans pouvoir agir, et n'a pas accès à Internet. La conversation n'est enregistrée nulle part |
+| Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il répond sans pouvoir agir, et n'a pas accès à Internet. La conversation n'est enregistrée nulle part. L'interface vient de [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT), sans son service en ligne |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
 | Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
 
