@@ -1,0 +1,258 @@
+import { normalize } from "./format";
+import type { Game } from "./library";
+import type { Switches } from "./pc";
+import type { Shortcut } from "./shortcuts";
+
+/**
+ * Ce que le chat sait faire. L'ordre est lu dans ce que la personne vient d'écrire, et nulle part ailleurs :
+ * ni un mail, ni une réponse de l'IA ne peut déclencher une action.
+ */
+export type Action =
+  | { type: "game"; id: string; name: string }
+  | { type: "shortcut"; id: number; name: string }
+  | { type: "tab"; tab: Tab }
+  | { type: "volume"; to: number }
+  | { type: "louder"; by: number }
+  | { type: "switch"; name: keyof Switches; on: boolean }
+  | { type: "media"; action: "play" | "pause" | "next" | "previous" }
+  | { type: "timer"; minutes: number }
+  | { type: "timerStop" }
+  | { type: "note"; text: string }
+  | { type: "setting"; name: keyof typeof SETTINGS }
+  | { type: "power"; action: "lock" | "sleep" | "restart" | "off" }
+  /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
+  | { type: "which"; names: string[] };
+
+export type Tab = "home" | "pc" | "mails" | "planning" | "games";
+export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
+
+const TABS: Record<Tab, RegExp> = {
+  home: /^(home|accueil)$/,
+  pc: /^(onglet pc|performances?|widgets|raccourcis)$/,
+  mails: /^((e-?)?mails?|gmail|boite( mail| de reception)?|courrier)$/,
+  planning: /^(planning|agenda|calendrier|taches)$/,
+  games: /^(games|jeux|bibliotheque)$/,
+};
+const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
+const SWITCHES: [keyof Switches, RegExp][] = [
+  ["sound", /^(son|volume|audio)$/],
+  ["mic", /^(micro|microphone)$/],
+  ["wifi", /^wi-?fi$/],
+  ["bluetooth", /^bluetooth$/],
+  ["dark", /^(mode|theme) (sombre|nuit)$/],
+];
+const PC = "(?:le |mon |l')?(?:pc|ordi|ordinateur|machine)";
+const MAX_MINUTES = 24 * 60;
+
+const POLITE =
+  /^(?:(?:ok|allez|bon|hey|salut|dis|et|puis|everdock|stp|s'il te plait|(?:est[- ]ce que )?(?:tu peux|peux[- ]tu|tu pourrais|pourrais[- ]tu)|(?:je veux|je voudrais|j'aimerais) que tu|je veux|je voudrais|j'aimerais|il faut)[ ,]+)+/;
+const AFTER = /[ ,]*(?:stp|svp|s'il te plait|please|merci|maintenant|tout de suite)$/;
+const ARTICLE = /^(?:(?:moi|le jeu|la partie de|l'app(?:li(?:cation)?)?|le logiciel|le site|le dossier|l'onglet|le|la|les|mon|ma|mes|un|une|du|de la)\s+|l'|d')+/;
+
+const LAUNCH = /^(?:lancer?|relancer?|demarrer?|ouvre|ouvrir|jouer? a|affiche|afficher|montre|montrer|va (?:sur|dans)|aller (?:sur|dans))\s+/;
+const ON = /^(?:activer?|reactiver?|allumer?|rallumer?|mets|met|mettre|remets|remettre|retablis)\s+/;
+const OFF = /^(?:desactiver?|couper?|eteins|eteindre|enleve|enlever|arreter?|mute|muter)\s+/;
+/** Un de ces mots, et l'ordre vaut la peine d'être relu par l'IA quand les règles n'ont rien reconnu. */
+const ORDER =
+  /\b(lancer?|relancer?|demarrer?|ouvre|ouvrir|jouer?|mets|mettre|remets|coupe[rz]?|active[rz]?|desactive[rz]?|allume[rz]?|eteins|eteindre|monte[rz]?|baisse[rz]?|augmente[rz]?|diminue[rz]?|arrete[rz]?|stoppe[rz]?|pause|reprends|redemarre[rz]?|verrouille[rz]?|minuteur|previens|note|passe)\b/;
+
+/** « 1 h 30 », « une demi-heure », « 20 min ». */
+export function minutesIn(text: string): number | null {
+  const t = text.replace(/\bune?\b(?= (?:heure|minute|quart|demi))/g, "1");
+  if (/^(?:1 )?demi-?\s?heure$/.test(t)) return 30;
+  if (/^(?:1 )?quart d'heure$/.test(t)) return 15;
+  const found = /^(?:(\d+(?:[.,]\d+)?)\s*(?:h|heures?))?\s*(?:et )?(?:(\d+)\s*(?:min|mn|minutes?|m)?|(demie?)|(quart))?$/.exec(t);
+  if (!found || (!found[1] && !found[2])) return null;
+  // « 20 » seul reste en minutes.
+  const minutes = Math.round(Number((found[1] ?? "0").replace(",", ".")) * 60) + Number(found[2] ?? 0) + (found[3] ? 30 : found[4] ? 15 : 0);
+  return minutes >= 1 && minutes <= MAX_MINUTES ? minutes : null;
+}
+
+const words = (text: string) => normalize(text).split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Le jeu ou le raccourci de ce nom, même écrit en partie. */
+function named(target: string, { games, shortcuts }: Known): Action | null {
+  const wanted = words(target);
+  if (wanted.length === 0) return null;
+  const all: { name: string; action: Action }[] = [
+    ...games.map(({ id, name }) => ({ name, action: { type: "game", id, name } as const })),
+    ...shortcuts.map(({ id, name }) => ({ name, action: { type: "shortcut", id, name } as const })),
+  ];
+  const same = all.find(({ name }) => words(name).join(" ") === wanted.join(" "));
+  if (same) return same.action;
+  const close = all.filter(({ name }) => {
+    const parts = words(name);
+    return wanted.every((w) => parts.includes(w));
+  });
+  // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose.
+  if (close.length === 0 || wanted.join("").length < 3) return null;
+  return close.length === 1 ? close[0].action : { type: "which", names: close.map((c) => c.name) };
+}
+
+function one(raw: string, known: Known): Action | null {
+  const t = normalize(raw.replace(/[’`]/g, "'"))
+    .replace(/[\s.!?…]+$/, "")
+    .replace(/\s+/g, " ")
+    .replace(POLITE, "")
+    .replace(AFTER, "");
+  let found: RegExpExecArray | null;
+
+  if (/^(?:arreter?|annuler?|stopper?|enleve|coupe) (?:le |mon )?(?:minuteur|timer)$/.test(t)) return { type: "timerStop" };
+  found = /^(?:(?:mets|met|mettre|lancer?|demarrer?|fais|programmer?|regle|cree)(?:[- ]moi)? )?(?:un |le )?(?:minuteur|timer)(?: de| sur| pour| dans| a)? (.+)$/.exec(t) ?? /^(?:previens|reveille|alerte|rappelle)[- ]moi dans (.+)$/.exec(t);
+  if (found) {
+    const minutes = minutesIn(found[1]);
+    return minutes ? { type: "timer", minutes } : null;
+  }
+
+  found = /^(?:(?:mets|met|mettre|regle|monter?|baisser?|passer?) )?(?:le )?(?:son|volume) a (\d{1,3})(?: ?%| pour ?cent)?$/.exec(t);
+  if (found) return Number(found[1]) <= 100 ? { type: "volume", to: Number(found[1]) } : null;
+  found = /^(monter?|augmenter?|baisser?|diminuer?)(?: un peu| encore)? (?:le )?(?:son|volume)(?: un peu| encore)?(?: de (\d{1,2})(?: ?%)?)?$/.exec(t);
+  if (found) return { type: "louder", by: (/^[bd]/.test(found[1]) ? -1 : 1) * Number(found[2] ?? 10) };
+
+  if (/^(?:(?:mets|met|mettre)(?: (?:la musique|la chanson|le morceau))? )?(?:en )?pause(?: (?:a )?(?:la musique|la chanson|le morceau))?$/.test(t) || /^(?:arreter?|stopper?|couper?) (?:la musique|la chanson)$/.test(t))
+    return { type: "media", action: "pause" };
+  if (/^(?:relancer?|reprends|reprendre|remets|remettre|play|lance|mets|met) (?:la |de la )?(?:musique|chanson|lecture)$/.test(t)) return { type: "media", action: "play" };
+  if (/^(?:(?:mets|passe a|passer a) )?(?:la |le )?(?:musique|chanson|morceau|piste|titre) suivante?$/.test(t) || /^passer? (?:la |cette |a la )?(?:musique|chanson|morceau)$/.test(t)) return { type: "media", action: "next" };
+  if (/^(?:(?:mets|remets|reviens a) )?(?:la |le )?(?:musique|chanson|morceau|piste|titre) precedente?$/.test(t)) return { type: "media", action: "previous" };
+
+  if (new RegExp(`^(?:eteins|eteindre|arreter?) ${PC}$`).test(t)) return { type: "power", action: "off" };
+  if (new RegExp(`^redemarrer? ${PC}$`).test(t)) return { type: "power", action: "restart" };
+  if (new RegExp(`^verrouiller?(?: (?:${PC}|la session|l'ecran))?$`).test(t)) return { type: "power", action: "lock" };
+  if (new RegExp(`^(?:mets|met|mettre|passer?) ${PC} en veille$`).test(t)) return { type: "power", action: "sleep" };
+  if (new RegExp(`^(?:garder?|laisser?) ${PC} allumee?$`).test(t) || /^empecher? la (?:mise en )?veille$/.test(t)) return { type: "switch", name: "awake", on: true };
+
+  // Le texte d'une note reste comme il a été écrit.
+  found = /^\s*(?:(?:note|notes)(?:[- ]moi)?(?: que | ?: ?)|(?:ajoute|écris|mets) (?:à|a|dans) (?:mes|les) notes(?: que | ?: ?| ))\s*(.+)$/is.exec(raw);
+  if (found) return { type: "note", text: found[1].trim() };
+
+  if (/^(?:ouvre|ouvrir|lance|affiche) le gestionnaire des? taches$/.test(t)) return { type: "setting", name: "tasks" };
+  found = /^(?:ouvre|ouvrir|affiche|va dans) (?:les )?(?:reglages|parametres) (?:du |de l'|de |des )?(son|audio|ecran|affichage|bluetooth|mises? a jour)$/.exec(t);
+  if (found) return { type: "setting", name: /^(son|audio)/.test(found[1]) ? "sound" : /^blue/.test(found[1]) ? "bluetooth" : /^mise/.test(found[1]) ? "update" : "display" };
+
+  if (/^(?:mets|passe|active)(?: windows)?(?: en| le)? (?:mode|theme) clair$/.test(t)) return { type: "switch", name: "dark", on: false };
+  for (const [verb, on] of [[ON, true], [OFF, false]] as const) {
+    if (!verb.test(t)) continue;
+    const target = t.replace(verb, "").replace(/^en /, "").replace(ARTICLE, "");
+    const name = SWITCHES.find(([, names]) => names.test(target))?.[0];
+    // « mets le son » peut vouloir dire plus fort ou rétablir : le rétablir convient aux deux.
+    if (name) return { type: "switch", name, on };
+  }
+  if (LAUNCH.test(t)) {
+    const target = t.replace(LAUNCH, "");
+    const bare = target.replace(ARTICLE, "");
+    // « The Last of Us » ou « Le Phare » : l'article peut faire partie du nom.
+    const direct = named(target, known) ?? named(bare, known);
+    if (direct) return direct;
+    const tab = (Object.keys(TABS) as Tab[]).find((name) => TABS[name].test(bare));
+    if (tab) return { type: "tab", tab };
+  }
+  return null;
+}
+
+/** Les ordres reconnus sans IA, donc aussi pendant un jeu. `null` : ce n'en est pas un, ou pas entièrement. */
+export function understand(text: string, known: Known): Action[] | null {
+  if (text.length > 400) return null;
+  const whole = one(text, known);
+  if (whole) return [whole];
+  const parts = text.split(/\s*(?:,\s*(?:et |puis )?| et (?:puis |ensuite )?| puis )\s*/i).filter(Boolean);
+  if (parts.length < 2 || parts.length > 4) return null;
+  const actions = parts.map((part) => one(part, known));
+  return actions.every((a) => a !== null) ? actions : null;
+}
+
+/** Vrai quand la phrase ressemble à un ordre que les règles n'ont pas su lire. */
+export const soundsLikeOrder = (text: string) => text.length <= 400 && ORDER.test(normalize(text));
+
+export type Guess = { action: string; target: string; value: number };
+
+/** Ce que l'IA a compris, revérifié : une action connue, sur un jeu ou une app qui existe. */
+export function fromGuess({ action, target, value }: Guess, known: Known): Action | null {
+  const name = SWITCHES.find(([n, names]) => n === target || names.test(normalize(target)))?.[0];
+  switch (action) {
+    case "open":
+      return named(target, known);
+    case "volume":
+      return value >= 0 && value <= 100 ? { type: "volume", to: Math.round(value) } : null;
+    case "louder":
+    case "quieter":
+      return { type: "louder", by: (action === "louder" ? 1 : -1) * (value > 0 && value <= 100 ? Math.round(value) : 10) };
+    case "on":
+    case "off":
+      return name ? { type: "switch", name, on: action === "on" } : null;
+    case "play":
+    case "pause":
+    case "next":
+    case "previous":
+      return { type: "media", action };
+    case "timer":
+      return value >= 1 && value <= MAX_MINUTES ? { type: "timer", minutes: Math.round(value) } : null;
+    case "stop_timer":
+      return { type: "timerStop" };
+    case "lock":
+    case "sleep":
+    case "restart":
+    case "shutdown":
+      return { type: "power", action: action === "shutdown" ? "off" : action };
+    default:
+      return null;
+  }
+}
+
+const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string]> = {
+  sound: ["Le son est rétabli.", "Le son est coupé.", "couper le son"],
+  mic: ["Le micro est activé.", "Le micro est coupé.", "couper le micro"],
+  wifi: ["Le Wi-Fi est activé.", "Le Wi-Fi est coupé.", "couper le Wi-Fi"],
+  bluetooth: ["Le Bluetooth est activé.", "Le Bluetooth est coupé.", "couper le Bluetooth"],
+  dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
+  awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
+};
+const TAB_NAMES: Record<Tab, string> = { home: "Home", pc: "PC", mails: "Mails", planning: "Planning", games: "Games" };
+
+const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
+const length = (minutes: number) => {
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return h === 0 ? `${m} minute${m > 1 ? "s" : ""}` : m === 0 ? `${h} heure${h > 1 ? "s" : ""}` : `${h} h ${String(m).padStart(2, "0")}`;
+};
+
+/** Ce que le chat répond une fois l'action faite. */
+export function said(action: Action): string {
+  switch (action.type) {
+    case "game":
+      return `Je lance ${quote(action.name)}. Bon jeu !`;
+    case "shortcut":
+      return `J’ouvre ${quote(action.name)}.`;
+    case "tab":
+      return `Voilà l’onglet ${TAB_NAMES[action.tab]}.`;
+    case "volume":
+      return `Le volume est à ${action.to} %.`;
+    case "louder":
+      return action.by > 0 ? "J’ai monté le son." : "J’ai baissé le son.";
+    case "switch":
+      return SWITCH_NAMES[action.name][action.on ? 0 : 1];
+    case "media":
+      return { play: "La musique reprend.", pause: "La musique est en pause.", next: "Morceau suivant.", previous: "Morceau précédent." }[action.action];
+    case "timer":
+      return `Minuteur lancé pour ${length(action.minutes)}.`;
+    case "timerStop":
+      return "Le minuteur est arrêté.";
+    case "note":
+      return "C’est ajouté à tes notes, dans l’onglet PC.";
+    case "setting":
+      return action.name === "tasks" ? "J’ouvre le gestionnaire des tâches." : `J’ouvre les réglages ${SETTINGS[action.name]}.`;
+    case "power":
+      return { lock: "Je verrouille le PC.", sleep: "Je mets le PC en veille.", restart: "Je redémarre le PC.", off: "J’éteins le PC." }[action.action];
+    case "which":
+      return `J’en ai trouvé plusieurs : ${action.names.slice(0, 5).map(quote).join(", ")}. Dis-moi lequel avec son nom complet.`;
+  }
+}
+
+/** Ce qui peut faire perdre un travail ou laisser sans souris demande un oui. */
+export function confirmation(action: Action): { question: string; button: string } | null {
+  if (action.type === "switch" && action.name === "bluetooth" && !action.on)
+    return { question: "Couper le Bluetooth ? Une souris, un clavier ou un casque sans fil ne marchera plus.", button: "Couper" };
+  if (action.type !== "power" || action.action === "lock") return null;
+  if (action.action === "sleep") return { question: "Mettre le PC en veille ?", button: "Mettre en veille" };
+  return action.action === "off"
+    ? { question: "Éteindre le PC ? Enregistre ton travail avant : toutes les apps vont se fermer.", button: "Éteindre" }
+    : { question: "Redémarrer le PC ? Enregistre ton travail avant : toutes les apps vont se fermer.", button: "Redémarrer" };
+}

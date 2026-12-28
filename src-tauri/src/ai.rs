@@ -24,6 +24,7 @@ pub enum Outcome {
     Answered(crate::questions::Answer),
     /// Le chat a fini, ou la personne l'a arrêté.
     Said,
+    Ordered(crate::chat::Order),
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,

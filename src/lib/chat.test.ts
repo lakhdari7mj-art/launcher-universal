@@ -16,6 +16,15 @@ test("n'envoie que le texte à l'IA", () => {
     { role: "user", content: "Bonjour" },
     { role: "assistant", content: "Salut" },
   ]);
+  const order = [question, { role: "assistant" as const, content: [text("Je lance Alpha.")], metadata: { custom: { acted: true } } }, question];
+  expect(toSend(order)).toEqual([{ role: "user", content: "Bonjour" }]);
+});
+
+test("exécute un ordre sans interroger l'IA", async () => {
+  const run = localModel(() => "", async (asked) => (asked === "Bonjour" ? { text: "Fait." } : null)).run({ messages: [question], abortSignal: new AbortController().signal } as unknown as Run);
+  const seen = [];
+  for await (const step of run as AsyncGenerator<unknown>) seen.push(step);
+  expect(seen).toMatchObject([{ content: [{ text: "Fait." }], metadata: { custom: { acted: true } } }]);
 });
 
 test("écrit la réponse peu à peu, et s'arrête à la demande", async () => {

@@ -1,7 +1,7 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { CalendarDays, Gamepad2, House, Mail, MessageCircle, Monitor, RefreshCw, Sparkles } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ChatTab } from "@/components/chat-tab";
 import { Ambiance } from "@/components/effects/ambiance";
@@ -27,6 +27,7 @@ import { useShortcuts } from "@/lib/shortcuts";
 import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { cn } from "@/lib/utils";
+import { useActions } from "@/lib/use-actions";
 import { useWeather } from "@/lib/weather";
 import logo from "./everdock.svg";
 
@@ -60,9 +61,9 @@ export default function App() {
   const timer = useTimer();
   const chat = useChat();
 
-  const play = (game: Game) => {
+  const play = (game: Game, fromChat = false) => {
     mail.pause();
-    chat.pause();
+    chat.pause(fromChat);
     return launch(game);
   };
   const refreshAll = () => {
@@ -81,6 +82,11 @@ export default function App() {
     setSelected(game.id);
     setDetailed(game.id);
   };
+
+  const { act, run } = useActions({ games, shortcuts, timer, play: (game) => play(game, true), openTab });
+  useEffect(() => {
+    chat.act.current = act;
+  });
 
   const showMail = (id: string) => {
     setOpenMail(id);
@@ -187,7 +193,7 @@ export default function App() {
                     <PlanningTab state={mail} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
-                    <ChatTab chat={chat} facts={{ games, mail, deals: deals.deals, weather }} />
+                    <ChatTab chat={chat} run={run} facts={{ games, mail, deals: deals.deals, weather }} />
                   </TabsContent>
                 </main>
               </div>

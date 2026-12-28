@@ -51,7 +51,8 @@ $image = New-Object Drawing.Bitmap $screen.Width, $screen.Height
 $image.Save("$PWD\essai\capture.png")
 # Les coins laissent voir ce qu'il y a derrière, et rien n'est tracé autour.
 $frame = $root.Current.BoundingRectangle
-$pixel = { param($x, $y) $image.GetPixel([int]($frame.X + $x), [int]($frame.Y + $y)).Name }
+# La fenêtre peut toucher le bord de l'écran : rien à lire au-delà.
+$pixel = { param($x, $y) $px = [int]($frame.X + $x); $py = [int]($frame.Y + $y); if ($px -ge 0 -and $py -ge 0 -and $px -lt $image.Width -and $py -lt $image.Height) { $image.GetPixel($px, $py).Name } else { "hors écran" } }
 "Fenêtre : $($frame.X), $($frame.Y), $($frame.Width) x $($frame.Height), écran $($screen.Width) x $($screen.Height)"
 "Coin : $(& $pixel 1 1) $(& $pixel 3 3) $(& $pixel 6 6) $(& $pixel 7 7) $(& $pixel 8 8) $(& $pixel 12 12), juste dehors $(& $pixel -3 -3), milieu du haut $(& $pixel 400 0) $(& $pixel 400 1) $(& $pixel 400 3)"
 

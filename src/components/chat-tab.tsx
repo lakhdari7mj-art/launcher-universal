@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { AiTrouble } from "@/components/ai-trouble";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { confirmation, said, type Action } from "@/lib/actions";
 import { describe, type ChatState, type Facts } from "@/lib/chat";
 import { Running } from "@/lib/motion";
 import { perf, programs } from "@/lib/pc";
@@ -18,7 +19,9 @@ const IDEAS = [
   [Gamepad2, "À quels jeux je n’ai pas joué depuis longtemps ?"],
 ] as const;
 
-export function ChatTab({ chat, facts }: { chat: ChatState; facts: Omit<Facts, "now" | "perf" | "programs"> }) {
+type Hands = { chat: ChatState; run: (action: Action) => Promise<string> };
+
+export function ChatTab({ chat, run, facts }: Hands & { facts: Omit<Facts, "now" | "perf" | "programs"> }) {
   const now = perf.use().value?.at(-1) ?? null;
   const running = programs.use().value;
   const started = useAuiState((s) => s.thread.messages.length > 0);
@@ -41,11 +44,11 @@ export function ChatTab({ chat, facts }: { chat: ChatState; facts: Omit<Facts, "
           <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
             <ThreadPrimitive.Viewport className="scroll-area flex min-h-0 flex-1 flex-col px-6 pt-7">
               <AuiIf condition={(s) => s.thread.isEmpty}>
-                <Welcome />
+                <Welcome game={facts.games[0]?.name} />
               </AuiIf>
-              <div role="log" aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-8 select-text empty:hidden">
+              <div role="log" aria-label="Conversation" className="mx-auto flex w-full max-w-3xl flex-col gap-3 pb-8 select-text empty:hidden">
                 <ThreadPrimitive.Messages>
-                  {({ message }) => (message.composer.isEditing ? <EditMessage /> : message.role === "user" ? <UserMessage /> : <AssistantMessage />)}
+                  {({ message }) => (message.composer.isEditing ? <EditMessage /> : message.role === "user" ? <UserMessage /> : <AssistantMessage chat={chat} run={run} />)}
                 </ThreadPrimitive.Messages>
               </div>
               <ThreadPrimitive.ViewportFooter className="pointer-events-none sticky bottom-0 mt-auto flex justify-center pb-3">
@@ -64,12 +67,15 @@ export function ChatTab({ chat, facts }: { chat: ChatState; facts: Omit<Facts, "
   );
 }
 
-function Welcome() {
+function Welcome({ game }: { game?: string }) {
   return (
     <div className="m-auto w-full max-w-3xl py-4">
       <h2 className="text-[clamp(30px,3.4vw,44px)] font-light tracking-[-0.025em] text-balance">Qu’est-ce que tu veux savoir ?</h2>
       <p className="mt-3 max-w-[58ch] text-muted-foreground">
         L’IA tourne sur ton PC et connaît tes jeux, tes derniers mails et l’état du PC. La conversation n’en sort pas, et s’efface quand tu fermes l’app.
+      </p>
+      <p className="mt-3 max-w-[58ch]">
+        Tu peux aussi lui donner un ordre : « coupe le son », « mets un minuteur de 20 minutes »{game && <> ou « lance {game} »</>}.
       </p>
       <ul className="mt-8 grid gap-4 sm:grid-cols-3">
         {IDEAS.map(([Icon, idea]) => (
@@ -154,7 +160,34 @@ function EditMessage() {
   );
 }
 
-function AssistantMessage() {
+/** Éteindre, redémarrer… : rien ne se fait sans ce oui. */
+function Confirm({ action, chat, run }: Hands & { action: Action }) {
+  const id = useAuiState((s) => s.message.id);
+  const last = useAuiState((s) => s.message.isLast);
+  const button = confirmation(action)?.button;
+  const answer = chat.answers[id];
+  if (answer) return <p role="status">{answer}</p>;
+  if (!last) return <p className="text-sm text-muted-foreground">Sans réponse, rien n’a été fait.</p>;
+  return (
+    <div className="flex flex-wrap gap-2 pt-1">
+      <Button
+        onClick={() => {
+          chat.answer(id, said(action));
+          void run(action).then((text) => chat.answer(id, text));
+        }}
+      >
+        {button}
+      </Button>
+      <Button variant="secondary" onClick={() => chat.answer(id, "D’accord, je ne fais rien.")}>
+        Annuler
+      </Button>
+    </div>
+  );
+}
+
+function AssistantMessage(hands: Hands) {
+  const acted = useAuiState((s) => s.message.metadata.custom.acted === true);
+  const ask = useAuiState((s) => s.message.metadata.custom.ask as Action | undefined);
   const old = useAuiState((s) => !s.message.isLast);
   const trouble = useAuiState((s) => s.message.metadata.custom.trouble as Trouble | undefined);
   const waiting = useAuiState((s) => s.message.status?.type === "running" && !s.message.content.some((p) => p.type === "text" && p.text));
@@ -166,6 +199,7 @@ function AssistantMessage() {
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1.5 leading-relaxed [overflow-wrap:anywhere]">
         {waiting ? <Waiting /> : <MessagePrimitive.Parts components={{ Text: Answer }} />}
+        {ask && <Confirm action={ask} {...hands} />}
         {stopped && <p className="text-sm text-muted-foreground">Réponse arrêtée.</p>}
         {trouble && (
           <div role="alert" className="text-foreground/85">
@@ -173,9 +207,12 @@ function AssistantMessage() {
           </div>
         )}
         <Tools className="-ml-2">
-          <ActionBarPrimitive.Reload className={TOOL} aria-label="Refaire la réponse" title="Refaire la réponse">
-            <RefreshCw />
-          </ActionBarPrimitive.Reload>
+          {/* Refaire un ordre l'exécuterait une seconde fois. */}
+          {!acted && (
+            <ActionBarPrimitive.Reload className={TOOL} aria-label="Refaire la réponse" title="Refaire la réponse">
+              <RefreshCw />
+            </ActionBarPrimitive.Reload>
+          )}
         </Tools>
       </div>
     </MessagePrimitive.Root>
@@ -209,7 +246,7 @@ function Composer() {
       <div className="field flex items-end gap-2 rounded-2xl p-2 focus-within:ring-[3px] focus-within:ring-ring">
         <ComposerPrimitive.Input
           aria-label="Ton message"
-          placeholder="Écris ton message"
+          placeholder="Pose une question ou donne un ordre"
           autoFocus
           rows={1}
           maxRows={6}

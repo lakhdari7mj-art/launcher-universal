@@ -427,6 +427,16 @@ fn chat(messages: Vec<chat::Message>, facts: String, pieces: Channel<String>, ta
     Ok(outcome)
 }
 
+/// Ce que la personne demande de faire, quand les règles de `actions.ts` n'ont pas suffi.
+#[tauri::command(async)]
+fn read_order(text: String, names: Vec<String>, found: State<Found>) -> Result<ai::Outcome, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    if ai::playing(&games) {
+        return Ok(ai::Outcome::Playing);
+    }
+    Ok(chat::understand(ai::OLLAMA, &text, &names))
+}
+
 #[tauri::command]
 fn stop_chat(talk: State<Talk>) {
     talk.0.fetch_add(1, Ordering::Relaxed);
@@ -662,6 +672,7 @@ pub fn run() {
             ask_mails,
             tonight,
             chat,
+            read_order,
             stop_chat,
             get_stats,
             get_upcoming,

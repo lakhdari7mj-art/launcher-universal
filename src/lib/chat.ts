@@ -2,6 +2,7 @@ import { useLocalRuntime, type ChatModelAdapter, type ThreadMessage } from "@ass
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { useRef, useState } from "react";
 
+import type { Action } from "./actions";
 import type { Deal } from "./deals";
 import { formatDealEnd, formatLastPlayed, formatMailDate, formatPlaytime, formatPrice, formatRate, formatReceived, formatSize } from "./format";
 import type { Game } from "./library";
@@ -125,18 +126,37 @@ async function ask(messages: Sent[], facts: string, say: (text: string) => void)
 
 type Sent = { role: "user" | "assistant"; content: string };
 
-/** Ce qui part à l'IA : le texte seul, sans les réponses vides. */
-export function toSend(messages: readonly Pick<ThreadMessage, "role" | "content">[]): Sent[] {
-  return messages.flatMap(({ role, content }) => {
-    const text = content.map((part) => (part.type === "text" ? part.text : "")).join("").trim();
-    return role === "system" || !text ? [] : [{ role, content: text }];
+type Written = Pick<ThreadMessage, "role" | "content"> & { metadata?: { custom?: Record<string, unknown> } };
+
+const textOf = ({ content }: Written) => content.map((part) => (part.type === "text" ? part.text : "")).join("").trim();
+
+/**
+ * Ce qui part à l'IA : le texte seul, sans les réponses vides.
+ * Les ordres déjà exécutés n'y sont pas : elle se mettrait à dire « Je lance… » sans rien lancer.
+ */
+export function toSend(messages: readonly Written[]): Sent[] {
+  return messages.flatMap((message, i) => {
+    const text = textOf(message);
+    const acted = [message, messages[i + 1]].some((m) => m?.role === "assistant" && m.metadata?.custom?.acted);
+    return message.role === "system" || !text || acted ? [] : [{ role: message.role, content: text }];
   });
 }
 
-/** Relie assistant-ui à l'IA du PC. `facts` est lu au moment de chaque question. */
-export function localModel(facts: () => string): ChatModelAdapter {
+/** Une réponse sans IA. `ask` : l'action attend un oui. */
+export type Acted = { text: string; ask?: Action };
+export type Act = (text: string) => Promise<Acted | null>;
+
+/** Relie assistant-ui à l'IA du PC. `facts` est lu au moment de chaque question, et `act` essaie d'abord d'y voir un ordre. */
+export function localModel(facts: () => string, act: Act = async () => null): ChatModelAdapter {
   return {
     async *run({ messages, abortSignal }) {
+      const last = messages.at(-1);
+      const acted = last?.role === "user" ? await act(textOf(last)) : null;
+      if (acted) {
+        yield { content: [{ type: "text", text: acted.text }], metadata: { custom: { acted: true, ask: acted.ask } } };
+        return;
+      }
+      if (abortSignal.aborted) return;
       let text = "";
       let end: End | null = null;
       let wake = () => {};
@@ -176,15 +196,20 @@ export function localModel(facts: () => string): ChatModelAdapter {
 /** La conversation vit le temps de l'app : elle n'est écrite nulle part. Le service en ligne d'assistant-ui n'est pas utilisé. */
 export function useChat() {
   const facts = useRef<() => string>(() => "");
-  const [model] = useState(() => localModel(() => facts.current()));
+  const act = useRef<Act>(async () => null);
+  /** Réponse donnée à une demande de confirmation, par message. */
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [model] = useState(() => localModel(() => facts.current(), (text) => act.current(text)));
   const runtime = useLocalRuntime(model);
   /** Avant un jeu : la réponse s'arrête et le modèle laisse la carte graphique. */
-  const pause = () => {
+  const pause = (fromChat = false) => {
     const { isRunning, messages } = runtime.thread.getState();
-    if (isRunning) runtime.thread.cancelRun();
+    // Lancé depuis le chat : la réponse en cours est justement « Je lance… ».
+    if (isRunning && !fromChat) runtime.thread.cancelRun();
     if (messages.length > 0 && isTauri()) void invoke("release_ai");
   };
-  return { runtime, facts, pause };
+  const answer = (id: string, text: string) => setAnswers((old) => ({ ...old, [id]: text }));
+  return { runtime, facts, act, answers, answer, pause };
 }
 
 export type ChatState = ReturnType<typeof useChat>;
