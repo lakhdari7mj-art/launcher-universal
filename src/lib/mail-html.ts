@@ -68,4 +68,4 @@ a { color: #0b57d0; }
 }
 
 /** Le site où un mail s'ouvre. */
-export const mailSite = (link: string) => (link.startsWith("https://outlook.") ? "Outlook" : "Gmail");
+export const mailSite = (link: string): "Gmail" | "Outlook" => (link.startsWith("https://outlook.") ? "Outlook" : "Gmail");

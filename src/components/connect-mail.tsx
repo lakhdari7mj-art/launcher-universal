@@ -1,12 +1,13 @@
-import { Mails } from "lucide-react";
 import { useState } from "react";
 
+import { BoxIcon } from "@/components/box-icon";
 import { GmailForm } from "@/components/connect-gmail";
 import { OutlookForm } from "@/components/connect-outlook";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import type { MailState } from "@/lib/mails";
+import { cn } from "@/lib/utils";
 
 type Box = "gmail" | "outlook";
 
@@ -33,9 +34,11 @@ export function ConnectMail({ mail }: { mail: MailState }) {
   const [box, setBox] = useState<Box | null>(null);
   return (
     <div className="flex flex-wrap gap-2.5">
-      <Button onClick={() => setBox("gmail")}>Connecter Gmail</Button>
+      <Button variant="secondary" onClick={() => setBox("gmail")}>
+        <BoxIcon silent box="Gmail" /> Connecter Gmail
+      </Button>
       <Button variant="secondary" onClick={() => setBox("outlook")}>
-        Connecter Outlook
+        <BoxIcon silent box="Outlook" /> Connecter Outlook
       </Button>
       <Window box={box} mail={mail} onClose={() => setBox(null)} />
     </div>
@@ -52,7 +55,16 @@ export function MailboxMenu({ mail }: { mail: MailState }) {
       <Menu>
         <MenuTrigger asChild>
           <Button variant="ghost">
-            <Mails /> {[inbox.gmail, inbox.outlook && "Outlook"].filter(Boolean).join(" et ")}
+            {inbox.gmail && (
+              <>
+                <BoxIcon silent box="Gmail" /> {inbox.gmail}
+              </>
+            )}
+            {inbox.outlook && (
+              <>
+                <BoxIcon silent box="Outlook" className={cn(inbox.gmail && "ml-2")} /> Outlook
+              </>
+            )}
           </Button>
         </MenuTrigger>
         <MenuContent>

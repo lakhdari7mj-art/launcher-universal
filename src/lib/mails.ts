@@ -243,7 +243,7 @@ export function useMails(gamesReady: boolean) {
     reading.current = true;
     lastRead.current = Date.now();
     try {
-      const next = isTauri() ? await invoke<Inbox>("get_mails") : { gmail: "exemple@gmail.com", outlook: false, mails: sampleMails, error: null };
+      const next = isTauri() ? await invoke<Inbox>("get_mails") : { gmail: "exemple@gmail.com", outlook: true, mails: sampleMails, error: null };
       // En cas de panne, les mails déjà affichés restent là.
       if (!next.error) {
         mails.current = next.mails;

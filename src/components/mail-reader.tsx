@@ -2,6 +2,7 @@ import { CalendarDays, Check, Copy, Euro, ExternalLink, Hash, Package, Sparkles,
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { BoxIcon } from "@/components/box-icon";
 import { BorderBeam } from "@/components/effects/border-beam";
 import { MailBody } from "@/components/mail-body";
 import { CategoryMenu } from "@/components/mail-category";
@@ -137,7 +138,9 @@ export function MailReader({ mail, state }: { mail: Mail; state: MailState }) {
               {mail.from}
               {mail.address && mail.address !== mail.from && <span className="ml-2 text-sm font-normal text-muted-foreground">{mail.address}</span>}
             </p>
-            <p className="text-sm text-muted-foreground">{formatFullDate(mail.date)}</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BoxIcon box={mailSite(mail.link)} /> {formatFullDate(mail.date)}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <CategoryMenu mail={mail} state={state} />

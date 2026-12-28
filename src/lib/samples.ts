@@ -77,7 +77,7 @@ export const sampleMails: Mail[] = [
   mail("9", "Mode Exemple", 5, true, "Derniers jours : -50 % sur tout l’hiver", "Profite de nos offres.", { ad: true, list: true }),
   mail("10", "La Lettre du Matin", 9, true, "Cinq idées pour bien finir l’année", "Bonjour, voici la sélection du jour.", { list: true }),
   mail("11", "Voyages Exemple", 28, false, "Des vols à petit prix", "Nos offres de janvier.", { ad: true, list: true }),
-];
+].map((m) => (["1", "4", "5", "8", "10"].includes(m.id) ? { ...m, link: "https://outlook.live.com/mail/" } : m));
 
 const buy = (id: string, from: string, site: string, daysAgo: number, amount: string, more: Partial<Entry> = {}): [string, Entry] => [
   id,
