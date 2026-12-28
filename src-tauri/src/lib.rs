@@ -12,6 +12,7 @@ mod http;
 mod mail;
 mod media;
 mod notes;
+mod outlook;
 mod perf;
 mod power;
 mod questions;
@@ -31,6 +32,7 @@ mod xbox;
 use games::Game;
 use mail::{Gmail, Mail};
 use serde::Serialize;
+use outlook::Outlook;
 use shortcuts::{App, Kind, Shortcut};
 use stats::Journal;
 use std::collections::HashMap;
@@ -141,6 +143,11 @@ const SITES: &[&str] = &[
     "https://store.steampowered.com/",
     "https://store.epicgames.com/",
     "https://mail.google.com/",
+    "https://outlook.live.com/",
+    outlook::DEVICE_PAGE,
+    "https://portal.azure.com/",
+    "https://azure.microsoft.com/",
+    "https://entra.microsoft.com/",
     "https://myaccount.google.com/",
     "https://calendar.google.com/calendar/u/0/r/settings",
     "https://www.metacritic.com/",
@@ -359,6 +366,7 @@ struct Mailbox(Mutex<Vec<Mail>>);
 struct Inbox {
     /// Adresse Gmail connectée.
     gmail: Option<String>,
+    outlook: bool,
     mails: Vec<Mail>,
     error: Option<String>,
 }
@@ -370,25 +378,106 @@ fn saved_gmail() -> Option<Gmail> {
 /// `today` : la date du PC, « AAAA-MM-JJ ».
 #[tauri::command(async)]
 fn ask_mails(question: String, today: String, found: State<Found>) -> Result<ai::Outcome, String> {
-    let gmail = saved_gmail().ok_or("Gmail n’est pas connecté")?;
+    let (gmail, outlook) = (saved_gmail(), saved_outlook());
+    if gmail.is_none() && outlook.is_none() {
+        return Err("Aucune boîte mail n’est connectée".into());
+    }
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(questions::answer(&question, &today, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |query, limit| mail::search(&gmail, query, limit)))
+    Ok(questions::answer(&question, &today, || ai::playing(&games), |question| ai::ask(ai::OLLAMA, question), |plan, limit| {
+        let mut mails = Vec::new();
+        let mut found = 0;
+        if let Some(gmail) = &gmail {
+            (mails, found) = mail::search(gmail, &questions::query(plan), limit)?;
+        }
+        if outlook.is_some() {
+            let more = open_outlook().and_then(|token| outlook::search(&token, &plan.words, &day(plan.from), &day(plan.to), limit, mail::SEARCH_BYTES));
+            // Une boîte en panne ne prive pas de l'autre.
+            let more = if gmail.is_some() { more.unwrap_or_default() } else { more? };
+            found += more.len();
+            mails.extend(more);
+            mails.sort_by_key(|m| std::cmp::Reverse(m.date));
+            mails.truncate(limit);
+        }
+        Ok((mails, found))
+    }))
 }
 
 #[tauri::command(async)]
 fn get_mails(mailbox: State<Mailbox>) -> Result<Inbox, String> {
     let mut inbox = Inbox::default();
-    if let Some(gmail) = saved_gmail() {
-        match mail::gmail(&gmail) {
-            Ok(mails) => {
-                *mailbox.0.lock().map_err(|e| e.to_string())? = mails.clone();
-                inbox.mails = mails;
-            }
+    let (gmail, outlook) = (saved_gmail(), saved_outlook());
+    let since = format!("{}T00:00:00Z", day(now() - 14 * 86400));
+    // Les deux boîtes en même temps. Si l'une ne répond pas, l'autre s'affiche quand même.
+    let (first, second) = std::thread::scope(|scope| {
+        let second = outlook.is_some().then(|| scope.spawn(|| open_outlook().and_then(|token| outlook::inbox(&token, &since))));
+        (gmail.as_ref().map(mail::gmail), second.map(|s| s.join().unwrap_or_else(|_| Err("Lecture d’Outlook impossible".into()))))
+    });
+    for read in [first, second].into_iter().flatten() {
+        match read {
+            Ok(mails) => inbox.mails.extend(mails),
             Err(e) => inbox.error = Some(e),
         }
-        inbox.gmail = Some(gmail.address);
+    }
+    inbox.mails.sort_by_key(|m| std::cmp::Reverse(m.date));
+    inbox.gmail = gmail.map(|g| g.address);
+    inbox.outlook = outlook.is_some();
+    if !inbox.mails.is_empty() || inbox.error.is_none() {
+        *mailbox.0.lock().map_err(|e| e.to_string())? = inbox.mails.clone();
     }
     Ok(inbox)
+}
+
+/// « AAAA-MM-JJ », à l'heure de Londres : une recherche n'a pas besoin de mieux.
+fn day(time: i64) -> String {
+    let date = mail_parser::DateTime::from_timestamp(time);
+    format!("{:04}-{:02}-{:02}", date.year, date.month, date.day)
+}
+
+fn saved_outlook() -> Option<Outlook> {
+    secrets::read("outlook").and_then(|s| serde_json::from_str(&s).ok())
+}
+
+fn keep_outlook(account: &Outlook) -> Result<(), String> {
+    secrets::write("outlook", &serde_json::to_string(account).map_err(|e| e.to_string())?)
+}
+
+/// Microsoft renouvelle l'accès durable à chaque fois : le nouveau remplace l'ancien.
+fn open_outlook() -> Result<String, String> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().map_err(|e| e.to_string())?;
+    let account = saved_outlook().ok_or("Outlook n’est pas connecté")?;
+    let (token, renewed) = outlook::open(&account)?;
+    if renewed != account {
+        keep_outlook(&renewed)?;
+    }
+    Ok(token)
+}
+
+#[derive(Default)]
+struct Joining(Mutex<Option<outlook::Pending>>);
+
+/// Demande un code à Microsoft, à taper sur sa page.
+#[tauri::command(async)]
+fn start_outlook(client_id: String, joining: State<Joining>) -> Result<outlook::Code, String> {
+    let (pending, code) = outlook::start(&client_id)?;
+    *joining.0.lock().map_err(|e| e.to_string())? = Some(pending);
+    Ok(code)
+}
+
+/// Vrai quand la personne a fini chez Microsoft.
+#[tauri::command(async)]
+fn finish_outlook(joining: State<Joining>) -> Result<bool, String> {
+    let pending = joining.0.lock().map_err(|e| e.to_string())?.clone().ok_or("Recommence la connexion.")?;
+    let Some(account) = outlook::finish(&pending)? else { return Ok(false) };
+    keep_outlook(&account)?;
+    *joining.0.lock().map_err(|e| e.to_string())? = None;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+fn disconnect_outlook(mailbox: State<Mailbox>) -> Result<(), String> {
+    mailbox.0.lock().map_err(|e| e.to_string())?.retain(|m| !m.id.starts_with("outlook:"));
+    secrets::delete("outlook")
 }
 
 /// L'accès n'est gardé que si Gmail l'accepte.
@@ -401,7 +490,7 @@ fn connect_gmail(address: String, password: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 fn disconnect_gmail(mailbox: State<Mailbox>) -> Result<(), String> {
-    mailbox.0.lock().map_err(|e| e.to_string())?.clear();
+    mailbox.0.lock().map_err(|e| e.to_string())?.retain(|m| m.id.starts_with("outlook:"));
     secrets::delete("gmail")
 }
 
@@ -771,6 +860,7 @@ pub fn run() {
         })
         .manage(Found::default())
         .manage(Mailbox::default())
+        .manage(Joining::default())
         .manage(Talk::default())
         .manage(Watch::default())
         .manage(Dock::default())
@@ -790,6 +880,9 @@ pub fn run() {
             get_mails,
             connect_gmail,
             disconnect_gmail,
+            start_outlook,
+            finish_outlook,
+            disconnect_outlook,
             get_agenda,
             connect_agenda,
             disconnect_agenda,

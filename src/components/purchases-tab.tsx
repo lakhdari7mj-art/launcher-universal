@@ -2,7 +2,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, PackageOpen, Undo
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
-import { ConnectGmail } from "@/components/connect-gmail";
+import { ConnectMail } from "@/components/connect-mail";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,14 +87,14 @@ export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMa
   }, [ledger, received]);
   const onOpen: Open = (entry) => (inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
 
-  if (inbox && !inbox.gmail)
+  if (state.connected === false)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
         <h1 className="text-[28px]">Achats</h1>
         <Card className="items-start gap-5 py-10">
-          <CardTitle>Connecte ta boîte Gmail</CardTitle>
+          <CardTitle>Connecte ta boîte mail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">L’IA de ton PC y trouvera tes colis, tes dépenses et tes abonnements.</p>
-          <ConnectGmail connect={state.connect} />
+          <ConnectMail mail={state} />
         </Card>
       </div>
     );

@@ -40,12 +40,12 @@ test("écrit la réponse peu à peu, et s'arrête à la demande", async () => {
 });
 
 test("résume ce que l'app sait, sur une ligne par mail", () => {
-  const inbox = { gmail: "exemple@gmail.com", mails: sampleMails, error: null };
+  const inbox = { gmail: "exemple@gmail.com", outlook: false, mails: sampleMails, error: null };
   const [first] = sampleMails;
   const mail = { inbox, useful: sampleMails, todo: [first], notes: sampleNotes, done: {}, tasks: plan(sampleMails, sampleNotes, {}, {}), ledger: {}, received: {} };
   const known = facts({ now: new Date(2026, 11, 28, 15, 30), games: sampleLibrary.games, mail, ...nothing });
   expect(known).toContain("lundi 28 décembre 2026");
   expect(known).toContain(sampleLibrary.games[0].name);
   expect(known.split("\n").filter((l) => l.includes(`de ${first.from}, « ${first.subject} »`))).toHaveLength(1);
-  expect(facts({ now: new Date(), games: [], mail: { ...mail, inbox: { ...inbox, gmail: null } }, ...nothing })).toContain("Gmail n’est pas connecté");
+  expect(facts({ now: new Date(), games: [], mail: { ...mail, inbox: { ...inbox, gmail: null } }, ...nothing })).toContain("Aucune boîte mail");
 });

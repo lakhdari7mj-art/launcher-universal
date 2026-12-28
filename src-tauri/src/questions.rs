@@ -49,10 +49,10 @@ pub struct Answer {
     pub found: usize,
 }
 
-struct Plan {
-    words: Vec<String>,
-    from: i64,
-    to: i64,
+pub struct Plan {
+    pub words: Vec<String>,
+    pub from: i64,
+    pub to: i64,
     total: bool,
 }
 
@@ -120,7 +120,8 @@ fn read_plan(answer: &Value, today: i64) -> Option<Plan> {
     (!words.is_empty()).then(|| Plan { words, from, to, total: answer["total"] == true })
 }
 
-fn query(plan: &Plan) -> String {
+/// La même recherche pour Gmail.
+pub fn query(plan: &Plan) -> String {
     let words: Vec<String> = plan.words.iter().map(|w| if w.contains(' ') { format!("({w})") } else { w.clone() }).collect();
     format!("{{{}}} after:{} before:{} -in:sent -in:drafts -category:promotions -category:social", words.join(" "), plan.from, plan.to)
 }
@@ -217,7 +218,7 @@ pub fn answer(
     today: &str,
     busy: impl Fn() -> bool,
     think: impl Fn(Value) -> Result<Value, Outcome>,
-    search: impl Fn(&str, usize) -> Result<(Vec<Mail>, usize), String>,
+    search: impl Fn(&Plan, usize) -> Result<(Vec<Mail>, usize), String>,
 ) -> Outcome {
     if busy() {
         return Outcome::Playing;
@@ -235,13 +236,13 @@ fn find(
     today: &str,
     busy: &impl Fn() -> bool,
     think: impl Fn(Value) -> Result<Value, Outcome>,
-    search: impl Fn(&str, usize) -> Result<(Vec<Mail>, usize), String>,
+    search: impl Fn(&Plan, usize) -> Result<(Vec<Mail>, usize), String>,
 ) -> Result<Answer, Outcome> {
     let failed = |reason: String| Outcome::Failed { reason };
     let question: String = question.trim().chars().take(MAX_QUESTION).collect();
     let now = midnight(today).ok_or_else(|| failed("date illisible".into()))?;
     let plan = read_plan(&think(plan_request(&question, today))?, now).ok_or_else(|| failed("question trop vague".into()))?;
-    let (mails, found) = search(&query(&plan), if plan.total { READ_FOR_TOTAL } else { READ }).map_err(failed)?;
+    let (mails, found) = search(&plan, if plan.total { READ_FOR_TOTAL } else { READ }).map_err(failed)?;
     let mut result = Answer { words: plan.words, read: mails.len(), found, ..Answer::default() };
     if mails.is_empty() {
         return Ok(result);
@@ -285,8 +286,8 @@ mod tests {
     fn run(answers: Vec<Value>, mails: Vec<Mail>) -> (Result<Answer, Outcome>, String) {
         let answers = RefCell::new(answers.into_iter());
         let asked = RefCell::new(String::new());
-        let result = find("?", TODAY, &|| false, |_| Ok(answers.borrow_mut().next().unwrap()), |query, _| {
-            *asked.borrow_mut() = query.into();
+        let result = find("?", TODAY, &|| false, |_| Ok(answers.borrow_mut().next().unwrap()), |plan, _| {
+            *asked.borrow_mut() = query(plan);
             Ok((mails.clone(), mails.len()))
         });
         (result, asked.into_inner())

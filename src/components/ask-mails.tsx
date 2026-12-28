@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { openLink } from "@/lib/deals";
 import { formatMailDate, formatPrice } from "@/lib/format";
+import { mailSite } from "@/lib/mail-html";
 import { askMails, total, type Answer, type Reply, type Source } from "@/lib/questions";
 
 const EXAMPLES = ["Combien j’ai dépensé en jeux ce mois-ci ?", "Où en est mon colis ?"];
@@ -147,7 +148,7 @@ function SourceLink({ source, subject = false }: { source: Source; subject?: boo
     <Button
       variant="secondary"
       className="h-9 max-w-full shrink px-3 text-sm"
-      title={`${source.subject}, ouvrir dans Gmail`}
+      title={`${source.subject}, ouvrir dans ${mailSite(source.link)}`}
       onClick={() => openLink(source.link)}
     >
       <span className="truncate">{subject ? `${source.from} : ${source.subject}` : source.from}</span>

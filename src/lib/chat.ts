@@ -66,7 +66,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       "",
     );
   const { inbox, useful, todo, notes, done, tasks, ledger, received } = mail;
-  if (inbox?.gmail) {
+  if (inbox && (inbox.gmail || inbox.outlook)) {
     section(
       "Planning, ce qui reste à faire d’après les mails",
       tasks
@@ -98,7 +98,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
       }),
       "Aucun mail récent.",
     );
-  } else if (inbox) section("Mails", [], "Gmail n’est pas connecté. Il se connecte dans l’onglet Mails.");
+  } else if (inbox) section("Mails", [], "Aucune boîte mail n’est connectée. Elle se connecte dans l’onglet Mails.");
 
   section(
     "Jeux installés, du plus récemment joué au plus ancien",

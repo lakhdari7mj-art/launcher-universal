@@ -3,12 +3,13 @@ import { useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { AgendaMenu } from "@/components/connect-agenda";
-import { ConnectGmail } from "@/components/connect-gmail";
+import { ConnectMail } from "@/components/connect-mail";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgendaState, Moment } from "@/lib/agenda";
 import { openLink } from "@/lib/deals";
+import { mailSite } from "@/lib/mail-html";
 import type { MailState } from "@/lib/mails";
 import { split, type Kind, type Task } from "@/lib/planning";
 import { formatDay } from "@/lib/sorting";
@@ -68,7 +69,7 @@ function Item({ task, state, onOpenMail, dated = false }: Omit<Props, "agenda"> 
         )}
       >
         {task.title}
-        <span className="sr-only">. {here ? "Ouvrir le mail" : "Ouvrir dans Gmail"}</span>
+        <span className="sr-only">. {here ? "Ouvrir le mail" : `Ouvrir dans ${mailSite(task.mail.link)}`}</span>
       </button>
       <p className="mt-1 flex items-center gap-1.5 text-sm text-foreground/75">
         {task.amount && <span className="shrink-0 font-medium text-foreground tabular-nums">{task.amount}</span>}
@@ -135,17 +136,17 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
   // Un rendez-vous peut être dans l'agenda et dans un mail : la tâche suffit, elle mène au mail.
   const moments = agenda.moments.filter((m) => !tasks.some((t) => !t.done && t.kind === "appointment" && t.day === m.day && t.time !== null && t.time === m.time));
 
-  if (inbox && !inbox.gmail && agenda.loaded && !agenda.connected)
+  if (state.connected === false && agenda.loaded && !agenda.connected)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
         <h1 className="text-[28px]">Planning</h1>
         <Card className="items-start gap-5 py-10">
-          <CardTitle>Connecte ta boîte Gmail</CardTitle>
+          <CardTitle>Connecte ta boîte mail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">
             L’IA de ton PC y trouvera tes rendez-vous, tes factures, tes colis et le reste, et les rangera ici jour par jour.
           </p>
           <div className="flex flex-wrap gap-3">
-            <ConnectGmail connect={state.connect} />
+            <ConnectMail mail={state} />
             <AgendaMenu agenda={agenda} />
           </div>
         </Card>

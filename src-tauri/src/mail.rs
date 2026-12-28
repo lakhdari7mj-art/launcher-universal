@@ -7,13 +7,13 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-const MAX_MAILS: usize = 40;
+pub const MAX_MAILS: usize = 40;
 const MAX_ADS: usize = 25;
 const MAX_BODY: usize = 12_000;
 /// Assez pour le texte et les images incluses, sans télécharger les grosses pièces jointes.
 const MAX_BYTES: usize = 500_000;
 /// Pour une question, le texte suffit.
-const SEARCH_BYTES: usize = 120_000;
+pub const SEARCH_BYTES: usize = 120_000;
 /// Les pubs sont mises à part : leur texte et leur mise en page suffisent.
 const AD_BYTES: usize = 200_000;
 const RECENT: &str = "X-GM-RAW \"in:inbox -category:promotions -category:social newer_than:14d\"";
@@ -102,7 +102,7 @@ pub fn web_link(link: &str) -> Option<String> {
     safe.then(|| url.into())
 }
 
-fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &str) -> Option<Mail> {
+pub fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &str) -> Option<Mail> {
     let message = MessageParser::default().parse(raw)?;
     let sender = message.from().and_then(|a| a.first());
     let from = sender.and_then(|s| s.name().or(s.address())).unwrap_or("Expéditeur inconnu").to_string();

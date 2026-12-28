@@ -8,6 +8,7 @@ import { CategoryMenu } from "@/components/mail-category";
 import { Button } from "@/components/ui/button";
 import { openLink } from "@/lib/deals";
 import { formatFullDate } from "@/lib/format";
+import { mailSite } from "@/lib/mail-html";
 import type { Mail, MailState } from "@/lib/mails";
 import { formatDay, formatDeadline } from "@/lib/sorting";
 import { cn } from "@/lib/utils";
@@ -104,7 +105,7 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
           </div>
           <Button
             variant={isDone ? "ghost" : "default"}
-            title="Coché dans l’app seulement, rien ne change dans Gmail"
+            title="Coché dans l’app seulement, rien ne change dans ta boîte mail"
             onClick={() => markDone(mail.id, !isDone)}
           >
             {isDone ? <Undo2 /> : <Check />}
@@ -142,7 +143,7 @@ export function MailReader({ mail, state }: { mail: Mail; state: MailState }) {
             <CategoryMenu mail={mail} state={state} />
             <Button variant="secondary" onClick={() => openLink(mail.link)}>
               <ExternalLink />
-              Ouvrir dans Gmail
+              Ouvrir dans {mailSite(mail.link)}
             </Button>
           </div>
         </div>

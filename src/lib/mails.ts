@@ -55,7 +55,7 @@ type Outcome =
 
 export type AiState = { status: "idle" } | { status: "working"; left: number } | Exclude<Outcome, { status: "done" }>;
 
-type Inbox = { gmail: string | null; mails: Mail[]; error: string | null };
+type Inbox = { gmail: string | null; outlook: boolean; mails: Mail[]; error: string | null };
 
 const REFRESH_AFTER_MS = 5 * 60_000;
 /** Le temps qu'un jeu lancé depuis l'app démarre vraiment. */
@@ -106,7 +106,7 @@ export function useMails(gamesReady: boolean) {
   const [done, setDone] = useState<Record<string, true>>(() => load("mail-done", {}));
   /** Tâches du planning cochées une à une, « mail:rang ». */
   const [ticked, setTicked] = useState<Record<string, true>>(() => load("task-done", {}));
-  /** Mails trop vieux pour Gmail, dont une date est encore à venir. */
+  /** Mails trop vieux pour la boîte, dont une date est encore à venir. */
   const [kept, setKept] = useState<Record<string, Origin>>(() => load("mail-kept", {}));
   /** Achats et colis vus depuis le début : Gmail ne donne que deux semaines de mails. */
   const [ledger, setLedger] = useState<Ledger>(() => (isTauri() ? load("mail-ledger", {}) : record({}, sampleMails, sampleNotes)));
@@ -179,7 +179,7 @@ export function useMails(gamesReady: boolean) {
     reading.current = true;
     lastRead.current = Date.now();
     try {
-      const next = isTauri() ? await invoke<Inbox>("get_mails") : { gmail: "exemple@gmail.com", mails: sampleMails, error: null };
+      const next = isTauri() ? await invoke<Inbox>("get_mails") : { gmail: "exemple@gmail.com", outlook: false, mails: sampleMails, error: null };
       // En cas de panne, les mails déjà affichés restent là.
       if (!next.error) {
         mails.current = next.mails;
@@ -190,9 +190,16 @@ export function useMails(gamesReady: boolean) {
           localStorage.removeItem("summaries");
         }
       }
-      setInbox((old) => (next.error && old ? { ...next, mails: old.mails } : next));
+      else {
+        // Une boîte en panne garde ses mails d'avant, l'autre se met à jour.
+        const box = (m: Mail) => m.id.split(":")[0];
+        const read = new Set(next.mails.map(box));
+        next.mails = [...next.mails, ...mails.current.filter((m) => !read.has(box(m)))].sort((a, b) => b.date - a.date);
+        mails.current = next.mails;
+      }
+      setInbox(next);
     } catch (e) {
-      setInbox((old) => ({ gmail: old?.gmail ?? null, mails: old?.mails ?? [], error: String(e) }));
+      setInbox((old) => ({ gmail: old?.gmail ?? null, outlook: old?.outlook ?? false, mails: old?.mails ?? [], error: String(e) }));
     } finally {
       reading.current = false;
     }
@@ -222,8 +229,11 @@ export function useMails(gamesReady: boolean) {
     [refresh],
   );
 
-  const disconnect = useCallback(async () => {
-    await invoke("disconnect_gmail");
+  /** Retire une boîte. Ce que l'app sait des mails s'efface avec la dernière. */
+  const disconnect = useCallback(async (box: "gmail" | "outlook") => {
+    await invoke(box === "gmail" ? "disconnect_gmail" : "disconnect_outlook");
+    const other = box === "gmail" ? inbox?.outlook : inbox?.gmail;
+    if (other) return refresh();
     for (const name of ["notes", "mail-tries", "mail-done", "mail-senders", "task-done", "mail-kept", "mail-ledger", "parcel-done"]) store(name, {});
     mails.current = [];
     setNotes({});
@@ -233,8 +243,11 @@ export function useMails(gamesReady: boolean) {
     setLedger({});
     setReceived({});
     setSenders({});
-    setInbox({ gmail: null, mails: [], error: null });
-  }, []);
+    setInbox({ gmail: null, outlook: false, mails: [], error: null });
+  }, [inbox, refresh]);
+
+  /** Oui dès qu'une boîte est là, `null` tant qu'on ne sait pas. */
+  const connected = inbox && (!!inbox.gmail || inbox.outlook);
 
   /** `null` : l'app choisit de nouveau elle-même. */
   const setCategory = useCallback((mail: Mail, category: Category | null) => {
@@ -315,9 +328,9 @@ export function useMails(gamesReady: boolean) {
         notes,
       ),
     };
-  }, [inbox, senders, notes, done, ticked, kept]);
+  }, [inbox, senders, notes, done, ticked, kept, ledger, received]);
 
-  return { inbox, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick, ledger, received, receive };
+  return { inbox, connected, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick, ledger, received, receive };
 }
 
 export type MailState = ReturnType<typeof useMails>;

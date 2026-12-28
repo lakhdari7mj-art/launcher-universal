@@ -90,20 +90,20 @@ export function HomeTab({
                 <TitleIcon icon={Mail} />
                 Mails importants
               </CardTitle>
-              {inbox?.gmail && (
+              {mail.connected && (
                 <Button variant="secondary" onClick={() => onOpenTab("mails")}>
                   Voir tous les mails
                 </Button>
               )}
             </CardHeader>
             {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
-            {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
+            {mail.connected === false && <p className="text-muted-foreground">Aucune boîte mail n’est encore connectée.</p>}
             {inbox?.error && (
               <p role="alert" className="text-destructive">
                 {inbox.error}
               </p>
             )}
-            {inbox?.gmail && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
+            {inbox && mail.connected && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
             <div className="-mx-2 flex flex-col">
               {important.map((m, i) => (
                 <button

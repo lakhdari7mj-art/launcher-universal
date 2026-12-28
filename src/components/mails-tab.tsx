@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { AiStatus } from "@/components/ai-status";
 import { AskMails } from "@/components/ask-mails";
 import { Avatar } from "@/components/avatar";
-import { ConnectGmail } from "@/components/connect-gmail";
+import { ConnectMail, MailboxMenu } from "@/components/connect-mail";
 import { Glider } from "@/components/effects/glider";
 import { CATEGORIES, ORDER } from "@/components/mail-category";
 import { Deadline, MailReader } from "@/components/mail-reader";
@@ -114,16 +114,16 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
         <Skeleton className="h-96" />
       </div>
     );
-  if (!inbox.gmail)
+  if (!state.connected)
     return (
       <div className="flex flex-col gap-5 pr-6 pl-2">
         <h1 className="text-[28px]">Mails</h1>
         <Card className="items-start gap-5 py-10">
-          <CardTitle>Connecte ta boîte Gmail</CardTitle>
+          <CardTitle>Connecte ta boîte mail</CardTitle>
           <p className="max-w-[60ch] text-muted-foreground">
             Tes mails des deux dernières semaines s’afficheront ici, triés et résumés par l’IA sur ton PC.
           </p>
-          <ConnectGmail connect={state.connect} />
+          <ConnectMail mail={state} />
         </Card>
       </div>
     );
@@ -210,10 +210,7 @@ export function MailsTab({ mail: state, selected, onSelect }: { mail: MailState;
       <div className="flex flex-wrap items-center justify-between gap-3 text-muted-foreground">
         <AiStatus mail={state} />
         <p className="flex items-center gap-1 text-sm">
-          {inbox.gmail}
-          <Button variant="ghost" onClick={() => void state.disconnect()}>
-            Déconnecter
-          </Button>
+          <MailboxMenu mail={state} />
         </p>
       </div>
     </div>

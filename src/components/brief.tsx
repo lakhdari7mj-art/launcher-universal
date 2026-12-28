@@ -2,7 +2,7 @@ import { ChevronRight, Moon, Sun, Sunrise } from "lucide-react";
 
 import { AiStatus } from "@/components/ai-status";
 import { Avatar } from "@/components/avatar";
-import { ConnectGmail } from "@/components/connect-gmail";
+import { ConnectMail } from "@/components/connect-mail";
 import type { DealsState } from "@/components/deals";
 import { SceneArt } from "@/components/game-art";
 import { Card, TitleIcon } from "@/components/ui/card";
@@ -36,7 +36,7 @@ export function Brief({
   const { inbox, notes, todo, useful, ai } = mail;
   const recent = useful.filter((m) => !todo.includes(m)).slice(0, Math.max(0, 4 - todo.length));
   const unread = useful.filter((m) => m.unread).length;
-  const connected = !inbox || inbox.gmail;
+  const connected = mail.connected !== false;
   const reading = !inbox || ai.status === "working";
   // Un jeu offert d'abord, sinon la plus forte promo.
   const deal = deals.deals?.length ? deals.deals.reduce((best, d) => (d.percent > best.percent ? d : best)) : null;
@@ -71,8 +71,8 @@ export function Brief({
       </header>
       {!connected ? (
         <>
-          <p className="text-lg">Connecte Gmail pour voir ici ce que tes mails attendent de toi.</p>
-          <ConnectGmail connect={mail.connect} />
+          <p className="text-lg">Connecte ta boîte mail pour voir ici ce que tes mails attendent de toi.</p>
+          <ConnectMail mail={mail} />
         </>
       ) : (
         <>
