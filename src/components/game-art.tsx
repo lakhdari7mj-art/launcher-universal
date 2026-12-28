@@ -115,7 +115,7 @@ export function GameArt({ game, hero = false, tall = false, className }: { game:
   return <SceneArt id={game.id} className={className} />;
 }
 
-/** L'image de fond d'une grande carte. Plus haute que large, elle montre la jaquette, ou l'image large centrée sur son sujet. */
+/** L'image de fond d'une grande carte. Plus haute que large, elle montre l'image large centrée sur son sujet, ou la jaquette si elle est plus nette. */
 export function HeroArt({ game }: { game: Game }) {
   const box = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<number | null>(null);
@@ -148,7 +148,7 @@ export function HeroArt({ game }: { game: Game }) {
           style={{ objectPosition: `${shape === null ? 50 : framing(portrait.focus, shape, frame)}% 50%` }}
         />
       ) : (
-        // Rien tant que la jaquette se lit, plutôt qu'une image remplacée aussitôt.
+        // Rien tant que l'image se choisit, plutôt qu'une image remplacée aussitôt.
         frame !== null && !(upright && portrait === undefined) && <GameArt game={game} hero className="size-full" />
       )}
     </div>
