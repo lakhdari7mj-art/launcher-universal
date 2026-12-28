@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import type { NowPlaying } from "@/components/widgets/now-playing";
 import { formatDealEnd, formatMinutes, formatPrice, formatToday } from "@/lib/format";
 import { order, type Feed, type View } from "@/lib/island";
-import { perf, share } from "@/lib/pc";
+import { perf, share, type Perf } from "@/lib/pc";
 import { formatDay } from "@/lib/sorting";
 import type { SpotifyState } from "@/lib/spotify";
 import { trackLength } from "@/lib/playlists";
@@ -81,6 +81,9 @@ const Art = ({ music, size }: { music: NowPlaying; size: number }) => (
   </span>
 );
 
+/** « 96 %, 68° », avec ce que Windows donne. */
+const heat = (gpu: Perf["gpu"] | undefined) => gpu && [gpu.load !== null && `${Math.round(gpu.load)} %`, gpu.temperature !== null && `${Math.round(gpu.temperature)}°`].filter(Boolean).join(", ");
+
 /* ---------- La pastille ---------- */
 
 export function Mini({ view, context }: { view: View; context: Context }) {
@@ -144,14 +147,14 @@ function EventMini({ event }: { event: NonNullable<Context["event"]> }) {
 
 function GameMini({ game }: { game: Playing }) {
   const now = useNow(30_000);
-  const gpu = perf.use().value?.at(-1)?.gpu;
+  const gpu = heat(perf.use().value?.at(-1)?.gpu);
   return (
     <>
       <Gamepad2 aria-hidden className="i" />
       <Roll text={played(game.since, now)} />
       {gpu && (
         <span className="dim">
-          <Roll text={[`${Math.round(gpu.load)} %`, gpu.temperature !== null && `${Math.round(gpu.temperature)}°`].filter(Boolean).join(", ")} />
+          <Roll text={gpu} />
         </span>
       )}
     </>
@@ -459,7 +462,7 @@ function PcPane() {
   return (
     <div className="gs">
       <Gauge name="Processeur" percent={last.cpu} />
-      {last.gpu && <Gauge name={last.gpu.temperature === null ? "Graphique" : `Graphique, ${Math.round(last.gpu.temperature)}°`} percent={last.gpu.load} />}
+      {last.gpu && last.gpu.load !== null && <Gauge name={last.gpu.temperature === null ? "Graphique" : `Graphique, ${Math.round(last.gpu.temperature)}°`} percent={last.gpu.load} />}
       <Gauge name="Mémoire" percent={share(last.memoryUsed, last.memoryTotal)} />
     </div>
   );
@@ -467,7 +470,7 @@ function PcPane() {
 
 function GamePane({ game, close }: { game: Playing; close: () => void }) {
   const now = useNow(30_000);
-  const gpu = perf.use().value?.at(-1)?.gpu;
+  const gpu = heat(perf.use().value?.at(-1)?.gpu);
   return (
     <>
       <div className="row">
@@ -478,7 +481,7 @@ function GamePane({ game, close }: { game: Playing; close: () => void }) {
           <b className="cut">{game.name ?? "Partie en cours"}</b>
           {gpu && (
             <span className="sub">
-              Graphique <Roll text={[`${Math.round(gpu.load)} %`, gpu.temperature !== null && `${Math.round(gpu.temperature)}°`].filter(Boolean).join(", ")} />
+              Graphique <Roll text={gpu} />
             </span>
           )}
         </div>

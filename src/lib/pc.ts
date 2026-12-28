@@ -11,7 +11,8 @@ export type Perf = {
   threads: number;
   memoryUsed: number;
   memoryTotal: number;
-  gpu: { name: string; load: number; memoryUsed: number; memoryTotal: number; temperature: number | null } | null;
+  /** `null` : Windows ne donne pas cette mesure. */
+  gpu: { name: string; load: number | null; memoryUsed: number | null; memoryTotal: number; temperature: number | null } | null;
   drives: { name: string; total: number; free: number }[];
   /** Octets par seconde. */
   down: number;

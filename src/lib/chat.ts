@@ -54,7 +54,7 @@ export function describe({ now, games, mail, agenda, deals, owned, weather, perf
       [
         `Processeur : ${perf.cpuName}, occupé à ${Math.round(perf.cpu)} %`,
         ...(gpu
-          ? [`Carte graphique : ${gpu.name}, occupée à ${Math.round(gpu.load)} %, ${formatSize(gpu.memoryUsed)} de mémoire utilisés sur ${formatSize(gpu.memoryTotal)}${gpu.temperature === null ? "" : `, ${Math.round(gpu.temperature)} °C`}. Tu en utilises toi-même une bonne part pour répondre`]
+          ? [`Carte graphique : ${gpu.name}${gpu.load === null ? "" : `, occupée à ${Math.round(gpu.load)} %`}, ${gpu.memoryUsed === null ? "" : `${formatSize(gpu.memoryUsed)} de mémoire utilisés sur `}${formatSize(gpu.memoryTotal)}${gpu.temperature === null ? "" : `, ${Math.round(gpu.temperature)} °C`}. Tu en utilises toi-même une bonne part pour répondre`]
           : []),
         `Mémoire : ${formatSize(perf.memoryUsed)} utilisés sur ${formatSize(perf.memoryTotal)}`,
         ...perf.drives.map((d) => `Disque ${d.name} ${formatSize(d.free)} libres sur ${formatSize(d.total)}`),
