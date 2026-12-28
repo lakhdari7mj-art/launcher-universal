@@ -148,7 +148,7 @@ mod system {
         Foundation::{HWND, RECT},
         Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, RGN_OR},
         UI::WindowsAndMessaging::{
-            GetClassNameW, GetForegroundWindow, GetWindowRect, IsZoomed, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE,
+            GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsZoomed, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE,
         },
     };
 
@@ -184,7 +184,11 @@ mod system {
             }
             let frame = Rect { left: frame.left, top: frame.top, right: frame.right, bottom: frame.bottom };
             let screen = Rect { left: position.x, top: position.y, right: position.x + size.width as i32, bottom: position.y + size.height as i32 };
-            (front.0 as isize, cover(frame, screen, scale, IsZoomed(front).as_bool()))
+            // Everdock sur un petit écran peut le remplir : ce n'est ni un jeu ni une vidéo.
+            let mut owner = 0;
+            GetWindowThreadProcessId(front, Some(&mut owner));
+            let mine = owner == std::process::id();
+            (front.0 as isize, cover(frame, screen, scale, mine || IsZoomed(front).as_bool()))
         }
     }
 
