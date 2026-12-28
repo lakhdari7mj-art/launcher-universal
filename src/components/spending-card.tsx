@@ -91,8 +91,7 @@ export function SpendingCard({ state, onOpen, className }: { state: MailState; o
   };
 
   const search = monthSearch(shown, now);
-  // Les deux premières semaines du mois en cours sont encore toutes dans la boîte.
-  const covered = !!searched[monthKey(shown)] || search.from >= search.to;
+  const covered = !!searched[monthKey(shown)];
   const reading = asked === search.key || back === 0;
 
   return (

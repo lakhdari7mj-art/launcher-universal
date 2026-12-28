@@ -35,6 +35,7 @@ import { describe, useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
+import { moneyAnswer, moneyText } from "@/lib/money";
 import { Running, useAwake, useMotion } from "@/lib/motion";
 import { useShortcuts } from "@/lib/shortcuts";
 import { load, store } from "@/lib/storage";
@@ -119,7 +120,11 @@ export default function App() {
   const spotify = useSpotify();
   const { act, run } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
   useEffect(() => {
-    chat.act.current = act;
+    chat.act.current = async (text, spoken) => {
+      // Une somme dépensée est calculée par l'app, jamais par l'IA.
+      const sum = mail.connected ? moneyAnswer(text, mail.ledger, mail.searched, mail.unfinished) : null;
+      return sum ? { text: moneyText(sum), told: true } : act(text, spoken);
+    };
   });
 
   // Fallback des faits pour les appels directs (ex. depuis Ctrl+K avant ouverture du chat).

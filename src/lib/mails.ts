@@ -2,11 +2,11 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { plan, taskIsOver, tasksOf, toKeep, type NoteTask, type Origin, type Task } from "./planning";
-import { record, settledMails, entryOf, type Delivery, type Entry, type Ledger, type Payment, type Period } from "./purchases";
+import { record, sameMail, settledMails, type Delivery, type Entry, type Ledger, type Payment, type Period, type Settled } from "./purchases";
 import { sampleLedger, sampleMails, sampleNotes } from "./samples";
 import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
-import { found, wanted, type Search } from "./older";
+import { found, monthKey, wanted, type Search } from "./older";
 import type { Manual } from "./subscriptions";
 import { formatReceived } from "./format";
 
@@ -51,6 +51,9 @@ export type Note = {
   service?: string | null;
   next?: string | null;
   spending?: Entry["spending"];
+  shop?: string | null;
+  /** `READING` au moment de la lecture. */
+  version?: number;
 };
 export type Notes = Record<string, Note>;
 
@@ -74,8 +77,18 @@ const REST_MS = 30_000;
 /** Un mail que l'IA n'arrive pas à lire n'est pas repris sans fin : chaque essai recharge le modèle. */
 const MAX_TRIES = 2;
 
-/** Une note prise par une version d'avant n'a ni tâches, ni suivi des paiements, des colis et des abonnements. */
-const isRecent = (note?: Note) => note?.tasks !== undefined && note.payment !== undefined && note.period !== undefined;
+/** À augmenter quand l'IA lit mieux : les mails de la boîte et du mois sont alors relus une fois. */
+const READING = 2;
+/** Oublie ce qui empêcherait de relire. La recherche d'abonnements, sur un an, n'est pas refaite. */
+function readAgain() {
+  if (load<number>("mail-reading", 1) === READING) return;
+  const { subs } = load<Record<string, string>>("mail-searches", {});
+  store("mail-searches", subs ? { subs } : {});
+  store("mail-older-read", {});
+  store("mail-tries", {});
+  store("mail-reading", READING);
+}
+const isRecent = (read?: { version?: number }) => read?.version === READING;
 
 /** Retire de la mémoire ce qui concerne des mails qui ne sont plus affichés. */
 function keep<T>(all: Record<string, T>, ids: Set<string>): Record<string, T> {
@@ -99,6 +112,14 @@ export function isOver(mail: Mail, note: Note, now = new Date()): boolean {
   // L'IA écrit parfois le jour dans une phrase sans le ranger à part.
   const day = known ?? writtenDay([mail.subject, note.action, note.reason, note.summary].join(" "), new Date(mail.date * 1000));
   return day !== null && formatDay(day, now).past;
+}
+
+/** Payé, livré ou trop vieux d'après les autres mails : la même règle que le planning. */
+export function isSettled(mail: Mail, note: Note, { arrived, paid }: Settled, now = new Date()): boolean {
+  if (note.payment === "due" && paid.has(mail.id)) return true;
+  if (note.delivery && arrived.has(mail.id)) return true;
+  const tasks = tasksOf(mail, note);
+  return tasks.length > 0 && tasks.every((t) => t.day === null && taskIsOver(t, now, mail.date));
 }
 
 /** Ce qui presse d'abord, puis le plus récent. */
@@ -125,7 +146,10 @@ export function useMails(gamesReady: boolean) {
   const [manual, setManual] = useState<Manual[]>(() => load("subs-manual", []));
   const [hidden, setHidden] = useState<Record<string, true>>(() => load("subs-hidden", {}));
   /** Recherches de mails anciens terminées, avec le jour. */
-  const [searched, setSearched] = useState<Record<string, string>>(() => load("mail-searches", {}));
+  const [searched, setSearched] = useState<Record<string, string>>(() => {
+    readAgain();
+    return load("mail-searches", {});
+  });
   /** Un mois passé que la personne vient de demander. */
   const asked = useRef<Search[]>([]);
   const older = useRef<{ mail: Mail; search: string; tries: number }[]>([]);
@@ -156,12 +180,14 @@ export function useMails(gamesReady: boolean) {
     try {
       for (const search of [...wanted(load("mail-searches", {}), new Date()), ...asked.current]) {
         if (older.current.some((o) => o.search === search.key)) continue;
-        const mails = await invoke<Mail[]>("get_older_mails", { from: search.from, to: search.to, subscriptions: search.subscriptions });
+        const got = await invoke<Mail[]>("get_older_mails", { from: search.from, to: search.to, subscriptions: search.subscriptions });
         const read = load<Record<string, number>>("mail-older-read", {});
         const chosen = load<Record<string, Category>>("mail-senders", {});
         const known = load<Ledger>("mail-ledger", {});
         const queued = new Set(older.current.map((o) => o.mail.id));
-        const fresh = mails.filter((m) => !read[m.id] && known[m.id]?.spending === undefined && !queued.has(m.id) && categoryOf(m, chosen, {}) !== "news");
+        // Un mail de la boîte est lu avec elle, même si Gmail lui donne ici un autre numéro.
+        const here = (m: Mail) => mails.current.some((i) => i.id === m.id || sameMail(i, m)) || Object.values(known).some((e) => e.id !== m.id && isRecent(e) && sameMail(e, m));
+        const fresh = got.filter((m) => !read[m.id] && !isRecent(known[m.id]) && !here(m) && !queued.has(m.id) && categoryOf(m, chosen, {}) !== "news");
         older.current.push(...fresh.map((mail) => ({ mail, search: search.key, tries: 0 })));
         if (fresh.length === 0) setSearched(found(search.key));
         asked.current = asked.current.filter((a) => a.key !== search.key);
@@ -193,7 +219,7 @@ export function useMails(gamesReady: boolean) {
           end = { status: "playing" };
           break;
         }
-        const outcome = await invoke<Outcome>("summarize", { id: mail.id, received: formatReceived(mail.date) });
+        const outcome = await invoke<Outcome>("summarize", { id: mail.id, received: formatReceived(mail.date), known: categoryOf(mail, chosen, {}) });
         const old = older.current.find((o) => o.mail.id === mail.id);
         const forget = () => {
           older.current = older.current.filter((o) => o.mail.id !== mail.id);
@@ -201,16 +227,14 @@ export function useMails(gamesReady: boolean) {
           if (!older.current.some((o) => o.search === old?.search)) setSearched(found(old!.search));
         };
         if (outcome.status === "done" && old) {
-          const entry = entryOf(mail, outcome);
-          if (entry) {
-            const next = { ...load<Ledger>("mail-ledger", {}), [mail.id]: entry };
-            store("mail-ledger", next);
-            setLedger(next);
-          }
+          const { status: _, ...note } = outcome;
+          const next = record(load("mail-ledger", {}), [mail], { [mail.id]: { ...note, version: READING } });
+          store("mail-ledger", next);
+          setLedger(next);
           forget();
         } else if (outcome.status === "done") {
           const { status: _, ...note } = outcome;
-          known[mail.id] = note;
+          known[mail.id] = { ...note, version: READING };
           store("notes", known);
           setNotes({ ...known });
         } else {
@@ -410,20 +434,24 @@ export function useMails(gamesReady: boolean) {
     const all = inbox?.mails ?? [];
     const categories = new Map(all.map((m) => [m.id, categoryOf(m, senders, notes)]));
     const useful = all.filter((m) => categories.get(m.id) !== "news");
+    const settled = settledMails(ledger, received);
     return {
       categories,
-      tasks: plan([...useful, ...Object.values(kept).filter((o) => !categories.has(o.id))], notes, done, ticked, new Date(), settledMails(ledger, received)),
+      tasks: plan([...useful, ...Object.values(kept).filter((o) => !categories.has(o.id))], notes, done, ticked, new Date(), settled),
       /** Tout sauf les newsletters et les pubs. */
       useful,
       news: all.filter((m) => categories.get(m.id) === "news"),
       todo: byDeadline(
-        useful.filter((m) => notes[m.id]?.action && !done[m.id] && !isOver(m, notes[m.id])),
+        useful.filter((m) => notes[m.id]?.action && !done[m.id] && !isOver(m, notes[m.id]) && !isSettled(m, notes[m.id], settled)),
         notes,
       ),
     };
   }, [inbox, senders, notes, done, ticked, kept, ledger, received]);
 
-  return { inbox, connected, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick, ledger, received, receive, manual, saveManual, hidden, hideSub, searched, readMonth };
+  /** Des mails du mois attendent encore d'être lus : un total peut bouger. */
+  const unfinished = isTauri() && (ai.status === "working" || !searched[monthKey(new Date())]);
+
+  return { unfinished, inbox, connected, notes, senders, done, ai, ...sorted, refresh, summarize, pause, connect, disconnect, setCategory, markDone, tick, ledger, received, receive, manual, saveManual, hidden, hideSub, searched, readMonth };
 }
 
 export type MailState = ReturnType<typeof useMails>;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { byDeadline, categoryOf, isOver, type Mail, type Note } from "./mails";
+import { byDeadline, categoryOf, isOver, isSettled, type Mail, type Note } from "./mails";
 import { formatDay, formatDeadline, obvious, writtenDay } from "./sorting";
 
 const mail = (address: string, subject: string, more: Partial<Mail> = {}): Mail => ({
@@ -65,4 +65,13 @@ it("retire un rendez-vous passé, pas une facture en retard", () => {
   expect(over({ summary: "Commandé le 24 décembre, rendez-vous le 4 janvier." })).toBe(false);
   expect(over({})).toBe(false);
   expect(writtenDay("le 1er janvier", new Date(2026, 11, 30))).toBe("2027-01-01");
+});
+
+it("retire ce qu'un autre mail dit payé ou livré", () => {
+  const bill = mail("a@example.com", "Facture");
+  const note = (more: Partial<Note>) => ({ summary: "", action: "Payer", reason: null, deadline: null, amount: "10 €", date: null, payment: "due", tasks: [], ...more }) as Note;
+  const none = { arrived: new Set<string>(), paid: new Set<string>() };
+  expect(isSettled(bill, note({}), { ...none, paid: new Set([bill.id]) }, new Date(0))).toBe(true);
+  expect(isSettled(bill, note({ payment: null, delivery: "pickup" }), { ...none, arrived: new Set([bill.id]) }, new Date(0))).toBe(true);
+  expect(isSettled(bill, note({}), none, new Date(0))).toBe(false);
 });

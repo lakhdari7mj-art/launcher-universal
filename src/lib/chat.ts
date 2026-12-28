@@ -10,6 +10,7 @@ import type { Game } from "./library";
 import type { MailState } from "./mails";
 import type { Perf, Program } from "./pc";
 import { expenses, month, parcels } from "./purchases";
+import { SPENDING_NAMES, slices, spendingOf } from "./spending";
 import { next, subscriptions } from "./subscriptions";
 import { sampleAnswer } from "./samples";
 import { localDay } from "./planning";
@@ -35,6 +36,7 @@ const MAX_MAILS = 25;
 const MAX_TASKS = 25;
 const MAX_MOMENTS = 25;
 const MAX_DEALS = 8;
+const MAX_PAYMENTS = 30;
 
 const PARCEL = { ordered: "commandé", shipped: "expédié", arriving: "en livraison", pickup: "à retirer", delivered: "livré" };
 
@@ -90,6 +92,8 @@ export function describe({ now, games, mail, agenda, deals, owned, weather, perf
       "Achats et colis, d’après les mails",
       [
         ...(totals.length ? [`Dépensé ce mois-ci : ${sum(totals)}, dont ${shops.slice(0, 5).map((s) => `${s.name} ${sum([s])}`).join(", ")}`] : []),
+        ...(totals[0] ? slices(month(paid, now).list, totals[0].currency).map((s) => `Dont ${SPENDING_NAMES[s.spending]} : ${formatPrice(s.value, totals[0].currency)}`) : []),
+        ...month(paid, now).list.slice(0, MAX_PAYMENTS).map((e) => `${localDay(new Date(e.entry.date * 1000))}, ${e.payment === "refund" ? "remboursé par" : e.payment === "due" ? "à payer à" : "payé à"} ${e.entry.shop ?? e.entry.from} : ${formatPrice(e.value, e.currency)} (${SPENDING_NAMES[spendingOf(e)]})`),
         ...subscriptions(ledger, manual, hidden, now).filter((s) => !s.silent).slice(0, 15).map((s) => `Abonnement ${s.name} : ${sum([s])} ${PERIOD[s.period]}, prochain prélèvement ${s.stated ? "" : "estimé "}le ${next(s, localDay(now))}`),
         ...parcels(ledger, received, now).filter((p) => !p.received).slice(0, 8).map((p) => `Colis de ${p.name}, ${PARCEL[p.state]}${p.day ? `, prévu le ${p.day}` : ""}${p.number ? `, suivi ${p.number}` : ""}`),
       ].map(oneLine),
@@ -175,7 +179,7 @@ export function toSend(messages: readonly Written[]): Sent[] {
 }
 
 /** Une réponse sans IA. `ask` : l'action attend un oui. `actions` : actions exécutées pour leurs cartes dédiées. */
-export type Acted = { text: string; ask?: Action; actions?: Action[] };
+export type Acted = { text: string; /** Une réponse, pas une action : l'IA la garde en mémoire pour la suite. */ told?: boolean; ask?: Action; actions?: Action[] };
 /** `spoken` : la demande a été dictée, pas écrite. */
 export type Act = (text: string, spoken?: boolean) => Promise<Acted | null>;
 
@@ -188,7 +192,7 @@ export function localModel(facts: () => string, act: Act = async () => null): Ch
       if (acted) {
         yield {
           content: [{ type: "text", text: acted.text }],
-          metadata: { custom: { acted: true, ask: acted.ask, actions: acted.actions } },
+          metadata: { custom: { acted: !acted.told, ask: acted.ask, actions: acted.actions } },
         };
         return;
       }

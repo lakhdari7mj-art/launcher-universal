@@ -1,6 +1,6 @@
 import { normalize } from "./format";
 import { localDay } from "./planning";
-import { readAmount, type Entry, type Ledger, type Period } from "./purchases";
+import { expenses, readAmount, type Entry, type Ledger, type Period } from "./purchases";
 
 export type Rhythm = Exclude<Period, "ended">;
 
@@ -62,7 +62,9 @@ export function subscriptions(ledger: Ledger, manual: Manual[] = [], hidden: Rec
     // Un même expéditeur peut encaisser plusieurs services, comme Apple ou Google.
     return !x || !y ? !a.amount || !b.amount || a.amount === b.amount || (!x && !y) : x.includes(y) || y.includes(x);
   };
-  for (const entry of Object.values(ledger).sort((a, b) => b.date - a.date)) {
+  // Le reçu PayPal d'un abonnement déjà annoncé par son service n'en est pas un deuxième.
+  const doubles = new Set(expenses(ledger).filter((e) => e.payer).flatMap((e) => [e.payer!.id]));
+  for (const entry of Object.values(ledger).filter((e) => !doubles.has(e.id)).sort((a, b) => b.date - a.date)) {
     if (entry.period === "ended") ended.push(entry);
     else if (entry.recurring && entry.payment && entry.payment !== "refund" && entry.amount && readAmount(entry.amount)) {
       const group = groups.find((g) => same(g[0], entry));

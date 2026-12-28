@@ -193,7 +193,7 @@ export function MailsTab({ mail: full, selected, onSelect }: { mail: MailState; 
           />
         )}
       </div>
-      <AskMails />
+      <AskMails read={{ ledger: full.ledger, searched: full.searched, reading: full.unfinished }} />
       {inbox.error && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive">
           {inbox.error}

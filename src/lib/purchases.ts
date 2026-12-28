@@ -16,6 +16,10 @@ export type Entry = Pick<Mail, "id" | "from" | "address" | "subject" | "date" | 
   service?: string | null;
   /** Prochain prélèvement écrit dans le mail. */
   next?: string | null;
+  /** Le marchand payé, quand le mail le nomme. */
+  shop?: string | null;
+  /** Version de la lecture : un mail lu par une version d'avant est relu. */
+  version?: number;
   /** Type de dépense lu par l'IA. */
   spending?: Exclude<Spending, "subscriptions"> | null;
   order: string | null;
@@ -32,6 +36,9 @@ const DAY = 86_400;
 /** De quoi comparer sur un an. */
 const KEEP_DAYS = 400;
 
+/** Gmail donne un autre numéro au même mail selon le dossier : son lien, lui, ne change pas. */
+export const sameMail = (a: Pick<Mail, "link">, b: Pick<Mail, "link">) => a.link.includes("rfc822msgid") && a.link === b.link;
+
 /** Ajoute à l'historique les mails lus par l'IA. Un mail relu ou reclassé remplace ce qui en était retenu. */
 export function record(old: Ledger, mails: Mail[], notes: Notes, now = Date.now() / 1000): Ledger {
   const next = Object.fromEntries(Object.entries(old).filter(([, e]) => now - e.date < KEEP_DAYS * DAY));
@@ -39,6 +46,7 @@ export function record(old: Ledger, mails: Mail[], notes: Notes, now = Date.now(
     const note = notes[mail.id];
     if (!note || note.payment === undefined) continue;
     delete next[mail.id];
+    for (const e of Object.values(next)) if (sameMail(e, mail)) delete next[e.id];
     const entry = entryOf(mail, note);
     if (entry) next[mail.id] = entry;
   }
@@ -51,7 +59,7 @@ export function entryOf({ id, from, address, subject, date, link }: Mail, note: 
   return {
       id, from, address, subject, date, link,
       amount: note.amount, payment: note.payment ?? null, recurring: note.recurring ?? false,
-      period: note.period ?? null, service: note.service ?? null, next: note.next ?? (note.payment === "due" ? note.deadline : null), spending: note.spending ?? null,
+      period: note.period ?? null, service: note.service ?? null, next: note.next ?? (note.payment === "due" ? note.deadline : null), spending: note.spending ?? null, shop: note.shop ?? null, version: note.version,
       order: note.order, parcel: note.parcel, delivery: note.delivery ?? null,
       day: note.delivery ? (note.date ?? note.tasks?.find((t) => t.kind === "parcel")?.day ?? null) : null,
   }; // prettier-ignore
@@ -82,7 +90,26 @@ const MEAL = /\b(deliveroo|uber ?eats|just ?eat|takeaway|too ?good ?to ?go|domin
 /** Un repas livré : il arrive dans l'heure, et presque jamais avec un mail qui le confirme. */
 export const isMeal = ({ from, address, subject }: Pick<Mail, "from" | "address" | "subject">) => MEAL.test(normalize(`${from} ${address} ${subject}`).replace(/’/g, "'"));
 
-export type Expense = { entry: Entry; /** Tous les mails qui parlent de ce paiement. */ ids: string[]; value: number; currency: string; payment: Payment; recurring: boolean };
+/** Ils encaissent pour un marchand, qui envoie souvent son propre mail. */
+const PROCESSOR = /\b(paypal|klarna|alma|scalapay|stripe|sumup|paddle|fastspring|xsolla)\b/;
+const isProcessor = (e: Entry) => PROCESSOR.test(normalize(e.address.split("@").at(-1) ?? ""));
+
+/** Le reçu du payeur et le mail du marchand parlent-ils du même achat ? */
+function samePurchase(a: Entry, b: Entry, sameAmount: boolean): boolean {
+  if (isProcessor(a) === isProcessor(b)) return false;
+  const [payer, seller] = isProcessor(a) ? [a, b] : [b, a];
+  const days = Math.abs(a.date - b.date) / DAY;
+  const words = (text: string) => normalize(text).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(ltd|sas|sarl|inc|gmbh|com|www|mail|info|contact|noreply|reply|service|group|store|shop|boutique|france|europe|the)$/.test(w));
+  const names = words(`${seller.from} ${seller.address.split("@").at(-1)} ${seller.shop ?? ""}`);
+  const named = words(payer.shop ?? payer.subject).some((w) => names.includes(w));
+  // Le nom légal diffère parfois de l'enseigne : au centime près et le même jour, c'est quand même le même achat.
+  return sameAmount ? days <= (named ? 5 : 1) : named && days <= 1;
+}
+
+/** PayPal écrit parfois deux fois pour un seul paiement : l'autorisation, puis le reçu. */
+const samePayer = (a: Entry, b: Entry) => (a.order && b.order ? a.order === b.order : a.amount === b.amount && (a.shop ?? "") === (b.shop ?? "") && Math.abs(a.date - b.date) < 2 * DAY);
+
+export type Expense = { entry: Entry; /** Tous les mails qui parlent de ce paiement. */ ids: string[]; value: number; currency: string; payment: Payment; recurring: boolean; /** Le reçu PayPal ou Klarna déjà réuni au mail du marchand. */ payer?: Entry };
 
 /** Une commande, sa facture et son expédition parlent du même argent : il n'est compté qu'une fois. */
 export function expenses(ledger: Ledger): Expense[] {
@@ -92,10 +119,18 @@ export function expenses(ledger: Ledger): Expense[] {
     if (!amount || !entry.payment) continue;
     const refund = entry.payment === "refund";
     const known = counted.find((e) => {
-      if ((e.payment === "refund") !== refund || e.currency !== amount.currency) return false;
+      if ((e.payment === "refund") !== refund) return false;
+      const same = e.currency === amount.currency && e.value === amount.value;
+      // Payé dans une autre monnaie que le prix affiché : PayPal convertit.
+      if (e.payer && isProcessor(entry)) return samePayer(entry, e.payer);
+      if (isProcessor(entry) !== isProcessor(e.entry)) return !e.payer && (same || e.currency !== amount.currency) && samePurchase(entry, e.entry, same);
+      if (e.currency !== amount.currency) return false;
       if (entry.order && e.entry.order) return entry.order === e.entry.order;
-      const near = entry.date - e.entry.date < 20 * DAY;
-      return near && e.value === amount.value && e.entry.address.toLowerCase() === entry.address.toLowerCase();
+      // Une facture puis son paiement peuvent être loin, deux paiements du même prix sont deux achats.
+      const settles = e.payment === "due" || entry.payment === "due";
+      const near = entry.date - e.entry.date < (settles ? 20 : 5) * DAY;
+      const shops = !entry.shop || !e.entry.shop || normalize(entry.shop) === normalize(e.entry.shop);
+      return near && shops && same && e.entry.address.toLowerCase() === entry.address.toLowerCase();
     });
     if (!known) counted.push({ entry, ids: [entry.id], ...amount, payment: entry.payment, recurring: entry.recurring });
     else {
@@ -103,6 +138,13 @@ export function expenses(ledger: Ledger): Expense[] {
       // « À payer » devient « payé ». Le premier mail garde sa date.
       if (entry.payment === "paid") known.payment = "paid";
       known.recurring ||= entry.recurring;
+      if (isProcessor(entry) !== isProcessor(known.entry)) {
+        // Un reçu ne paie qu'un seul achat.
+        known.payer ??= isProcessor(entry) ? entry : known.entry;
+        // Le mail du marchand dit mieux ce qui a été acheté, celui du payeur ce qui a été débité.
+        if (isProcessor(known.entry)) known.entry = entry;
+        if (amount.currency === "EUR" && known.currency !== "EUR") Object.assign(known, amount);
+      }
     }
   }
   return counted.reverse();
