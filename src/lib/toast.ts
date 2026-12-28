@@ -2,11 +2,14 @@ import { useSyncExternalStore } from "react";
 
 export type ToastTone = "accent" | "success" | "warning" | "error";
 
+export type ToastAction = { label: string; run: () => void };
+
 export type ToastItem = {
   id: number;
   title: string;
   detail?: string;
   tone: ToastTone;
+  action?: ToastAction;
 };
 
 let seq = 0;
@@ -29,9 +32,9 @@ export function dismissToast(id: number) {
   emit();
 }
 
-export function toast(title: string, options?: { detail?: string; tone?: ToastTone; duration?: number }) {
+export function toast(title: string, options?: { detail?: string; tone?: ToastTone; duration?: number; action?: ToastAction }) {
   const id = ++seq;
-  const next: ToastItem = { id, title, detail: options?.detail, tone: options?.tone ?? "accent" };
+  const next: ToastItem = { id, title, detail: options?.detail, tone: options?.tone ?? "accent", action: options?.action };
   items = [...items.slice(-2), next];
   emit();
   const duration = options?.duration ?? 3200;

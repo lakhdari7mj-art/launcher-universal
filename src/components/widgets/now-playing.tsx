@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { sound, switches, type Sound } from "@/lib/pc";
 import { sampleCover } from "@/lib/samples";
+import { cn } from "@/lib/utils";
 
 /** La pochette, relue seulement quand le titre change. */
 function useCover(track: Sound["track"]) {
@@ -94,11 +95,11 @@ export function TrackControls({ now: { track, control } }: { now: NowPlaying }) 
   );
 }
 
-export function Volume({ now: { value, setVolume, mute } }: { now: NowPlaying }) {
+export function Volume({ now: { value, setVolume, mute }, small }: { now: NowPlaying; small?: boolean }) {
   if (!value || value.volume === null) return null;
   return (
-    <div className="flex items-center gap-2">
-      <Button variant="ghost" size="icon" className="-ml-2" aria-label={value.muted ? "Rétablir le son" : "Couper le son"} onClick={mute}>
+    <div className={cn("flex items-center", small ? "gap-1" : "gap-2")}>
+      <Button variant="ghost" size="icon" className={small ? "size-9" : "-ml-2"} aria-label={value.muted ? "Rétablir le son" : "Couper le son"} onClick={mute}>
         {value.muted ? <VolumeX className="size-5!" /> : <Volume2 className="size-5!" />}
       </Button>
       <input
@@ -110,7 +111,7 @@ export function Volume({ now: { value, setVolume, mute } }: { now: NowPlaying })
         onChange={(e) => setVolume(Number(e.target.value))}
         className="h-11 min-w-0 flex-1 cursor-pointer rounded-md accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
       />
-      <span className="w-13 text-right tabular-nums">{value.muted ? "Coupé" : `${value.volume} %`}</span>
+      <span className={cn("text-right tabular-nums", small ? "w-11 text-sm" : "w-13")}>{value.muted ? "Coupé" : `${value.volume} %`}</span>
     </div>
   );
 }

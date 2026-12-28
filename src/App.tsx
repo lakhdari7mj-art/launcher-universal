@@ -264,7 +264,7 @@ export default function App() {
 
   const empty =
     loaded || error ? (
-      <Card className="min-h-[430px] flex-[999_1_560px] items-start justify-center">
+      <Card className="h-full min-h-80 items-start justify-center">
         <CardTitle>{error ? "La lecture de tes jeux a échoué" : "Aucun jeu trouvé"}</CardTitle>
         <p className="max-w-[60ch] text-muted-foreground">
           {error ??
@@ -277,7 +277,7 @@ export default function App() {
         </Button>
       </Card>
     ) : (
-      <Skeleton className="min-h-[430px] flex-[999_1_560px]" />
+      <Skeleton className="h-full min-h-80 w-full" />
     );
 
   return (
@@ -359,6 +359,7 @@ export default function App() {
                       launch={play}
                       empty={empty}
                       mail={mail}
+                      agenda={agenda}
                       deals={deals}
                       shortcuts={shortcuts}
                       weather={weather}

@@ -1,27 +1,23 @@
 import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 
-import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
+import { Tile } from "@/components/widgets/tile";
 import { load, store } from "@/lib/storage";
 
-export function NotesWidget() {
+export function NotesTile() {
   const [text, setText] = useState(() => load("notepad", ""));
   return (
-    <Card>
-      <CardTitle className="min-h-11">
-        <TitleIcon icon={NotebookPen} />
-        Notes
-      </CardTitle>
+    <Tile Icon={NotebookPen} title="Notes">
       <textarea
         aria-label="Notes"
-        placeholder="Écris ici ce que tu ne veux pas oublier. C’est enregistré à mesure, sur ton PC."
+        placeholder="Ce que tu ne veux pas oublier. C’est enregistré à mesure."
         value={text}
         onChange={(e) => {
           setText(e.target.value);
           store("notepad", e.target.value);
         }}
-        className="scroll-area min-h-50 flex-1 resize-none rounded-lg field p-4 leading-relaxed outline-none select-text placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+        className="scroll-area min-h-0 flex-1 resize-none rounded-lg field px-3 py-2 text-sm leading-relaxed outline-none select-text placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
       />
-    </Card>
+    </Tile>
   );
 }

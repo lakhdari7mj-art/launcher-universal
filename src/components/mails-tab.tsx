@@ -1,5 +1,5 @@
 import { ChevronRight, CircleCheck, Inbox, ListTodo, Mail as MailIcon, Newspaper, type LucideIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import type { World } from "@/lib/tools";
@@ -7,7 +7,9 @@ import { AskMails } from "@/components/ask-mails";
 import { Avatar } from "@/components/avatar";
 import { BoxIcon, type Box } from "@/components/box-icon";
 import { ConnectMail, MailboxMenu } from "@/components/connect-mail";
+import { CheckButton } from "@/components/effects/check-button";
 import { Glider } from "@/components/effects/glider";
+import { offerUndo, SettleList, SettleRow, useSettle } from "@/components/effects/settle";
 import { CATEGORIES, ORDER } from "@/components/mail-category";
 import { Deadline, MailReader } from "@/components/mail-reader";
 import { Button } from "@/components/ui/button";
@@ -62,8 +64,19 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
   const note = state.notes[mail.id];
   const category = state.categories.get(mail.id);
   const { Icon, color } = CATEGORIES[category ?? "other"];
-  const waiting = note?.action && !state.done[mail.id] && category !== "news";
+  const { settling: leaving, mark } = useSettle();
+  // Dans « Toutes », le mail traité reste dans la liste : il glisse plus bas, coche faite.
+  const [just, setJust] = useState(false);
+  useEffect(() => {
+    if (!just) return;
+    const timer = window.setTimeout(() => setJust(false), 900);
+    return () => window.clearTimeout(timer);
+  }, [just]);
+  const settling = leaving || just;
+  const waiting = note?.action && (!state.done[mail.id] || settling) && category !== "news";
+  // L'essentiel est sur le bouton ; la coche est à côté, pas dedans.
   return (
+    <SettleRow settling={settling} layoutDependency={state.done} className="shrink-0 rounded-lg">
     <button
       type="button"
       aria-pressed={open}
@@ -88,7 +101,7 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
         </span>
         {waiting ? (
           <>
-            <strong className="mt-0.5 block text-lg leading-tight font-medium">{note.action}</strong>
+            <strong className={cn("mt-0.5 block pr-10 text-lg leading-tight font-medium", settling && "line-through opacity-70")}>{note.action}</strong>
             <span className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{note.reason ?? note.summary}</span>
             {note.deadline && <Deadline day={note.deadline} className="mt-2" />}
           </>
@@ -100,11 +113,27 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
         )}
       </span>
     </button>
+    {waiting && (
+      <CheckButton
+        settling={settling}
+        label={`C’est fait : ${note.action}`}
+        onClick={() => {
+          mark(true);
+          setJust(true);
+          state.markDone(mail.id, true);
+          offerUndo("Mail traité", note.action ?? mail.subject, () => state.markDone(mail.id, false));
+        }}
+        className="absolute top-8 right-1.5"
+      />
+    )}
+    </SettleRow>
   );
 }
 
 const Heading = ({ children }: { children: React.ReactNode }) => (
-  <h2 className="px-3 pt-2 pb-1 font-sans text-sm font-medium text-foreground/75">{children}</h2>
+  <li className="px-3 pt-2 pb-1 wide:col-span-full">
+    <h2 className="font-sans text-sm font-medium text-foreground/75">{children}</h2>
+  </li>
 );
 
 export function MailsTab({ mail: full, world, selected, onSelect }: { mail: MailState; world: World; selected: string | null; onSelect: (id: string) => void }) {
@@ -209,14 +238,18 @@ export function MailsTab({ mail: full, world, selected, onSelect }: { mail: Mail
           <div className="flex min-w-0 flex-col gap-4 panes:min-h-0 panes:flex-1 panes:flex-row">
             <section
               aria-label="Liste des mails"
-              className="glass scroll-area max-h-[55vh] min-w-0 shrink-0 rounded-xl p-2 panes:max-h-none panes:w-[clamp(320px,30%,430px)]"
+              className="glass scroll-area max-h-[55vh] min-w-0 shrink-0 rounded-xl p-2 panes:max-h-none panes:w-[clamp(320px,30%,430px)] wide:w-auto wide:flex-[1.1]"
             >
               {/* Chaque vue arrive d'un bloc : la liste est lue souvent, elle ne doit pas faire attendre. */}
               <div key={view} className="rise flex flex-col gap-1 [--from:6px]">
-                {view === "all" && urgent.length > 0 && <Heading>À traiter</Heading>}
-                {urgent.map(row)}
-                {view === "all" && urgent.length > 0 && others.length > 0 && <Heading>Le reste</Heading>}
-                {others.map(row)}
+                <ul className="flex flex-col gap-1 wide:grid wide:grid-cols-[repeat(auto-fill,minmax(360px,1fr))] wide:content-start">
+                  <SettleList>
+                    {view === "all" && urgent.length > 0 && <Heading key="todo">À traiter</Heading>}
+                    {urgent.map(row)}
+                    {view === "all" && urgent.length > 0 && others.length > 0 && <Heading key="rest">Le reste</Heading>}
+                    {others.map(row)}
+                  </SettleList>
+                </ul>
                 {view === "todo" && todo.length === 0 && (
                   <p className="flex flex-col items-center gap-3 px-6 py-12 text-center text-foreground/80">
                     <CircleCheck aria-hidden strokeWidth={1.5} className="size-10 text-[#9fe0b4]" />
@@ -243,7 +276,7 @@ export function MailsTab({ mail: full, world, selected, onSelect }: { mail: Mail
               </div>
             </section>
             {open && (
-              <article ref={article} className="glass min-w-0 flex-1 overflow-hidden rounded-xl select-text">
+              <article ref={article} className="glass min-w-0 flex-1 overflow-hidden rounded-xl select-text wide:max-w-[1500px]">
                 <MailReader key={open.id} mail={open} state={state} />
               </article>
             )}

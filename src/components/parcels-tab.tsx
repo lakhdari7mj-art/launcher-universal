@@ -1,9 +1,11 @@
 import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Truck, Undo2, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { Avatar } from "@/components/avatar";
 import { ConnectMail } from "@/components/connect-mail";
+import { offerUndo, settled, SettleList, SettleRow, Tick, useSettle } from "@/components/effects/settle";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,13 +36,14 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
     const timer = window.setTimeout(() => setCopied(false), 1600);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  const state = stateOf(parcel);
+  const { settling, mark } = useSettle();
+  const state = settling ? "delivered" : stateOf(parcel);
   const sure = parcel.received && !parcel.presumed;
   // « À retirer » est au même point du chemin que « En livraison ».
   const step = STEPS.indexOf(state === "pickup" ? "arriving" : state);
   const day = parcel.day && !parcel.received ? formatDay(parcel.day) : null;
   return (
-    <li className={cn("tile relative flex flex-col gap-4 rounded-xl p-4.5", parcel.received && "opacity-75")}>
+    <SettleRow settling={settling} className={cn("tile flex flex-col gap-4 rounded-xl p-4.5", parcel.received && "*:opacity-75")}>
       <div className="flex items-start gap-3">
         <Avatar name={parcel.name} address={parcel.address} />
         <button type="button" onClick={() => onOpen(parcel.last)} className={cn("min-w-0 flex-1 cursor-pointer rounded-sm text-left after:absolute after:inset-0 after:rounded-xl", FOCUS)}>
@@ -54,9 +57,21 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
           className="relative z-10 -mt-1.5 -mr-1.5 size-9"
           aria-label={sure ? `Pas encore reçu : ${parcel.name}` : `Reçu : ${parcel.name}`}
           title={sure ? "Pas encore reçu" : "Je l’ai reçu"}
-          onClick={() => onReceive(!sure)}
+          onClick={() => {
+            mark(!sure);
+            onReceive(!sure);
+            if (!sure) offerUndo("Colis reçu", parcel.name, () => onReceive(false));
+          }}
         >
-          {sure ? <Undo2 /> : <Check />}
+          {settling ? (
+            <span className="tick-pop grid size-7 place-items-center rounded-full bg-[#5ce0b8] text-[#06231a]">
+              <Tick drawn />
+            </span>
+          ) : sure ? (
+            <Undo2 />
+          ) : (
+            <Check />
+          )}
         </Button>
       </div>
       <div className="mt-auto">
@@ -66,7 +81,8 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
         </p>
         <div aria-hidden className="mt-2 flex gap-1.5">
           {STEPS.map((name, i) => (
-            <span key={name} className={cn("h-1.5 flex-1 rounded-full", i <= step ? "bg-live" : "bg-white/12")} />
+            <span key={name} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-300", settling ? "bg-[#5ce0b8]" : i <= step ? "bg-live" : "bg-white/12")}
+              style={settling ? { transitionDelay: `${i * 70}ms` } : undefined} />
           ))}
         </div>
       </div>
@@ -89,7 +105,7 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
           {copied ? <Check aria-hidden className="size-4 shrink-0" /> : <Copy aria-hidden className="size-4 shrink-0" />}
         </button>
       )}
-    </li>
+    </SettleRow>
   );
 }
 
@@ -99,6 +115,7 @@ const SCROLL = "xl:scroll-area xl:min-h-0 xl:flex-1";
 export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail: (id: string) => void }) {
   const onOpen: Open = (entry) => (state.inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
   const packets = useMemo(() => parcels(state.ledger, state.received), [state.ledger, state.received]);
+  const still = useReducedMotionConfig();
   const waiting = packets.filter((p) => !p.received).length;
   return (
     <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
@@ -120,26 +137,32 @@ export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail
       ) : packets.length > 0 ? (
           // Comme un trajet : une colonne par étape quand la place le permet.
           <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
+            <AnimatePresence initial={false}>
             {(Object.keys(STATES) as Delivery[]).map((step) => {
               const list = packets.filter((p) => stateOf(p) === step);
               const { title, Icon, color } = STATES[step];
               return (
                 list.length > 0 && (
-                  <Card key={step} aria-label={title} className="gap-3 rounded-2xl p-4 xl:min-h-0 xl:max-w-120 xl:flex-1">
+                  <motion.div key={step} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={settled(still)} className="flex min-w-0 flex-col xl:min-h-0 xl:max-w-120 xl:flex-1 wide:max-w-none wide:flex-[1_1_0]">
+                  <Card aria-label={title} className="gap-3 rounded-2xl p-4 xl:min-h-0 xl:flex-1">
                     <h2 className="flex items-center gap-3 px-1 text-lg">
                       <TitleIcon icon={Icon} tint={color} />
                       <span className="flex-1">{title}</span>
                       <span className="text-base text-foreground/75 tabular-nums">{list.length}</span>
                     </h2>
-                    <ul className={cn("grid content-start gap-3 max-xl:sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]", SCROLL)}>
+                    <ul className={cn("grid content-start gap-3 max-xl:sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))] wide:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]", SCROLL)}>
+                      <SettleList>
                       {list.map((p) => (
                         <ParcelCard key={p.ids[0]} parcel={p} onOpen={onOpen} onReceive={(is) => state.receive(p.ids, is)} />
                       ))}
+                      </SettleList>
                     </ul>
                   </Card>
+                  </motion.div>
                 )
               );
             })}
+            </AnimatePresence>
           </div>
         ) : (
           <p className="m-auto flex max-w-[36ch] flex-col items-center gap-3 py-10 text-center text-foreground/80">

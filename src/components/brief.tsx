@@ -1,15 +1,17 @@
-import { ChevronRight, Moon, Sun, Sunrise } from "lucide-react";
+import { Moon, Sun, Sunrise } from "lucide-react";
 
 import { AiStatus } from "@/components/ai-status";
 import { Avatar } from "@/components/avatar";
+import { CheckButton } from "@/components/effects/check-button";
 import { ConnectMail } from "@/components/connect-mail";
 import type { DealsState } from "@/components/deals";
+import { offerUndo, SettleList, SettleRow, useSettle } from "@/components/effects/settle";
 import { SceneArt } from "@/components/game-art";
 import { Card, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
 import { formatDealEnd, formatPrice } from "@/lib/format";
-import type { MailState } from "@/lib/mails";
+import type { Mail, MailState } from "@/lib/mails";
 import { cn } from "@/lib/utils";
 
 /** Le matin, la journée, le soir : une icône et une lueur. */
@@ -20,21 +22,24 @@ function moment(hour = new Date().getHours()) {
 }
 
 const ROW =
-  "press flex w-full cursor-pointer items-center gap-3.5 rounded-xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
+  "press flex w-full cursor-pointer items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
 export function Brief({
   mail,
   deals,
   onOpenMail,
+  max = 4,
   className,
 }: {
   mail: MailState;
   deals: DealsState;
   onOpenMail: (id: string) => void;
+  /** Lignes montrées, mails à traiter compris. */
+  max?: number;
   className?: string;
 }) {
-  const { inbox, notes, todo, useful, ai } = mail;
-  const recent = useful.filter((m) => !todo.includes(m)).slice(0, Math.max(0, 4 - todo.length));
+  const { inbox, todo, useful, ai } = mail;
+  const recent = useful.filter((m) => !todo.includes(m)).slice(0, Math.max(0, max - todo.length));
   const unread = useful.filter((m) => m.unread).length;
   const connected = mail.connected !== false;
   const reading = !inbox || ai.status === "working";
@@ -56,72 +61,59 @@ export function Brief({
           : "Tu es à jour dans tes mails.";
 
   return (
-    <Card className={cn("isolate gap-5 overflow-hidden rounded-2xl p-6", className)}>
+    <Card className={cn("isolate gap-3 overflow-hidden rounded-2xl p-5", className)}>
       <div
         aria-hidden
         className="absolute -top-28 -right-24 -z-10 size-80 rounded-full"
         style={{ background: `radial-gradient(closest-side, rgb(${glow} / 0.15), transparent)` }}
       />
-      <header className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-3 text-lg">
-          <TitleIcon icon={Sunrise} tint={`rgb(${glow})`} />
-          Ton point du jour
-        </h2>
-        <Icon aria-hidden strokeWidth={1.6} className="size-7" style={{ color: `rgb(${glow})` }} />
+      <header className="flex shrink-0 items-center gap-3">
+        <TitleIcon icon={Icon} tint={`rgb(${glow})`} />
+        <h2 className="text-lg">Ton point du jour</h2>
       </header>
       {!connected ? (
         <>
-          <p className="text-lg">Connecte ta boîte mail pour voir ici ce que tes mails attendent de toi.</p>
+          <p>Connecte ta boîte mail pour voir ici ce que tes mails attendent de toi.</p>
           <ConnectMail mail={mail} />
         </>
       ) : (
         <>
-          <p className="flex items-center gap-4">
-            {inbox && count > 0 && <span className="text-[64px] leading-[0.85] font-light tracking-[-0.04em]">{count}</span>}
-            <span className="max-w-[20ch] text-lg leading-snug">{text}</span>
+          <p className="flex shrink-0 items-center gap-3">
+            {inbox && count > 0 && <span className="text-[44px] leading-[0.85] font-light tracking-[-0.04em] tabular-nums">{count}</span>}
+            <span className="leading-snug">{text}</span>
           </p>
-          {!inbox && <Skeleton className="h-16 bg-secondary" />}
-          {todo.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {todo.slice(0, 3).map((m, i) => (
-                <li key={m.id} className="rise" style={{ "--i": i + 1 } as React.CSSProperties}>
-                  <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "control group p-3")}>
-                    <Avatar name={m.from} address={m.address} />
-                    <span className="min-w-0 flex-1">
-                      <strong className="line-clamp-2 font-semibold">{notes[m.id].action}</strong>
-                      <span className="line-clamp-2 text-sm text-foreground/80">{notes[m.id].reason ?? notes[m.id].summary}</span>
-                    </span>
-                    <ChevronRight
-                      aria-hidden
-                      className="size-5 shrink-0 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {recent.length > 0 && (
-            <section>
-              <h3 className="mb-1.5 text-sm font-normal text-foreground/75">
-                {todo.length > 0 ? "Les autres derniers mails" : "Les derniers mails"}
-              </h3>
-              <ul className="-mx-2">
-                {recent.map((m) => (
-                  <li key={m.id}>
-                    <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "px-2 py-1.5 hover:bg-secondary")}>
-                      <Avatar name={m.from} address={m.address} className="size-8 text-base" />
-                      <span className="min-w-0 flex-1 truncate">
-                        <span className="font-medium">{m.from}</span>
-                        <span className="ml-2 text-foreground/75">{m.subject}</span>
-                      </span>
-                      {m.unread && <span role="img" aria-label="Non lu" className="size-2 shrink-0 rounded-full bg-primary" />}
-                    </button>
-                  </li>
+          <div className="scroll-area -mx-2 flex min-h-0 flex-1 flex-col gap-3 px-2">
+            {!inbox && <Skeleton className="h-16 shrink-0 bg-secondary" />}
+            <ul className="flex flex-col gap-2 empty:hidden">
+              <SettleList>
+                {todo.slice(0, Math.max(5, max)).map((m) => (
+                  <Todo key={m.id} mail={m} state={mail} onOpen={() => onOpenMail(m.id)} />
                 ))}
-              </ul>
-            </section>
-          )}
-          {(ai.status !== "idle" || todo.length === 0) && <AiStatus mail={mail} className="text-foreground/75" />}
+              </SettleList>
+            </ul>
+            {recent.length > 0 && (
+              <section>
+                <h3 className="mb-1 text-sm font-normal text-foreground/75">
+                  {todo.length > 0 ? "Les autres derniers mails" : "Les derniers mails"}
+                </h3>
+                <ul className="-mx-2">
+                  {recent.map((m) => (
+                    <li key={m.id}>
+                      <button type="button" onClick={() => onOpenMail(m.id)} className={cn(ROW, "px-2 py-1.5 hover:bg-secondary")}>
+                        <Avatar name={m.from} address={m.address} className="size-7 text-sm" />
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                          <span className="font-medium">{m.from}</span>
+                          <span className="ml-2 text-foreground/75">{m.subject}</span>
+                        </span>
+                        {m.unread && <span role="img" aria-label="Non lu" className="size-2 shrink-0 rounded-full bg-primary" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {(ai.status !== "idle" || todo.length === 0) && <AiStatus mail={mail} className="text-sm text-foreground/75" />}
+          </div>
         </>
       )}
       {deal && (
@@ -132,9 +124,9 @@ export function Brief({
             e.preventDefault();
             openLink(deal.url);
           }}
-          className={cn(ROW, "mt-auto border-t border-white/10 pt-5 rounded-none")}
+          className={cn(ROW, "mt-auto shrink-0 rounded-none border-t border-white/10 pt-3")}
         >
-          <span className="block h-14 w-22 shrink-0 overflow-hidden rounded-md bg-secondary">
+          <span className="block h-10 w-16 shrink-0 overflow-hidden rounded-md bg-secondary">
             {deal.image ? (
               <img
                 src={deal.image}
@@ -149,11 +141,10 @@ export function Brief({
             )}
           </span>
           <span className="min-w-0 flex-1 text-sm">
-            <span className="block text-foreground/80">{deal.percent === 100 ? "Offert en ce moment" : "Meilleure promo du moment"}</span>
-            <strong className="block truncate text-lg leading-tight font-medium">{deal.name}</strong>
-            <span className="block text-foreground/80">
+            <strong className="block truncate font-medium">{deal.name}</strong>
+            <span className="block truncate text-foreground/80">
               <strong className="mr-2 font-semibold text-ring">
-                {deal.percent === 100 ? "Gratuit" : `${formatPrice(deal.price, deal.currency)}, -${deal.percent} %`}
+                {deal.percent === 100 ? "Offert" : `${formatPrice(deal.price, deal.currency)}, -${deal.percent} %`}
               </strong>
               {formatDealEnd(deal.ends)}
             </span>
@@ -161,5 +152,32 @@ export function Brief({
         </a>
       )}
     </Card>
+  );
+}
+
+/** Un mail à traiter : le rond le coche, le reste l'ouvre. */
+function Todo({ mail, state, onOpen }: { mail: Mail; state: MailState; onOpen: () => void }) {
+  const { settling, mark } = useSettle();
+  const note = state.notes[mail.id];
+  return (
+    <SettleRow settling={settling} className="control flex items-center rounded-xl">
+      <CheckButton
+        settling={settling}
+        label={`C’est fait : ${note.action}`}
+        onClick={() => {
+          mark(true);
+          state.markDone(mail.id, true);
+          offerUndo("Mail traité", note.action ?? mail.subject, () => state.markDone(mail.id, false));
+        }}
+        className="ml-1.5"
+      />
+      <button type="button" onClick={onOpen} className={cn(ROW, "min-w-0 flex-1 py-2.5 pr-3")}>
+        <span className="min-w-0 flex-1">
+          <strong className={cn("line-clamp-2 leading-snug font-medium", settling && "line-through opacity-70")}>{note.action}</strong>
+          <span className="block truncate text-sm text-foreground/75">{note.reason ?? mail.from}</span>
+        </span>
+        <Avatar name={mail.from} address={mail.address} className="size-8 text-sm" />
+      </button>
+    </SettleRow>
   );
 }

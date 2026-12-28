@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { BoxIcon } from "@/components/box-icon";
 import { BorderBeam } from "@/components/effects/border-beam";
+import { Tick } from "@/components/effects/settle";
 import { MailBody } from "@/components/mail-body";
 import { CategoryMenu } from "@/components/mail-category";
 import { Button } from "@/components/ui/button";
@@ -86,9 +87,11 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
       </section>
     );
   const isDone = done[mail.id];
+  // La lueur ne passe que si la personne vient de cliquer, pas en rouvrant un mail déjà traité.
+  const [justDone, setJustDone] = useState(false);
   const facts = note.amount || note.order || note.parcel || note.date;
   return (
-    <section className="flex shrink-0 flex-col gap-4 rounded-xl bg-primary/12 px-5 py-4 shadow-[inset_0_0_0_1px_rgb(170_214_255/0.14)]">
+    <section className="relative flex shrink-0 flex-col gap-4 rounded-xl bg-primary/12 px-5 py-4 shadow-[inset_0_0_0_1px_rgb(170_214_255/0.14)]">
       <p className="flex gap-2.5 text-lg leading-snug">
         <Sparkles aria-label="Résumé par l’IA" className="mt-1 size-4.5 shrink-0 text-ring" />
         {note.summary}
@@ -100,6 +103,11 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
               <strong className={cn("text-xl leading-tight font-medium", isDone && "text-foreground/60 line-through")}>
                 {note.action}
               </strong>
+              {justDone && isDone && (
+                <span className="tick-pop order-first grid size-7 place-items-center rounded-full bg-[#5ce0b8] text-[#06231a]">
+                  <Tick drawn className="size-4.5" />
+                </span>
+              )}
               {note.deadline && !isDone && <Deadline day={note.deadline} />}
             </p>
             {note.reason && !isDone && <p className="mt-1 text-foreground/80">{note.reason}</p>}
@@ -107,13 +115,17 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
           <Button
             variant={isDone ? "ghost" : "default"}
             title="Coché dans l’app seulement, rien ne change dans ta boîte mail"
-            onClick={() => markDone(mail.id, !isDone)}
+            onClick={() => {
+              setJustDone(!isDone);
+              markDone(mail.id, !isDone);
+            }}
           >
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Remettre à traiter" : "C’est fait"}
           </Button>
         </div>
       )}
+      {justDone && isDone && <span aria-hidden className="settle-glow" />}
       {facts && (
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5">
           {note.amount && <Fact Icon={Euro} label="Montant" value={note.amount} />}

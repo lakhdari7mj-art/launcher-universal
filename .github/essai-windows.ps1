@@ -104,7 +104,11 @@ Save-Screen "pc.png"
 "--- PC ---"
 Find-Text "Disque C:"
 if ($pcText -notmatch "Disque C:") { throw "Les mesures du PC ne s'affichent pas" }
+# Les raccourcis sont sur l'accueil.
+Open-Tab "Accueil"
+$null = Find-Text "(?m)^Ajouter$"
 $add = Find-Button "^Ajouter$" | Select-Object -First 1
+if (-not $add) { throw "Le bouton Ajouter des raccourcis est introuvable" }
 $add.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 $null = Find-Text "(?m)^Ajouter (?!un raccourci)"
 Start-Sleep 3
@@ -119,6 +123,8 @@ if ($saved -notmatch '"kind":"app"') { throw "Le raccourci n'est pas enregistré
 Find-Button "^Fermer$" | Select-Object -Last 1 | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 Start-Sleep 2
 if ($app.HasExited) { throw "Fermer le choix a fermé l'app" }
+Open-Tab "PC"
+Start-Sleep 2
 $before = $app.TotalProcessorTime; Start-Sleep 20; $app.Refresh()
 "Processeur pris par l'app, onglet PC ouvert : $([math]::Round(($app.TotalProcessorTime - $before).TotalMilliseconds / 200, 2)) % d'un cœur"
 

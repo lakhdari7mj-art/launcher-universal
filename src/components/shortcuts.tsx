@@ -52,7 +52,7 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
     attempt(shortcuts.arrange(next));
   };
   return (
-    <Card className={cn("rounded-2xl p-6", className)}>
+    <Card className={cn("gap-1.5 rounded-2xl p-5 pt-4", className)}>
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={Rocket} />

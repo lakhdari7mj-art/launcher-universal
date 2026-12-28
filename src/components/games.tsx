@@ -55,18 +55,22 @@ export function GameHero({
   game,
   launch,
   onDetails,
+  compact,
   className,
 }: {
   game: Game;
   launch: Launch;
   onDetails: (game: Game) => void;
+  /** Dans une petite place : le nom moins grand, les lignes plus serrées. */
+  compact?: boolean;
   className?: string;
 }) {
   const played = game.playtimeMinutes ? `${formatPlaytime(game.playtimeMinutes)} de jeu` : null;
   return (
     <section
       className={cn(
-        "relative isolate flex min-h-[430px] min-w-0 flex-col justify-end gap-6 overflow-hidden rounded-2xl p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)] sm:p-7",
+        "relative isolate flex min-w-0 flex-col justify-end gap-6 overflow-hidden rounded-2xl p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.8)]",
+        compact ? "min-h-80 lg:min-h-0 sm:p-6" : "min-h-[430px] sm:p-7",
         className,
       )}
     >
@@ -84,7 +88,7 @@ export function GameHero({
       <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-5">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
-          <h2 className="text-[clamp(36px,4.2vw,56px)] leading-[1.04] font-light tracking-[-0.025em] text-balance break-words">{game.name}</h2>
+          <h2 className={cn("leading-[1.04] font-light tracking-[-0.025em] text-balance break-words", compact ? "text-[clamp(30px,2.7vw,60px)]" : "text-[clamp(36px,4.2vw,56px)]")}>{game.name}</h2>
           <p className="mt-2 flex items-center gap-2 text-foreground/85">
             <StoreIcon store={game.store} />
             {game.store}
@@ -120,7 +124,7 @@ export function GameGrid({
     <div
       className={cn(
         "grid gap-4",
-        info === "last" ? "grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))]",
+        info === "last" ? "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] wide:grid-cols-[repeat(auto-fill,minmax(330px,1fr))]",
       )}
     >
       <AnimatePresence mode="popLayout" initial={false}>

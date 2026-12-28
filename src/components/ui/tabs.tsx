@@ -34,7 +34,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("rise mx-auto flex h-full w-full max-w-[2000px] flex-col gap-5 outline-none data-[state=inactive]:hidden", className)}
+      className={cn("rise flex h-full w-full flex-col gap-5 outline-none data-[state=inactive]:hidden", className)}
       {...props}
     />
   );
