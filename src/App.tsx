@@ -201,7 +201,7 @@ export default function App() {
                     <PurchasesTab state={mail} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="chat">
-                    <ChatTab chat={chat} run={run} facts={{ games, mail, agenda: agenda.moments, deals: deals.deals, weather }} />
+                    <ChatTab chat={chat} run={run} facts={{ games, mail, agenda: agenda.moments, deals: deals.deals, owned: deals.owned, weather }} />
                   </TabsContent>
                 </main>
               </div>

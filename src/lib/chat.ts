@@ -13,7 +13,7 @@ import { expenses, month, parcels } from "./purchases";
 import { next, subscriptions } from "./subscriptions";
 import { sampleAnswer } from "./samples";
 import { localDay } from "./planning";
-import type { AiTrouble } from "./tonight";
+import type { AiTrouble } from "./trouble";
 import { sky, type WeatherState } from "./weather";
 
 export type Facts = {
@@ -22,12 +22,15 @@ export type Facts = {
   mail: Pick<MailState, "inbox" | "useful" | "todo" | "notes" | "done" | "tasks" | "ledger" | "received" | "manual" | "hidden">;
   agenda: Moment[];
   deals: Deal[] | null;
+  /** Jeux achetés mais pas installés. */
+  owned?: string[];
   weather: Pick<WeatherState, "city" | "weather">;
   perf: Perf | null;
   programs: Program[] | null;
 };
 
 const MAX_GAMES = 60;
+const MAX_OWNED = 60;
 const MAX_MAILS = 25;
 const MAX_TASKS = 25;
 const MAX_MOMENTS = 25;
@@ -40,7 +43,7 @@ const PERIOD = { week: "par semaine", month: "par mois", quarter: "par trimestre
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** Ce que l'app sait, en texte pour l'IA. Le plus utile d'abord : la fin est coupée si c'est trop long. */
-export function describe({ now, games, mail, agenda, deals, weather, perf, programs }: Facts): string {
+export function describe({ now, games, mail, agenda, deals, owned, weather, perf, programs }: Facts): string {
   const parts = [`Nous sommes le ${formatReceived(now.getTime() / 1000)}, il est ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`];
   const section = (title: string, lines: string[], none: string) => parts.push(`## ${title}\n${lines.length ? lines.map((l) => `- ${l}`).join("\n") : none}`);
 
@@ -116,6 +119,7 @@ export function describe({ now, games, mail, agenda, deals, weather, perf, progr
     ),
     "Aucun jeu trouvé.",
   );
+  if (owned?.length) section("Jeux que la personne a déjà, mais qui ne sont pas installés", [owned.slice(0, MAX_OWNED).join(", ")], "");
   if (deals?.length) section("Promos du moment", deals.slice(0, MAX_DEALS).map((d) => [`${d.name} (${d.store})`, d.percent === 100 ? "offert" : `${formatPrice(d.price, d.currency)}, -${d.percent} %`, formatDealEnd(d.ends, now)].filter(Boolean).join(", ")), "");
   if (weather.weather && weather.city)
     section(

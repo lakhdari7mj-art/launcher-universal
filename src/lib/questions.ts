@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import { sampleTotal, sampleParcel } from "./samples";
-import type { AiTrouble } from "./tonight";
+import type { AiTrouble } from "./trouble";
 
 export type Source = { id: string; from: string; subject: string; date: number; link: string };
 export type Amount = { label: string; value: number; repeated: boolean; source: Source };

@@ -11,7 +11,7 @@ import { confirmation, said, type Action } from "@/lib/actions";
 import { describe, type ChatState, type Facts } from "@/lib/chat";
 import { Running } from "@/lib/motion";
 import { perf, programs } from "@/lib/pc";
-import type { AiTrouble as Trouble } from "@/lib/tonight";
+import type { AiTrouble as Trouble } from "@/lib/trouble";
 
 const IDEAS = [
   [ListTodo, "Qu’est-ce que je dois faire cette semaine ?"],

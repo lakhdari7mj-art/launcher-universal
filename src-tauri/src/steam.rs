@@ -68,6 +68,15 @@ pub fn play_history(root: &Path) -> HashMap<u64, Played> {
         .unwrap_or_default()
 }
 
+/// Les jeux de la bibliothèque, installés ou non : ceux déjà lancés, et ceux dont Steam garde la fiche ou les images.
+pub fn library(root: &Path) -> HashSet<u64> {
+    let named = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| e.path().file_stem()?.to_str()?.parse::<u64>().ok()).collect::<Vec<_>>();
+    let mut ids: HashSet<u64> = play_history(root).into_keys().collect();
+    ids.extend(named(root.join("appcache/librarycache")));
+    ids.extend(account(root).map(|user| named(user.join("config/librarycache"))).unwrap_or_default());
+    ids
+}
+
 pub fn achievements(root: &Path) -> Vec<Achievements> {
     let file = account(root).map(|user| user.join("config/librarycache/achievement_progress.json"));
     let json = file.and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -170,6 +179,10 @@ mod tests {
         write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
         write(root.join("appcache/librarycache/20_header.jpg"), "x");
         write(root.join("appcache/librarycache/10/def/library_capsule.jpg"), "x");
+
+        write(root.join("userdata/1/config/librarycache/1203620.json"), "[]");
+        write(root.join("userdata/1/config/librarycache/achievement_progress.json"), "{}");
+        assert_eq!(library(root), HashSet::from([10, 1203620]));
 
         assert_eq!(steam_id(root), Some(76561197960265729));
         let mut found = games(root);

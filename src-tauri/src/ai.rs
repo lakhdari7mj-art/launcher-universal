@@ -9,18 +9,11 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
 const MODEL: &str = "gemma4:12b";
 
-/// Un jeu proposé, et pourquoi.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Pick {
-    pub id: String,
-    pub reason: String,
-}
-
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum Outcome {
     Done(crate::notes::Note),
-    Picked { picks: Vec<Pick> },
+    Found { games: Vec<crate::finder::Suggestion> },
     Answered(crate::questions::Answer),
     /// Le chat a fini, ou la personne l'a arrêté.
     Said,

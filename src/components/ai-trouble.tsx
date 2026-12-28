@@ -1,4 +1,4 @@
-import type { AiTrouble as Trouble } from "@/lib/tonight";
+import type { AiTrouble as Trouble } from "@/lib/trouble";
 
 /** Pourquoi l'IA n'a pas répondu, et quoi faire. */
 export function AiTrouble({ trouble }: { trouble: Trouble }) {

@@ -7,11 +7,13 @@ mod cleanup;
 mod com;
 mod deals;
 mod details;
+mod finder;
 mod games;
 mod http;
 mod mail;
 mod media;
 mod notes;
+mod owned;
 mod outlook;
 mod perf;
 mod power;
@@ -22,7 +24,6 @@ mod stats;
 mod steam;
 mod switches;
 mod times;
-mod tonight;
 mod upcoming;
 mod vdf;
 mod weather;
@@ -39,7 +40,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{ipc::{Channel, Response}, Manager, State};
 use wishlist::{Settings, Wish};
@@ -180,7 +181,7 @@ fn browse(url: &str) -> Result<(), String> {
 #[tauri::command(async)]
 fn get_deals(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<deals::Deal>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    deals::fetch(&games, &cache_file(&app, "genres.json")?, now())
+    deals::fetch(&games, &known(&app, &games)?, &cache_file(&app, "genres.json")?, now())
 }
 
 #[tauri::command(async)]
@@ -188,14 +189,65 @@ fn get_details(id: String, app: tauri::AppHandle, found: State<Found>) -> Result
     details::fetch(&found.game(&id)?, &cache_file(&app, "fiches.json")?, now())
 }
 
-/// Les fiches manquantes sont cherchées pendant quelques secondes au plus : l'IA connaît déjà la plupart des jeux.
+const OWNED: &str = "possedes.json";
+
+/// Nom et image de jeux Steam, gardés sur le disque. Sans internet, les nouveaux restent sans nom.
+fn titled(app: &tauri::AppHandle, ids: &[u64]) -> Result<HashMap<u64, stats::Title>, String> {
+    let file = cache_file(app, "titres.json")?;
+    let mut known: HashMap<u64, stats::Title> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let missing: Vec<u64> = ids.iter().copied().filter(|id| !known.contains_key(id)).collect();
+    if let Some(new) = (!missing.is_empty()).then(|| wishlist::titles(&missing)).and_then(Result::ok) {
+        known.extend(new);
+        if let Ok(bytes) = serde_json::to_vec(&known) {
+            let _ = wishlist::replace(&file, &bytes);
+        }
+    }
+    known.retain(|id, _| ids.contains(id));
+    Ok(known)
+}
+
+/// Les jeux Steam déjà lancés qui ne sont plus installés, du plus au moins joué.
+fn elsewhere(app: &tauri::AppHandle, installed: &[Game]) -> Result<Vec<String>, String> {
+    let Some(root) = steam::root() else { return Ok(Vec::new()) };
+    let mut played: Vec<_> = steam::play_history(&root).into_iter().filter(|(id, _)| installed.iter().all(|g| g.id != format!("steam:{id}"))).collect();
+    played.sort_by_key(|(_, p)| std::cmp::Reverse(p.total));
+    let ids: Vec<u64> = played.into_iter().map(|(id, _)| id).collect();
+    let mut titles = titled(app, &ids)?;
+    Ok(ids.iter().filter_map(|id| Some(titles.remove(id)?.name)).collect())
+}
+
+fn known(app: &tauri::AppHandle, installed: &[Game]) -> Result<owned::Known, String> {
+    let steam = steam::root().map(|root| steam::library(&root)).unwrap_or_default();
+    Ok(owned::Known::new(installed, steam, &elsewhere(app, installed)?, &owned::marks(&cache_file(app, OWNED)?)))
+}
+
+/// Les noms des jeux possédés mais pas installés, pour le chat.
 #[tauri::command(async)]
-fn tonight(minutes: u32, mood: String, wish: String, app: tauri::AppHandle, found: State<Found>) -> Result<ai::Outcome, String> {
+fn get_owned(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<String>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    let cache = cache_file(&app, "fiches.json")?;
-    let deadline = Instant::now() + Duration::from_secs(8);
-    let describe = |game: &Game| if Instant::now() < deadline { details::fetch(game, &cache, now()).ok().flatten() } else { details::saved(game, &cache) };
-    Ok(tonight::choose(&games, minutes, &mood, &wish, now(), describe))
+    let mut names = elsewhere(&app, &games)?;
+    for mark in owned::marks(&cache_file(&app, OWNED)?) {
+        if !names.contains(&mark.name) {
+            names.push(mark.name);
+        }
+    }
+    Ok(names)
+}
+
+/// « Je l'ai déjà », ou son annulation.
+#[tauri::command(async)]
+fn own_game(id: Option<u64>, name: String, owned: bool, app: tauri::AppHandle) -> Result<(), String> {
+    owned::mark(&cache_file(&app, OWNED)?, owned::Mark { id, name: name.chars().take(200).collect() }, owned)
+}
+
+/// Des jeux du magasin Steam que la personne n'a pas. `seen` : ceux déjà proposés pour cette demande.
+#[tauri::command(async)]
+fn find_games(wish: String, seen: Vec<u64>, app: tauri::AppHandle, found: State<Found>) -> Result<ai::Outcome, String> {
+    let games = found.0.lock().map_err(|e| e.to_string())?.clone();
+    let mut loved: Vec<&Game> = games.iter().collect();
+    loved.sort_by_key(|g| std::cmp::Reverse(g.playtime_minutes.unwrap_or(0)));
+    let loved: Vec<String> = loved.iter().take(6).map(|g| g.name.clone()).chain(elsewhere(&app, &games)?.into_iter().take(4)).collect();
+    Ok(finder::find(&wish, &loved, &known(&app, &games)?, &seen, &cache_file(&app, "etiquettes.json")?, || ai::playing(&games)))
 }
 
 /// `offset` : décalage de l'heure du PC, en minutes. `None` sans compte Steam sur ce PC.
@@ -210,19 +262,9 @@ fn get_stats(offset: i64, app: tauri::AppHandle, found: State<Found>) -> Result<
     journal.save(&file)?;
     let mut stats = journal.stats(&played, steam::achievements(&root));
 
-    let titles = cache_file(&app, "titres.json")?;
-    let mut known: HashMap<u64, stats::Title> = std::fs::read(&titles).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let here: Vec<String> = found.0.lock().map_err(|e| e.to_string())?.iter().map(|g| g.id.clone()).collect();
     let others: Vec<u64> = stats.ids().into_iter().filter(|id| !here.contains(&format!("steam:{id}"))).collect();
-    let missing: Vec<u64> = others.iter().copied().filter(|id| !known.contains_key(id)).collect();
-    // Sans internet, ces jeux restent sans nom et les chiffres s'affichent quand même.
-    if let Some(new) = (!missing.is_empty()).then(|| wishlist::titles(&missing)).and_then(Result::ok) {
-        known.extend(new);
-        if let Ok(bytes) = serde_json::to_vec(&known) {
-            let _ = wishlist::replace(&titles, &bytes);
-        }
-    }
-    stats.others = known.into_iter().filter(|(id, _)| others.contains(id)).collect();
+    stats.others = titled(&app, &others)?;
     Ok(Some(stats))
 }
 
@@ -261,7 +303,7 @@ fn disconnect_igdb() -> Result<(), String> {
 fn get_upcoming(app: tauri::AppHandle, found: State<Found>) -> Result<Vec<upcoming::Release>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
     let cache = cache_file(&app, "fiches.json")?;
-    upcoming::fetch(&upcoming::favourites(&games, |g| details::steam_page(g, &cache)), steam::root().as_deref().and_then(steam::steam_id), now())
+    upcoming::fetch(&upcoming::favourites(&games, |g| details::steam_page(g, &cache)), steam::root().as_deref().and_then(steam::steam_id), &known(&app, &games)?, now())
 }
 
 const WISHES: &str = "souhaits.json";
@@ -924,7 +966,9 @@ pub fn run() {
             summarize,
             get_older_mails,
             ask_mails,
-            tonight,
+            find_games,
+            get_owned,
+            own_game,
             chat,
             read_order,
             stop_chat,

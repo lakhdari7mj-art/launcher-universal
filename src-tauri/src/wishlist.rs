@@ -85,7 +85,7 @@ fn wished(json: &Value) -> Option<Vec<u64>> {
 }
 
 /// Steam écrit certains nombres comme du texte.
-fn cents(value: &Value) -> Option<f64> {
+pub fn cents(value: &Value) -> Option<f64> {
     value.as_f64().or_else(|| value.as_str()?.parse().ok()).map(|c| c / 100.0)
 }
 
@@ -125,14 +125,23 @@ pub fn get(agent: &ureq::Agent, method: &str, parameter: &str, value: &str) -> R
     request.call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())
 }
 
+/// Ce qu'il faut pour présenter un jeu : image, date, étiquettes, avis et description.
+pub fn full() -> Value {
+    json!({ "include_assets": true, "include_release": true, "include_tag_count": 20, "include_reviews": true, "include_basic_info": true })
+}
+
 /// Les fiches courtes du magasin, dans l'ordre demandé.
 pub fn items(agent: &ureq::Agent, ids: &[u64]) -> Result<Vec<Value>, String> {
+    items_with(agent, ids, &json!({ "include_assets": true, "include_release": true, "include_tag_count": 20 }))
+}
+
+pub fn items_with(agent: &ureq::Agent, ids: &[u64], data: &Value) -> Result<Vec<Value>, String> {
     let mut items = Vec::new();
     for batch in ids.chunks(BATCH) {
         let question = json!({
             "ids": batch.iter().map(|id| json!({ "appid": id })).collect::<Vec<_>>(),
             "context": { "language": "french", "country_code": "FR" },
-            "data_request": { "include_assets": true, "include_release": true, "include_tag_count": 20 }
+            "data_request": data
         });
         let json = get(agent, "IStoreBrowseService/GetItems", "input_json", &question.to_string())?;
         let found = json["response"]["store_items"].as_array().ok_or("Réponse inattendue de Steam")?;

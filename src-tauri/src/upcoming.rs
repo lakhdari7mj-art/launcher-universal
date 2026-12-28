@@ -1,6 +1,7 @@
 //! Prochaines sorties du magasin Steam, choisies d'après les étiquettes des jeux préférés. Aucune clé ni IA.
 
 use crate::games::Game;
+use crate::owned::Known;
 use crate::wishlist;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -58,7 +59,7 @@ fn tags(item: &Value) -> Vec<u64> {
     listed.filter(|t| !COMMON.contains(t)).collect()
 }
 
-fn adult(item: &Value) -> bool {
+pub fn adult(item: &Value) -> bool {
     let described = item["content_descriptorids"].as_array().into_iter().flatten().filter_map(Value::as_u64).any(|d| ADULT_DESCRIPTORS.contains(&d));
     described || tags(item).iter().any(|t| ADULT_TAGS.contains(t))
 }
@@ -137,7 +138,7 @@ fn choose(mut found: Vec<(f64, Release)>) -> Vec<Release> {
     list
 }
 
-pub fn fetch(favourites: &[Favourite], steam_id: Option<u64>, now: i64) -> Result<Vec<Release>, String> {
+pub fn fetch(favourites: &[Favourite], steam_id: Option<u64>, known: &Known, now: i64) -> Result<Vec<Release>, String> {
     let agent = crate::http::agent(Duration::from_secs(20))?;
     let ids: Vec<u64> = favourites.iter().map(|(id, _)| *id).collect();
     let items = if ids.is_empty() { Vec::new() } else { wishlist::items(&agent, &ids)? };
@@ -153,7 +154,7 @@ pub fn fetch(favourites: &[Favourite], steam_id: Option<u64>, now: i64) -> Resul
     let wished = steam_id.and_then(|id| wishlist::wished_ids(&agent, id).ok()).unwrap_or_default();
     let wished_items = if wished.is_empty() { Vec::new() } else { wishlist::items(&agent, &wished).unwrap_or_default() };
     let all = wished_items.iter().chain(coming);
-    Ok(choose(all.filter(|i| !ids.contains(&i["appid"].as_u64().unwrap_or(0))).filter_map(|i| read(i, &loved, wished.contains(&i["appid"].as_u64()?), now)).collect()))
+    Ok(choose(all.filter(|i| !known.has(i["appid"].as_u64(), i["name"].as_str().unwrap_or_default())).filter_map(|i| read(i, &loved, wished.contains(&i["appid"].as_u64()?), now)).collect()))
 }
 
 #[cfg(test)]
@@ -213,7 +214,7 @@ mod tests {
             assert!(adult(item));
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-        let list = fetch(&[(292030, "The Witcher 3".into()), (1145360, "Hades".into())], None, now).unwrap();
+        let list = fetch(&[(292030, "The Witcher 3".into()), (1145360, "Hades".into())], None, &Known::default(), now).unwrap();
         for release in &list {
             println!("sortie : {release:?}");
         }

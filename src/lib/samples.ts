@@ -1,4 +1,5 @@
 import type { BigFile, Cleanup } from "@/components/cleanup";
+import type { Suggestion } from "./finder";
 import type { Moment } from "./agenda";
 import type { Deal } from "./deals";
 import type { Details, Library } from "./library";
@@ -282,3 +283,13 @@ export const sampleAnswer = `Deux mails attendent quelque chose de toi :
 - **Karim** propose un dîner samedi à 20 h et attend ta réponse pour réserver.
 
 Ton colis arrive aussi demain entre 9 h et 13 h, et il faudra signer.`;
+
+const idea = (id: number, name: string, price: number, percent: number, reviews: [number, number], reason: string): Suggestion => ({
+  id, name, price, percent, reviews, reason, oldPrice: percent ? price * 2 : null, url: "https://store.steampowered.com/", image: shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][id % 4], "#142238"),
+});
+export const sampleSuggestions: Suggestion[] = [
+  idea(1, "Rives du Givre", 23.99, 20, [93, 504246], "Une île sauvage à apprivoiser à plusieurs, avec un village à bâtir entre deux expéditions."),
+  idea(2, "Radeau", 19.99, 0, [91, 88210], "Vous dérivez en pleine mer et agrandissez votre abri planche par planche."),
+  idea(3, "Sous la Canopée", 14.99, 50, [88, 41200], "Une jungle dense où chaque sortie se prépare en équipe."),
+  idea(4, "Dernier Feu", 0, 0, [84, 9300], "Des parties courtes, faciles à lancer avec un ami."),
+];

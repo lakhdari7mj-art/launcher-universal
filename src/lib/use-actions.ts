@@ -8,7 +8,7 @@ import { sound, switches, type Sound } from "./pc";
 import type { Shortcuts } from "./shortcuts";
 import { load, store } from "./storage";
 import type { TimerState } from "./timer";
-import type { AiTrouble } from "./tonight";
+import type { AiTrouble } from "./trouble";
 import { hint, soundsLikeOrder } from "./wording";
 
 type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void };

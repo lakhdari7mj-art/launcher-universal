@@ -1,6 +1,7 @@
 //! Promos du magasin Steam et jeux offerts par Epic. Aucun compte ni clé.
 
 use crate::games::Game;
+use crate::owned::Known;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -35,7 +36,7 @@ pub struct Deal {
 
 type Genres = HashMap<u64, Vec<String>>;
 
-fn steam_deals(json: &Value, installed: &HashSet<u64>) -> Vec<(u64, Deal)> {
+fn steam_deals(json: &Value, known: &Known) -> Vec<(u64, Deal)> {
     let mut seen = HashSet::new();
     let mut deals = Vec::new();
     // « specials » d'abord, puis les remises des autres rubriques.
@@ -47,7 +48,7 @@ fn steam_deals(json: &Value, installed: &HashSet<u64>) -> Vec<(u64, Deal)> {
         // Le type 0 est une application, les autres sont des lots.
         let is_app = item["type"].as_u64().unwrap_or(0) == 0;
         let windows = item["windows_available"].as_bool().unwrap_or(true);
-        if percent == 0 || !is_app || !windows || installed.contains(&id) || !seen.insert(id) {
+        if percent == 0 || !is_app || !windows || known.has(Some(id), name) || !seen.insert(id) {
             continue;
         }
         deals.push((
@@ -174,7 +175,8 @@ fn read_genres(agent: &ureq::Agent, ids: &[u64], cache: &Path) -> Genres {
     genres
 }
 
-pub fn fetch(games: &[Game], cache: &Path, now: i64) -> Result<Vec<Deal>, String> {
+/// `known` : les jeux déjà achetés, qu'une promo n'intéresse plus.
+pub fn fetch(games: &[Game], known: &Known, cache: &Path, now: i64) -> Result<Vec<Deal>, String> {
     let agent = crate::http::agent(Duration::from_secs(20))?;
     let get = |url: &str| -> Result<Value, String> {
         agent.get(url).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())
@@ -185,9 +187,10 @@ pub fn fetch(games: &[Game], cache: &Path, now: i64) -> Result<Vec<Deal>, String
         return Err(error.clone());
     }
     let mut result = epic.map(|json| epic_free_games(&json, now)).unwrap_or_default();
+    result.retain(|d| !known.has(None, &d.name));
     if let Ok(json) = steam {
         let mut played: Vec<(u64, &Game)> = games.iter().filter_map(|g| Some((steam_id(g)?, g))).collect();
-        let deals = steam_deals(&json, &played.iter().map(|(id, _)| *id).collect());
+        let deals = steam_deals(&json, known);
         played.sort_by_key(|(_, g)| std::cmp::Reverse(g.playtime_minutes.unwrap_or(0)));
         let favourites: Vec<(u64, String)> = played.iter().take(FAVOURITES).map(|(id, g)| (*id, g.name.clone())).collect();
         let ids: Vec<u64> = favourites.iter().map(|(id, _)| *id).chain(deals.iter().map(|(id, _)| *id)).collect();
@@ -209,7 +212,7 @@ mod tests {
             "specials": { "items": [item(1, "Course", 80), item(2, "Quête", 50), item(9, "Déjà installé", 50)] },
             "top_sellers": { "items": [item(2, "Quête", 50), item(3, "Plein tarif", 0)] }
         });
-        let deals = steam_deals(&json, &HashSet::from([9]));
+        let deals = steam_deals(&json, &Known::new(&[], [9], &[], &[]));
         assert_eq!(deals.len(), 2);
         assert_eq!((deals[0].1.price, deals[0].1.old_price), (14.99, 29.99));
         let list = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();

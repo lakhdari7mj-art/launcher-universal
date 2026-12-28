@@ -2,10 +2,10 @@ import { Gamepad2, Mail } from "lucide-react";
 
 import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
+import { Finder } from "@/components/finder";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { PerfSummary } from "@/components/perf";
 import { ShortcutsCard } from "@/components/shortcuts";
-import { Tonight } from "@/components/tonight";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,7 +73,7 @@ export function HomeTab({
           <ShortcutsCard shortcuts={shortcuts} />
           <PerfSummary onOpen={() => onOpenTab("pc")} />
         </div>
-        {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
+        <Finder own={deals.own} />
         {recent.length > 0 && (
           <section className="flex flex-col gap-4.5">
             <h2 className="flex items-center gap-3 text-lg">
