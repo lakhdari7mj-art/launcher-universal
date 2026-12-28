@@ -86,6 +86,7 @@ it("cherche les mails depuis le 1er du mois", () => {
   expect([new Date(month.from * 1000).getDate(), month.key, subs.subscriptions]).toEqual([1, "2026-12", true]);
   expect(subs.to).toBe(month.from);
   expect(wanted({ "2026-12": "2026-12-28", subs: "2026-12-01" }, now)).toEqual([]);
-  expect(wanted({ subs: "x" }, new Date(2027, 0, 5))).toEqual([]);
+  // Dès le début du mois : la boîte ne montre ni les mails archivés, ni plus de 40 mails.
+  expect(wanted({ subs: "x" }, new Date(2027, 0, 5)).map((s) => s.key)).toEqual(["2027-01"]);
   expect(new Date(monthSearch(new Date(2026, 10, 1), now).to * 1000).getMonth()).toBe(11);
 });

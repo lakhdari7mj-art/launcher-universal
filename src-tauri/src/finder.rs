@@ -253,7 +253,7 @@ pub fn find(wish: &str, loved: &[String], known: &Known, seen: &[u64], cache: &P
     };
     let outcome = look().map_or_else(|e| e, |games| Outcome::Found { games });
     if outcome != Outcome::OllamaClosed {
-        ai::release();
+        ai::rest();
     }
     outcome
 }

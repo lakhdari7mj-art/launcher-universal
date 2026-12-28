@@ -1,10 +1,14 @@
 import { normalize } from "./format";
 import { isMeal, type Expense } from "./purchases";
-import { isGameShop } from "./sorting";
+import { isGameSeller } from "./sorting";
 
 /** Les catégories de dépenses, dans l'ordre du graphique. Les mêmes noms que dans `notes.rs`, sauf « subscriptions ». */
 export const SPENDINGS = ["meals", "shopping", "games", "subscriptions", "transport", "bills", "leisure", "other"] as const;
 export type Spending = (typeof SPENDINGS)[number];
+
+export const SPENDING_NAMES: Record<Spending, string> = {
+  meals: "Repas et courses", shopping: "Shopping", games: "Jeux vidéo", subscriptions: "Abonnements", transport: "Transport et voyages", bills: "Logement et factures", leisure: "Santé et loisirs", other: "Divers",
+}; // prettier-ignore
 
 /** Des enseignes sans ambiguïté : inutile de demander à l'IA. */
 const RULES: [Spending, RegExp][] = [
@@ -16,13 +20,13 @@ const RULES: [Spending, RegExp][] = [
 
 export function spendingOf(expense: Expense): Spending {
   const { entry, recurring } = expense;
-  const text = normalize(`${entry.from} ${entry.address.split("@").at(-1)}`);
+  const text = normalize(`${entry.from} ${entry.address.split("@").at(-1)} ${entry.shop ?? ""}`);
   if (isMeal(entry)) return "meals";
   const rule = RULES.find(([, names]) => names.test(text))?.[0];
   if (rule === "bills") return rule;
   if (recurring) return entry.spending === "bills" ? "bills" : "subscriptions";
   if (rule) return rule;
-  if (isGameShop(entry.address)) return "games";
+  if (isGameSeller(entry)) return "games";
   if (/\buber\b/.test(text)) return "transport";
   return entry.spending ?? "other";
 }

@@ -3,12 +3,14 @@
 use crate::games::{Game, Store};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::sync::{OnceLock, RwLock};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
 const DEFAULT_MODEL: &str = "gemma4:12b";
+/// Mots que le modèle garde en tête, consignes et réponse comprises. La même valeur partout : en changer recharge le modèle.
+const CONTEXT: u32 = 16384;
 
 static ACTIVE_MODEL: OnceLock<RwLock<String>> = OnceLock::new();
 
@@ -179,9 +181,9 @@ pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
         "model": current_model(),
         "stream": true,
         "think": false,
-        // Entre deux questions seulement. `release` vide la mémoire à la fin, et le chat laisse cette minute passer.
-        "keep_alive": "1m",
-        "options": { "temperature": temperature, "num_ctx": 8192, "num_predict": length },
+        // Un filet de sécurité : `release` ou `rest` vident la mémoire avant.
+        "keep_alive": if kept() { "5m" } else { "1m" },
+        "options": { "temperature": temperature, "num_ctx": CONTEXT, "num_predict": length },
         "messages": messages
     })
 }
@@ -205,12 +207,59 @@ pub fn ask(server: &str, question: Value) -> Result<Value, Outcome> {
     // Le premier appel charge le modèle depuis le disque, ce qui peut être long.
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(180)).build();
     let json = send(&agent, server, question)?.into_json::<Value>().map_err(|e| Outcome::Failed { reason: e.to_string() })?;
-    let answer = json["message"]["content"].as_str().and_then(|text| serde_json::from_str(text).ok());
-    answer.ok_or(Outcome::Failed { reason: "réponse illisible".into() })
+    let text = json["message"]["content"].as_str().unwrap_or_default();
+    let reason = if json["done_reason"] == "length" { "réponse trop longue" } else { "réponse illisible" };
+    object(text).ok_or(Outcome::Failed { reason: reason.into() })
 }
 
-/// Libère tout de suite la mémoire de la carte graphique.
+/// La fiche demandée, même entourée de texte : certaines versions d'Ollama n'imposent pas la forme de la réponse.
+fn object(text: &str) -> Option<Value> {
+    let (start, end) = (text.find('{')?, text.rfind('}')?);
+    serde_json::from_str(text.get(start..=end)?).ok()
+}
+
+/// Le modèle reste prêt ce temps-là après la dernière question du chat : le charger prend une dizaine de secondes.
+const KEEP: Duration = Duration::from_secs(5 * 60);
+const WATCH: Duration = Duration::from_secs(4);
+
+/// Jusqu'à quand le chat garde le modèle.
+static KEPT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn kept() -> bool {
+    KEPT.lock().is_ok_and(|until| until.is_some_and(|t| t > Instant::now()))
+}
+
+/// Le chat s'en sert. Tant que le modèle est gardé, un jeu qui démarre le chasse, même si l'app est derrière.
+pub fn keep(playing: impl Fn() -> bool + Send + 'static) {
+    let Ok(mut until) = KEPT.lock() else { return };
+    let watched = until.replace(Instant::now() + KEEP).is_some();
+    drop(until);
+    if watched {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        std::thread::sleep(WATCH);
+        if KEPT.lock().map_or(true, |until| until.is_none()) {
+            return;
+        }
+        if playing() || !kept() {
+            return release();
+        }
+    });
+}
+
+/// Un travail est fini : la mémoire est rendue, sauf si le chat est ouvert.
+pub fn rest() {
+    if !kept() {
+        release();
+    }
+}
+
+/// Libère tout de suite la mémoire de la carte graphique, chat ou pas : un jeu en a besoin.
 pub fn release() {
+    if let Ok(mut until) = KEPT.lock() {
+        *until = None;
+    }
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(30)).build();
     let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": current_model(), "keep_alive": 0 }));
 }
@@ -262,6 +311,12 @@ pub mod tests {
         let sent = thread.join().unwrap();
         let expected = current_model();
         assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(expected.as_str()), Some(false), Some(false)));
+    }
+
+    #[test]
+    fn finds_the_answer_in_the_text() {
+        assert_eq!(object("```json\n{\"a\":{\"b\":1}}\n```"), Some(json!({ "a": { "b": 1 } })));
+        assert_eq!((object("} rien {"), object("{\"a\":")), (None, None));
     }
 
     #[test]

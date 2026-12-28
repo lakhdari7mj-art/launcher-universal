@@ -13,11 +13,11 @@ const YEAR_DAYS = 400;
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 export const monthKey = (date: Date) => localDay(date).slice(0, 7);
 
-/** Les achats d'un mois entier, à partir du 1er. */
+/** Les achats d'un mois entier, à partir du 1er. Jusqu'à maintenant : la boîte ne montre ni les mails archivés, ni plus de 40 mails. */
 export function monthSearch(date: Date, now = new Date()): Search {
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const end = new Date(date.getFullYear(), date.getMonth() + 1, 1);
-  return { key: monthKey(date), from: seconds(first), to: Math.min(seconds(end), seconds(now) - INBOX_DAYS * DAY), subscriptions: false };
+  return { key: monthKey(date), from: seconds(first), to: Math.min(seconds(end), seconds(now)), subscriptions: false };
 }
 
 /** Ce qu'il reste à chercher : le mois en cours une fois par jour, les abonnements une seule fois. */

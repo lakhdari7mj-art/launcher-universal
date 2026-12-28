@@ -39,6 +39,7 @@ import { useDeals } from "@/lib/deals";
 import { useIslandFeed, useIslandSettings } from "@/lib/island";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
+import { moneyAnswer, moneyText } from "@/lib/money";
 import { Running, useAwake, useMotion } from "@/lib/motion";
 import { useOllama } from "@/lib/ollama";
 import { getRoutine, type RoutineId } from "@/lib/routines";
@@ -47,6 +48,7 @@ import { load, store } from "@/lib/storage";
 import { GROUPS, SECTION_THEMES, SECTIONS, type SectionId } from "@/lib/theme";
 import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
+import { quickAnswer } from "@/lib/quick";
 import { useSpotify, type SpotifyState } from "@/lib/spotify";
 import { toast } from "@/lib/toast";
 import { useActions } from "@/lib/use-actions";
@@ -129,7 +131,13 @@ export default function App() {
   const spotify = useSpotify();
   const { act, run, runTool } = useActions({ games, shortcuts, timer, spotify, play: (game) => play(game, true), openTab });
   useEffect(() => {
-    chat.act.current = act;
+    chat.act.current = async (text, spoken) => {
+      const quick = quickAnswer(text, new Date(), weather);
+      if (quick) return { text: quick, told: true };
+      // Une somme dépensée est calculée par l'app, jamais par l'IA.
+      const sum = mail.connected ? moneyAnswer(text, mail.ledger, mail.searched, mail.unfinished) : null;
+      return sum ? { text: moneyText(sum), told: true } : act(text, spoken);
+    };
     chat.runTool.current = runTool;
   });
 
@@ -140,6 +148,12 @@ export default function App() {
       chat.facts.current = () => describe({ ...chatFacts, now: new Date(), perf: null, programs: null });
     }
   });
+
+  const chatOpen = tab === "chat" || drawerOpen || voiceOpen;
+  useEffect(() => {
+    if (chatOpen && ready && !light) chat.warm();
+    // Seulement à l'ouverture.
+  }, [chatOpen, ready, light]);
 
   const askAi = useCallback(
     (prompt: string, spoken = false) => {
