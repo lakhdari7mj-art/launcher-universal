@@ -1,32 +1,27 @@
 import { AssistantRuntimeProvider, useAuiState } from "@assistant-ui/react";
 import {
-  CalendarDays,
-  Gamepad2,
-  House,
-  Mail,
-  MessageCircle,
-  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  ShoppingBag,
   Sparkles,
 } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { ChatDrawer } from "@/components/chat-drawer";
 import { ChatTab } from "@/components/chat-tab";
 import { CommandPalette } from "@/components/command-palette";
+import { BudgetTab } from "@/components/budget-tab";
 import { Ambiance } from "@/components/effects/ambiance";
 import { Glider } from "@/components/effects/glider";
 import { GameDetails } from "@/components/game-details";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
 import { MailsTab } from "@/components/mails-tab";
+import { ParcelsTab } from "@/components/parcels-tab";
 import { PcTab } from "@/components/pc-tab";
 import { PlanningTab } from "@/components/planning-tab";
-import { PurchasesTab } from "@/components/purchases-tab";
+import { ShopTab } from "@/components/shop-tab";
 import { SidebarMusic } from "@/components/widgets/sidebar-music";
 import { TitleBar } from "@/components/title-bar";
 import { VoicePrompt } from "@/components/voice-prompt";
@@ -43,7 +38,7 @@ import { useMails } from "@/lib/mails";
 import { Running, useAwake, useMotion } from "@/lib/motion";
 import { useShortcuts } from "@/lib/shortcuts";
 import { load, store } from "@/lib/storage";
-import { SECTION_THEMES, type SectionId } from "@/lib/theme";
+import { GROUPS, SECTION_THEMES, SECTIONS, type SectionId } from "@/lib/theme";
 import { useTimer } from "@/lib/timer";
 import { TimesProvider } from "@/lib/times";
 import { useSpotify, type SpotifyState } from "@/lib/spotify";
@@ -53,16 +48,6 @@ import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
 import { useWishlist } from "@/lib/wishlist";
 import logo from "./everdock.svg";
-
-const TABS: readonly [SectionId, typeof House][] = [
-  ["home", House],
-  ["pc", Monitor],
-  ["mails", Mail],
-  ["planning", CalendarDays],
-  ["purchases", ShoppingBag],
-  ["games", Gamepad2],
-  ["chat", MessageCircle],
-];
 
 export default function App() {
   const motionChoice = useMotion();
@@ -106,8 +91,8 @@ export default function App() {
 
   const openTab = useCallback(
     (next: string) => {
-      const target = (TABS.some(([id]) => id === next) ? next : "home") as SectionId;
-      const place = (value: SectionId) => TABS.findIndex(([v]) => v === value);
+      const target = ((SECTIONS as string[]).includes(next) ? next : "home") as SectionId;
+      const place = (value: SectionId) => SECTIONS.indexOf(value);
       setFrom(Math.sign(place(target) - place(tab)) * 12);
       setTab(target);
       if (target === "chat") setDrawerOpen(false);
@@ -158,7 +143,7 @@ export default function App() {
     setVoiceOpen((was) => !was);
   }, []);
 
-  // Raccourcis clavier globaux : Ctrl+K (palette), Ctrl+J (tiroir Chat IA), Alt+V / Ctrl+Maj+Espace (voix), Ctrl+1..7 (onglets).
+  // Raccourcis clavier globaux : Ctrl+K (palette), Ctrl+J (tiroir Chat IA), Alt+V / Ctrl+Maj+Espace (voix), Ctrl+1..9 (onglets).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -184,8 +169,8 @@ export default function App() {
         setPaletteOpen(false);
         if (tab === "chat") return;
         setDrawerOpen((was) => !was);
-      } else if (key >= "1" && key <= "7") {
-        const target = TABS[Number(key) - 1]?.[0];
+      } else if (key >= "1" && key <= "9") {
+        const target = SECTIONS[Number(key) - 1];
         if (target) {
           e.preventDefault();
           setPaletteOpen(false);
@@ -248,7 +233,7 @@ export default function App() {
                 onOpenPalette={() => setPaletteOpen(true)}
                 onToggleDrawer={toggleDrawer}
                 onToggleVoice={toggleVoice}
-                onOpenTimer={() => openTab("pc")}
+                onOpenTimer={() => openTab("home")}
               />
               <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
               <CommandPalette
@@ -304,22 +289,15 @@ export default function App() {
                       deals={deals}
                       shortcuts={shortcuts}
                       weather={weather}
+                      timer={timer}
+                      spotify={spotify}
                       onOpenGame={openGame}
                       onOpenMail={showMail}
                       onOpenTab={openTab}
-                      onOpenPalette={() => setPaletteOpen(true)}
-                      onToggleChat={toggleDrawer}
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab
-                      spotify={spotify}
-                      games={games}
-                      shortcuts={shortcuts}
-                      weather={weather}
-                      timer={timer}
-                      animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }}
-                    />
+                    <PcTab games={games} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} selected={openMail} onSelect={setOpenMail} />
@@ -328,8 +306,6 @@ export default function App() {
                     <GamesTab
                       games={games}
                       drives={drives}
-                      deals={deals}
-                      wishlist={wishlist}
                       launch={play}
                       onDetails={(g) => setDetailed(g.id)}
                       empty={empty}
@@ -340,8 +316,14 @@ export default function App() {
                   <TabsContent value="planning">
                     <PlanningTab state={mail} agenda={agenda} onOpenMail={showMail} />
                   </TabsContent>
-                  <TabsContent value="purchases">
-                    <PurchasesTab state={mail} onOpenMail={showMail} />
+                  <TabsContent value="parcels">
+                    <ParcelsTab state={mail} onOpenMail={showMail} />
+                  </TabsContent>
+                  <TabsContent value="budget">
+                    <BudgetTab state={mail} onOpenMail={showMail} />
+                  </TabsContent>
+                  <TabsContent value="shop">
+                    <ShopTab deals={deals} wishlist={wishlist} />
                   </TabsContent>
                   <TabsContent value="chat">
                     <ChatTab chat={chat} run={run} timer={timer} onOpenGame={openGame} onOpenTab={openTab} facts={chatFacts} />
@@ -405,68 +387,72 @@ function Sidebar({
         </div>
       </div>
 
-      <TabsList aria-label="Onglets" className="mb-auto gap-1.5">
-        {TABS.map(([value, Icon]) => {
+      <TabsList aria-label="Onglets" className="mb-auto gap-1">
+        {SECTIONS.map((value) => {
           const theme = SECTION_THEMES[value];
+          const { Icon } = theme;
           const isActive = tab === value;
+          const starts = value !== SECTIONS[0] && GROUPS.some(([first]) => first === value);
           return (
-            <TabsTrigger
-              key={value}
-              value={value}
-              aria-label={theme.label}
-              title={`${theme.label} (Ctrl+${theme.shortcut})`}
-              className={cn(expanded ? "justify-start gap-3 px-3" : "justify-center px-0")}
-            >
-              {isActive && (
-                <Glider
-                  group="tab"
-                  radius={12}
-                  className="absolute! border-l-[3px]"
-                  style={{
-                    borderColor: theme.accent,
-                    backgroundImage: `linear-gradient(90deg, rgb(${theme.rgb} / 0.22), rgb(${theme.rgb} / 0.06))`,
-                    boxShadow: `inset 0 0 0 1px rgb(${theme.rgb} / 0.24)`,
-                  }}
+            <Fragment key={value}>
+              {starts && <span aria-hidden className={cn("my-1 h-px shrink-0 bg-white/8", expanded ? "mx-3" : "w-7 self-center")} />}
+              <TabsTrigger
+                value={value}
+                aria-label={theme.label}
+                title={`${theme.label} (Ctrl+${theme.shortcut})`}
+                className={cn(expanded ? "justify-start gap-3 px-3" : "justify-center px-0")}
+              >
+                {isActive && (
+                  <Glider
+                    group="tab"
+                    radius={12}
+                    className="absolute! border-l-[3px]"
+                    style={{
+                      borderColor: theme.accent,
+                      backgroundImage: `linear-gradient(90deg, rgb(${theme.rgb} / 0.22), rgb(${theme.rgb} / 0.06))`,
+                      boxShadow: `inset 0 0 0 1px rgb(${theme.rgb} / 0.24)`,
+                    }}
+                  />
+                )}
+                <Icon
+                  strokeWidth={isActive ? 2 : 1.65}
+                  className="shrink-0 transition-colors duration-150"
+                  style={{ color: isActive ? theme.accent : undefined }}
                 />
-              )}
-              <Icon
-                strokeWidth={isActive ? 2 : 1.65}
-                className="shrink-0 transition-colors duration-150"
-                style={{ color: isActive ? theme.accent : undefined }}
-              />
-              {expanded && (
-                <>
-                  <span className={cn("min-w-0 flex-1 truncate text-left text-sm", isActive ? "font-medium text-foreground" : "text-foreground/75")}>
-                    {theme.label}
-                  </span>
-                  {value === "mails" && unreadCount > 0 ? (
-                    <span
-                      className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
-                      style={{ backgroundColor: `rgb(${theme.rgb} / 0.2)`, color: theme.accent }}
-                    >
-                      {unreadCount}
+                {expanded && (
+                  <>
+                    <span className={cn("min-w-0 flex-1 truncate text-left text-sm", isActive ? "font-medium text-foreground" : "text-foreground/75")}>
+                      {theme.label}
                     </span>
-                  ) : value === "pc" && timerRunning ? (
-                    <span className="size-2 rounded-full bg-[#5ce0b8]" />
-                  ) : value === "chat" && aiRunning ? (
-                    <span className="size-2 animate-pulse rounded-full bg-[#9da8ff]" />
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground/55 opacity-0 transition-opacity duration-150 group-hover/nav:opacity-100">
-                      ^{theme.shortcut}
-                    </span>
-                  )}
-                </>
-              )}
-              {!expanded && value === "mails" && unreadCount > 0 && (
-                <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
-              )}
-              {!expanded && value === "pc" && timerRunning && (
-                <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full bg-[#5ce0b8]" />
-              )}
-              {!expanded && value === "chat" && aiRunning && (
-                <span aria-hidden className="absolute! top-2 right-2.5 size-2 animate-pulse rounded-full bg-[#9da8ff]" />
-              )}
-            </TabsTrigger>
+                    {value === "mails" && unreadCount > 0 ? (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+                        style={{ backgroundColor: `rgb(${theme.rgb} / 0.2)`, color: theme.accent }}
+                      >
+                        {unreadCount}
+                      </span>
+                    ) : value === "home" && timerRunning ? (
+                      <span className="size-2 rounded-full bg-[#5ce0b8]" />
+                    ) : value === "chat" && aiRunning ? (
+                      <span className="size-2 animate-pulse rounded-full bg-[#9da8ff]" />
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground/55 opacity-0 transition-opacity duration-150 group-hover/nav:opacity-100">
+                        ^{theme.shortcut}
+                      </span>
+                    )}
+                  </>
+                )}
+                {!expanded && value === "mails" && unreadCount > 0 && (
+                  <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full" style={{ backgroundColor: theme.accent }} />
+                )}
+                {!expanded && value === "home" && timerRunning && (
+                  <span aria-hidden className="absolute! top-2 right-2.5 size-2 rounded-full bg-[#5ce0b8]" />
+                )}
+                {!expanded && value === "chat" && aiRunning && (
+                  <span aria-hidden className="absolute! top-2 right-2.5 size-2 animate-pulse rounded-full bg-[#9da8ff]" />
+                )}
+              </TabsTrigger>
+            </Fragment>
           );
         })}
       </TabsList>

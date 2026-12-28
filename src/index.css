@@ -76,7 +76,17 @@
   --accent-strong: #fde4ab;
   --accent-rgb: 245 190 88;
 }
-[data-section="purchases"] {
+[data-section="parcels"] {
+  --accent-color: #6fd6e8;
+  --accent-strong: #b3edf6;
+  --accent-rgb: 92 208 228;
+}
+[data-section="shop"] {
+  --accent-color: #ee94dc;
+  --accent-strong: #fac9ef;
+  --accent-rgb: 232 130 214;
+}
+[data-section="budget"] {
   --accent-color: #f78ea6;
   --accent-strong: #fec2d0;
   --accent-rgb: 244 128 156;

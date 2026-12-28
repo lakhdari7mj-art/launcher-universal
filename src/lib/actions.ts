@@ -30,15 +30,17 @@ export type Action =
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
   | { type: "which"; names: string[] };
 
-export type Tab = "home" | "pc" | "mails" | "planning" | "purchases" | "games";
+export type Tab = "home" | "pc" | "mails" | "planning" | "parcels" | "budget" | "games" | "shop";
 export type Known = { games: Pick<Game, "id" | "name">[]; shortcuts: Pick<Shortcut, "id" | "name">[] };
 
 const TABS: Record<Tab, RegExp> = {
-  home: /^(home|accueil)$/,
-  pc: /^(onglet pc|performances?|widgets|raccourcis)$/,
+  home: /^(home|accueil|widgets|raccourcis|notes)$/,
+  pc: /^(onglet pc|performances?|commandes du pc)$/,
   mails: /^((e-?)?mails?|gmail|boite( mail| de reception)?|courrier)$/,
   planning: /^(planning|agenda|calendrier|taches)$/,
-  purchases: /^(achats?|colis|depenses?|abonnements?|commandes)$/,
+  parcels: /^(colis|livraisons?|commandes)$/,
+  budget: /^(budget|achats?|depenses?|abonnements?)$/,
+  shop: /^(boutique|promos?|promotions|souhaits|liste de souhaits|sorties)$/,
   games: /^(games|jeux|bibliotheque)$/,
 };
 const SETTINGS = { sound: "du son", display: "de l’écran", bluetooth: "Bluetooth", update: "des mises à jour", tasks: "" };
@@ -267,7 +269,7 @@ const SWITCH_NAMES: Record<keyof Switches, [on: string, off: string, ask: string
   dark: ["Windows est en mode sombre.", "Windows est en mode clair.", "passer en clair"],
   awake: ["Le PC restera allumé tant qu’Everdock est ouvert.", "Le PC peut de nouveau se mettre en veille.", "autoriser la veille"],
 };
-const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", purchases: "Achats", games: "Jeux" };
+const TAB_NAMES: Record<Tab, string> = { home: "Accueil", pc: "PC", mails: "Mails", planning: "Planning", parcels: "Colis", budget: "Budget", games: "Jeux", shop: "Boutique" };
 
 export const quote = (name: string) => `**${name.replace(/[*_`[\]<>\\]/g, "")}**`;
 const length = (minutes: number) => {
@@ -299,7 +301,7 @@ export function said(action: Action): string {
     case "timerStop":
       return "Le minuteur est arrêté.";
     case "note":
-      return "C’est ajouté à tes notes, dans l’onglet PC.";
+      return "C’est ajouté à tes notes, sur l’accueil.";
     case "unnote":
       return "J’ai retiré cette note.";
     case "undo":

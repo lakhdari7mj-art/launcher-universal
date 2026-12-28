@@ -2,7 +2,7 @@
 
 Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.28.0
+## État de la version 0.29.0
 
 | Partie | Source |
 | --- | --- |
@@ -25,7 +25,7 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 | « Trouver un nouveau jeu » | Le magasin Steam donne les jeux, les prix et les avis ; Ollama choisit parmi ceux que tu n’as pas |
 | Ménage (onglet PC) | Jeux oubliés, gros fichiers, corbeille et fichiers temporaires, cherchés seulement à l'ouverture. Un fichier part à la corbeille après un oui, Steam ou Windows désinstalle les jeux |
 | Planning | Ollama lit tes mails et en tire les rendez-vous, paiements, colis, réponses et démarches, avec leur jour. Cocher une tâche ne change rien dans Gmail. Un mail de plus de deux semaines garde ses tâches tant que leur date est à venir. Google Agenda s'y ajoute avec l'adresse secrète iCal de chaque agenda, en lecture seule. Trois vues : par type, par jour, et par mois avec les prélèvements des abonnements |
-| Achats | Ollama repère dans tes mails les colis, les paiements et les abonnements. Les achats sont lus depuis le 1er du mois, les abonnements sur un an, par lots, puis gardés sur le PC. Les dates de prélèvement calculées sont marquées « estimées » |
+| Colis et Budget | Ollama repère dans tes mails les colis, les paiements et les abonnements. Les achats sont lus depuis le 1er du mois, les abonnements sur un an, par lots, puis gardés sur le PC. Les dates de prélèvement calculées sont marquées « estimées » |
 | Logos des marques | [Simple Icons](https://simpleicons.org) (CC0), livrés avec l'app et choisis d'après l'adresse de l'expéditeur : aucun site n'est interrogé |
 | Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il exécute aussi des ordres simples (lancer un jeu, régler le son, mettre un minuteur, éteindre le PC après un oui), lus seulement dans ce que tu écris, jamais dans un mail. Il n'a pas accès à Internet. La conversation n'est enregistrée nulle part. L'interface vient de [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT), sans son service en ligne |
 | Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |

@@ -5,21 +5,16 @@ import { useState } from "react";
 import { DiskSpace } from "@/components/disk-space";
 import { PlayStats } from "@/components/play-stats";
 import { StoreIcon } from "@/components/store-icon";
-import { DealList, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, type Launch } from "@/components/games";
 import { Input } from "@/components/ui/input";
-import { Card, TitleIcon } from "@/components/ui/card";
+import { TitleIcon } from "@/components/ui/card";
 import { Segmented } from "@/components/ui/segmented";
-import { Upcoming } from "@/components/upcoming";
-import { WishlistPanel, type WishlistState } from "@/components/wishlist";
 import { normalize } from "@/lib/format";
 import type { Game, Library, Store } from "@/lib/library";
 
 export function GamesTab({
   games,
   drives,
-  deals,
-  wishlist,
   launch,
   onDetails,
   empty,
@@ -28,8 +23,6 @@ export function GamesTab({
 }: {
   games: Game[];
   drives: Library["drives"];
-  deals: DealsState;
-  wishlist: WishlistState;
   launch: Launch;
   onDetails: (game: Game) => void;
   empty: React.ReactNode;
@@ -38,7 +31,6 @@ export function GamesTab({
 }) {
   const [query, setQuery] = useState("");
   const [store, setStore] = useState<"all" | Store>("all");
-  const [offers, setOffers] = useState<"deals" | "wishes" | "upcoming">("deals");
   const current = games.find((g) => g.id === selected) ?? games[0];
   const shown = games.filter((g) => (store === "all" || g.store === store) && normalize(g.name).includes(normalize(query)));
   return (
@@ -95,8 +87,7 @@ export function GamesTab({
           </div>
         )}
       </header>
-      <div className="flex flex-col gap-5 tall:min-h-0 tall:flex-1 tall:flex-row">
-        <div className="flex min-w-0 flex-col gap-4 tall:min-h-0 tall:flex-1">
+      <div className="flex min-w-0 flex-col gap-4 tall:min-h-0 tall:flex-1">
           {current ? <GameHero game={current} launch={launch} onDetails={onDetails} className="min-h-[clamp(220px,34vh,380px)] shrink-0" /> : empty}
           {current && (
             <motion.section
@@ -119,24 +110,6 @@ export function GamesTab({
               )}
             </motion.section>
           )}
-        </div>
-        <Card className="shrink-0 tall:w-100">
-          <div className="self-start">
-            <Segmented
-              label="Bons plans"
-              value={offers}
-              onChange={setOffers}
-              options={[
-                ["deals", "Promos"],
-                ["wishes", "Souhaits"],
-                ["upcoming", "Sorties"],
-              ]}
-            />
-          </div>
-          {offers === "deals" && <DealList state={deals} />}
-          {offers === "wishes" && <WishlistPanel state={wishlist} />}
-          {offers === "upcoming" && <Upcoming />}
-        </Card>
       </div>
     </div>
   );

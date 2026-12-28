@@ -1,9 +1,8 @@
-import { Check, Tag } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { SceneArt } from "@/components/game-art";
 import { StoreBadge } from "@/components/store-icon";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink, type useDeals } from "@/lib/deals";
 import { formatDealEnd, formatPrice } from "@/lib/format";
@@ -11,36 +10,7 @@ import { cn } from "@/lib/utils";
 
 export type DealsState = ReturnType<typeof useDeals>;
 
-export function DealsCard({
-  state,
-  title,
-  limit,
-  action,
-  tint,
-  className,
-}: {
-  state: DealsState;
-  title: string;
-  limit?: number;
-  action?: React.ReactNode;
-  tint?: string;
-  className?: string;
-}) {
-  return (
-    <Card className={className}>
-      <CardHeader>
-        <CardTitle>
-          <TitleIcon icon={Tag} tint={tint} />
-          {title}
-        </CardTitle>
-        {action}
-      </CardHeader>
-      <DealList state={state} limit={limit} />
-    </Card>
-  );
-}
-
-export function DealList({ state: { deals, failed, refresh, ownDeal, removed, undoOwn }, limit }: { state: DealsState; limit?: number }) {
+export function DealList({ state: { deals, failed, refresh, ownDeal, removed, undoOwn } }: { state: DealsState }) {
   return (
     <>
       {deals ? (
@@ -56,7 +26,7 @@ export function DealList({ state: { deals, failed, refresh, ownDeal, removed, un
                 </button>
               </p>
             )}
-            {deals.slice(0, limit).map((deal, i) => (
+            {deals.map((deal, i) => (
               <div key={deal.id} className="group relative mx-1">
                 <a
                   href={deal.url}

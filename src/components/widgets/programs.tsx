@@ -14,7 +14,7 @@ const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 export function ProgramsWidget() {
   const { value, failed } = programs.use();
   const [by, setBy] = useState<"memory" | "cpu">("memory");
-  const top = value && [...value].sort((a, b) => b[by] - a[by]).slice(0, 5);
+  const top = value && [...value].sort((a, b) => b[by] - a[by]).slice(0, 8);
   return (
     <Card>
       <CardHeader>
@@ -34,7 +34,7 @@ export function ProgramsWidget() {
       </CardHeader>
       {!top && !failed && <Skeleton className="h-50 bg-secondary" />}
       {failed && <p className="text-destructive">La liste des programmes n’a pas pu être lue.</p>}
-      <ul className="flex flex-col gap-3">
+      <ul className="grid gap-x-10 gap-y-3 xl:grid-cols-2">
         {top?.map((p) => (
           <li key={p.name} className="flex items-center gap-3">
             <ProgramIcon name={p.name} />

@@ -161,7 +161,7 @@ function LiveTimerPill({ end, onClick }: { end: number; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      title="Voir le minuteur dans l’onglet PC"
+      title="Voir le minuteur"
       className="press flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-[rgb(76_214_174/0.15)] px-2.5 text-[13px] font-medium text-[#8ef0d2] shadow-[inset_0_0_0_1px_rgb(76_214_174/0.35)] tabular-nums outline-none hover:bg-[rgb(76_214_174/0.22)] focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Timer aria-hidden className="size-3.5" />

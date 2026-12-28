@@ -1,20 +1,16 @@
-import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Repeat, ShoppingBag, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
+import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Truck, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { Avatar } from "@/components/avatar";
 import { ConnectMail } from "@/components/connect-mail";
-import { SpendingCard } from "@/components/spending-card";
-import { SubscriptionsView } from "@/components/subscriptions-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
-import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openLink } from "@/lib/deals";
 import type { MailState } from "@/lib/mails";
 import { parcels, STEPS, type Delivery, type Entry, type Parcel } from "@/lib/purchases";
 import { formatDay } from "@/lib/sorting";
-import { load, store } from "@/lib/storage";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -100,100 +96,56 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
 const SCROLL = "xl:scroll-area xl:min-h-0 xl:flex-1";
 
 /** Les colis, une section par étape. Une étape vide ne prend pas de place. */
-function Parcels({ state, onOpen }: { state: MailState; onOpen: Open }) {
+export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail: (id: string) => void }) {
+  const onOpen: Open = (entry) => (state.inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
   const packets = useMemo(() => parcels(state.ledger, state.received), [state.ledger, state.received]);
   const waiting = packets.filter((p) => !p.received).length;
   return (
-    <Card className="gap-4 rounded-2xl p-5 xl:min-h-0 xl:flex-[1.3]">
-      <h2 className="flex items-center gap-3 px-1 text-lg">
+    <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
+      <h1 className="flex min-h-11 items-center gap-3 text-[26px]">
         <TitleIcon icon={Package} />
-        <span className="flex-1">Colis</span>
-        {waiting > 0 && <span className="text-base text-foreground/75">{waiting} en route</span>}
-      </h2>
-      {packets.length > 0 ? (
-        <div className={cn("flex flex-col gap-6", SCROLL)}>
-          {(Object.keys(STATES) as Delivery[]).map((step) => {
-            const list = packets.filter((p) => stateOf(p) === step);
-            const { title, Icon, color } = STATES[step];
-            return (
-              list.length > 0 && (
-                <section key={step} aria-label={title}>
-                  <h3 className="mb-3 flex items-center gap-2.5 px-1 text-base font-normal">
-                    <span className="grid size-8 place-items-center rounded-lg" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>
-                      <Icon aria-hidden strokeWidth={1.7} className="size-4.5" />
-                    </span>
-                    {title}
-                    <span className="text-foreground/75 tabular-nums">{list.length}</span>
-                  </h3>
-                  <ul className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]">
-                    {list.map((p) => (
-                      <ParcelCard key={p.ids[0]} parcel={p} onOpen={onOpen} onReceive={(is) => state.receive(p.ids, is)} />
-                    ))}
-                  </ul>
-                </section>
-              )
-            );
-          })}
-        </div>
-      ) : (
-        <p className="m-auto flex max-w-[36ch] flex-col items-center gap-3 py-10 text-center text-foreground/80">
-          <PackageOpen aria-hidden strokeWidth={1.3} className="size-11 text-ring" />
-          Aucun colis en route dans tes mails.
-        </p>
-      )}
-    </Card>
-  );
-}
-
-export function PurchasesTab({ state, onOpenMail }: { state: MailState; onOpenMail: (id: string) => void }) {
-  const { inbox } = state;
-  const [view, setView] = useState<"spending" | "subscriptions">(() => load("purchases-view", "spending"));
-  const onOpen: Open = (entry) => (inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
-
-  if (state.connected === false)
-    return (
-      <div className="flex flex-col gap-5 pr-6 pl-2">
-        <h1 className="flex items-center gap-3 text-[26px]">
-        <TitleIcon icon={ShoppingBag} />
-        Achats
+        <span>
+          Colis
+          {waiting > 0 && <span className="ml-3 text-base font-normal tracking-normal text-muted-foreground">{waiting} en route</span>}
+        </span>
       </h1>
+      {state.connected === false ? (
         <Card className="items-start gap-5 py-10">
           <CardTitle>Connecte ta boîte mail</CardTitle>
-          <p className="max-w-[60ch] text-muted-foreground">L’IA de ton PC y trouvera tes colis, tes dépenses et tes abonnements.</p>
+          <p className="max-w-[60ch] text-muted-foreground">L’IA de ton PC y trouvera tes colis et leurs dates de livraison.</p>
           <ConnectMail mail={state} />
         </Card>
-      </div>
-    );
-
-  return (
-    <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 pr-6 pb-4 pl-2 xl:overflow-visible">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-3 text-[26px]">
-          <TitleIcon icon={ShoppingBag} />
-          Achats
-        </h1>
-        <Segmented
-          label="Afficher"
-          value={view}
-          onChange={(next) => {
-            store("purchases-view", next);
-            setView(next);
-          }}
-          options={[
-            ["spending", <><Wallet aria-hidden className="size-4" /> Dépenses et colis</>],
-            ["subscriptions", <><Repeat aria-hidden className="size-4" /> Abonnements</>],
-          ]}
-        />
-      </div>
-      {!inbox ? (
+      ) : !state.inbox ? (
         <Skeleton className="h-96" />
-      ) : view === "subscriptions" ? (
-        <SubscriptionsView state={state} onOpen={onOpen} />
-      ) : (
-        <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
-          <SpendingCard state={state} onOpen={onOpen} className="xl:min-h-0 xl:flex-1" />
-          <Parcels state={state} onOpen={onOpen} />
-        </div>
+      ) : packets.length > 0 ? (
+          // Comme un trajet : une colonne par étape quand la place le permet.
+          <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
+            {(Object.keys(STATES) as Delivery[]).map((step) => {
+              const list = packets.filter((p) => stateOf(p) === step);
+              const { title, Icon, color } = STATES[step];
+              return (
+                list.length > 0 && (
+                  <Card key={step} aria-label={title} className="gap-3 rounded-2xl p-4 xl:min-h-0 xl:max-w-120 xl:flex-1">
+                    <h2 className="flex items-center gap-3 px-1 text-lg">
+                      <TitleIcon icon={Icon} tint={color} />
+                      <span className="flex-1">{title}</span>
+                      <span className="text-base text-foreground/75 tabular-nums">{list.length}</span>
+                    </h2>
+                    <ul className={cn("grid content-start gap-3 max-xl:sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]", SCROLL)}>
+                      {list.map((p) => (
+                        <ParcelCard key={p.ids[0]} parcel={p} onOpen={onOpen} onReceive={(is) => state.receive(p.ids, is)} />
+                      ))}
+                    </ul>
+                  </Card>
+                )
+              );
+            })}
+          </div>
+        ) : (
+          <p className="m-auto flex max-w-[36ch] flex-col items-center gap-3 py-10 text-center text-foreground/80">
+            <PackageOpen aria-hidden strokeWidth={1.3} className="size-11 text-ring" />
+            Aucun colis en route dans tes mails.
+          </p>
       )}
       <AiStatus mail={state} className="text-muted-foreground" />
     </div>

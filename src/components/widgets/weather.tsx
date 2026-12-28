@@ -94,17 +94,17 @@ export function WeatherWidget({ state }: { state: WeatherState }) {
             </p>
           )}
         </section>
-        <section aria-label="Détails de la météo" inert={!flipped} className={cn(FACE, "glass rotate-y-180 gap-4 p-5")}>
+        <section aria-label="Détails de la météo" inert={!flipped} className={cn(FACE, "glass @container rotate-y-180 gap-4 p-5")}>
           <div className="flex items-center justify-between gap-2">
             <h2 className="min-w-0 truncate pl-1 text-lg">{city.name}</h2>
             <span className="flex items-center gap-1">
               <Button variant="ghost" size="sm" onClick={() => setSearching(true)}>
-                Changer de ville
+                Changer<span className="hidden @xs:inline"> de ville</span>
               </Button>
               <Turn Icon={Undo2} label="Revenir au paysage" onClick={() => setFlipped(false)} className="bg-white/8 hover:bg-white/15" />
             </span>
           </div>
-          <dl className="grid grid-cols-3 gap-2">
+          <dl className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
             <Detail Icon={Droplets} color="#7cc4ff" label="Humidité" value={weather.humidity === null ? null : `${Math.round(weather.humidity)} %`} />
             <Detail Icon={Wind} color="#8fe3d0" label="Vent" value={weather.wind === null ? null : `${Math.round(weather.wind)} km/h`} />
             <Detail Icon={Umbrella} color="#9da8ff" label="Pluie" value={today?.rain == null ? null : `${today.rain} %`} />
@@ -175,12 +175,12 @@ function Week({ days }: { days: Weather["days"] }) {
               <span className="text-sm text-foreground/80">{i === 0 ? "auj." : weekday(d.date)}</span>
               <Icon role="img" aria-label={label} strokeWidth={1.4} className="size-6" />
               <span className="tabular-nums">
-                {degrees(d.high)} <span className="text-sm text-muted-foreground">{degrees(d.low)}</span>
+                {degrees(d.high)} <span className="text-sm text-muted-foreground max-@xs:block">{degrees(d.low)}</span>
               </span>
-              <span className="flex h-5 items-center gap-1 text-sm text-foreground/80 tabular-nums" title="Risque de pluie">
+              <span className="flex h-5 items-center gap-1 text-xs whitespace-nowrap text-foreground/80 tabular-nums @xs:text-sm" title="Risque de pluie">
                 {d.rain !== null && d.rain >= 20 && (
                   <>
-                    <Umbrella aria-label="Risque de pluie" className="size-3.5" />
+                    <Umbrella aria-label="Risque de pluie" className="hidden size-3.5 @xs:block" />
                     {d.rain} %
                   </>
                 )}

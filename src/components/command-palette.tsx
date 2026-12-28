@@ -1,20 +1,14 @@
 import {
-  CalendarDays,
   CornerDownLeft,
-  Gamepad2,
-  House,
   Lock,
   Mail,
-  MessageCircle,
   Mic,
   MicOff,
-  Monitor,
   Moon,
   Pause,
   Play,
   Rocket,
   Search,
-  ShoppingBag,
   Sparkles,
   Timer,
   Volume2,
@@ -28,7 +22,7 @@ import { formatPlaytime, normalize } from "@/lib/format";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
 import type { Shortcuts } from "@/lib/shortcuts";
-import { SECTION_THEMES, type SectionId } from "@/lib/theme";
+import { SECTION_THEMES, SECTIONS, type SectionId } from "@/lib/theme";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -57,16 +51,6 @@ type Entry = {
   tint: string;
   run: () => void;
   altRun?: () => void;
-};
-
-const TAB_ICONS: Record<SectionId, LucideIcon> = {
-  home: House,
-  pc: Monitor,
-  mails: Mail,
-  planning: CalendarDays,
-  purchases: ShoppingBag,
-  games: Gamepad2,
-  chat: MessageCircle,
 };
 
 /**
@@ -139,8 +123,7 @@ export function CommandPalette({
     }
 
     // Navigation rapide
-    const tabs: SectionId[] = ["home", "pc", "mails", "planning", "purchases", "games", "chat"];
-    for (const id of tabs) {
+    for (const id of SECTIONS) {
       const theme = SECTION_THEMES[id];
       if (!match(`${theme.label} ${theme.description}`)) continue;
       out.push({
@@ -149,7 +132,7 @@ export function CommandPalette({
         title: theme.label,
         subtitle: theme.description,
         badge: `Ctrl ${theme.shortcut}`,
-        Icon: TAB_ICONS[id],
+        Icon: theme.Icon,
         tint: theme.accent,
         run: () => {
           onClose();
@@ -167,7 +150,7 @@ export function CommandPalette({
       { id: "act:timer15", title: "Minuteur 15 minutes", subtitle: "Démarre un compte à rebours", Icon: Timer, tint: SECTION_THEMES.planning.accent, action: { type: "timer", minutes: 15 } },
       { id: "act:timer25", title: "Minuteur 25 minutes (Pomodoro)", subtitle: "Session focus de 25 min", Icon: Timer, tint: SECTION_THEMES.planning.accent, action: { type: "timer", minutes: 25 } },
       { id: "act:dark", title: "Activer le mode sombre Windows", subtitle: "Thème système sombre", Icon: Moon, tint: SECTION_THEMES.chat.accent, action: { type: "switch", name: "dark", on: true } },
-      { id: "act:lock", title: "Verrouiller le PC", subtitle: "Verrouille immédiatement la session", Icon: Lock, tint: SECTION_THEMES.purchases.accent, action: { type: "power", action: "lock" } },
+      { id: "act:lock", title: "Verrouiller le PC", subtitle: "Verrouille immédiatement la session", Icon: Lock, tint: SECTION_THEMES.budget.accent, action: { type: "power", action: "lock" } },
     ];
     for (const item of quickActions) {
       if (!match(`${item.title} ${item.subtitle}`)) continue;
