@@ -60,7 +60,12 @@ export function readAmount(text: string): { value: number; currency: string } | 
   return Number.isFinite(value) && value > 0 ? { value, currency } : null;
 }
 
-export type Expense = { entry: Entry; value: number; currency: string; payment: Payment; recurring: boolean };
+const MEAL = /\b(deliveroo|uber ?eats|just ?eat|takeaway|too ?good ?to ?go|domino'?s|pizza hut|burger king|mc ?do(?:nald'?s?)?|kfc|sushi ?shop|frichti|eatsalad|o'?tacos)\b/;
+
+/** Un repas livré : il arrive dans l'heure, et presque jamais avec un mail qui le confirme. */
+export const isMeal = ({ from, address, subject }: Pick<Mail, "from" | "address" | "subject">) => MEAL.test(normalize(`${from} ${address} ${subject}`).replace(/’/g, "'"));
+
+export type Expense = { entry: Entry; /** Tous les mails qui parlent de ce paiement. */ ids: string[]; value: number; currency: string; payment: Payment; recurring: boolean };
 
 /** Une commande, sa facture et son expédition parlent du même argent : il n'est compté qu'une fois. */
 export function expenses(ledger: Ledger): Expense[] {
@@ -75,8 +80,9 @@ export function expenses(ledger: Ledger): Expense[] {
       const near = entry.date - e.entry.date < 20 * DAY;
       return near && e.value === amount.value && e.entry.address.toLowerCase() === entry.address.toLowerCase();
     });
-    if (!known) counted.push({ entry, ...amount, payment: entry.payment, recurring: entry.recurring });
+    if (!known) counted.push({ entry, ids: [entry.id], ...amount, payment: entry.payment, recurring: entry.recurring });
     else {
+      known.ids.push(entry.id);
       // « À payer » devient « payé ». Le premier mail garde sa date.
       if (entry.payment === "paid") known.payment = "paid";
       known.recurring ||= entry.recurring;
@@ -122,15 +128,25 @@ export function subscriptions(all: Expense[], now = Date.now() / 1000): Expense[
   });
 }
 
+export type Settled = { arrived: Set<string>; paid: Set<string> };
+
+/** Les mails dont le colis est arrivé ou dont la somme est payée, même si c'est un autre mail qui le dit. */
+export function settledMails(ledger: Ledger, received: Record<string, true>, now = new Date()): Settled {
+  return {
+    arrived: new Set(grouped(ledger, received, now).filter((p) => p.received).flatMap((p) => p.ids)),
+    paid: new Set(expenses(ledger).filter((e) => e.payment === "paid").flatMap((e) => e.ids)),
+  };
+}
+
 export const STEPS: Delivery[] = ["ordered", "shipped", "arriving", "delivered"];
-export type Parcel = { ids: string[]; name: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean };
+export type Parcel = { ids: string[]; name: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean; /** Annoncé en livraison il y a plusieurs jours, sans autre nouvelle. */ presumed: boolean };
 
 const CARRIER = /colissimo|la ?poste|chronopost|dhl|ups|dpd|gls|mondial ?relay|fedex|relais ?colis|colis ?prive|point ?relais|suivi/;
 
-/** Les mails d'un même colis réunis, du plus récent au plus ancien. */
-export function parcels(ledger: Ledger, received: Record<string, true>, now = new Date()): Parcel[] {
+/** Les mails d'un même colis réunis. */
+function grouped(ledger: Ledger, received: Record<string, true>, now: Date): Parcel[] {
   const groups: Entry[][] = [];
-  for (const entry of Object.values(ledger).filter((e) => e.delivery).sort((a, b) => a.date - b.date)) {
+  for (const entry of Object.values(ledger).filter((e) => e.delivery && !isMeal(e)).sort((a, b) => a.date - b.date)) {
     const same = groups.find((g) => {
       const shared = (key: "parcel" | "order") => entry[key] !== null && g.some((e) => e[key] === entry[key]);
       if (shared("parcel") || shared("order")) return true;
@@ -142,22 +158,31 @@ export function parcels(ledger: Ledger, received: Record<string, true>, now = ne
     if (same) same.push(entry);
     else groups.push([entry]);
   }
-  const today = now.toLocaleDateString("sv-SE");
+  const dayOf = (date: Date) => date.toLocaleDateString("sv-SE");
+  const before = (days: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
   return groups
     .map((g): Parcel => {
       const last = g[g.length - 1];
       const shop = g.find((e) => !CARRIER.test(normalize(`${e.from} ${e.address}`))) ?? g[0];
       const day = [...g].reverse().find((e) => e.day)?.day ?? null;
+      const sure = g.some((e) => received[e.id]) || last.delivery === "delivered";
+      const presumed = !sure && last.delivery === "arriving" && (day ?? dayOf(new Date(last.date * 1000))) < before(1);
       return {
-        ids: g.map((e) => e.id), name: shop.from, subject: shop.subject, last, day,
+        presumed, ids: g.map((e) => e.id), name: shop.from, subject: shop.subject, last, day,
         state: last.delivery!, number: [...g].reverse().find((e) => e.parcel)?.parcel ?? null,
-        received: g.some((e) => received[e.id]) || last.delivery === "delivered",
+        received: sure || presumed,
       }; // prettier-ignore
-    })
+    });
+}
+
+export function parcels(ledger: Ledger, received: Record<string, true>, now = new Date()): Parcel[] {
+  const lately = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7).toLocaleDateString("sv-SE");
+  return grouped(ledger, received, now)
     .filter((p) => {
       const age = now.getTime() / 1000 - p.last.date;
-      // Un colis reçu reste quelques jours ; un suivi muet depuis longtemps est oublié.
-      return age < (p.received ? 5 : 40) * DAY || (p.day !== null && p.day >= today && !p.received);
+      // Un colis reçu reste quelques jours. Un suivi muet, ou une date dépassée depuis une semaine, est oublié.
+      if (p.received) return age < 5 * DAY;
+      return p.day !== null ? p.day >= lately : age < 21 * DAY;
     })
     .sort((a, b) => Number(a.received) - Number(b.received) || (a.day ?? "9999").localeCompare(b.day ?? "9999") || b.last.date - a.last.date);
 }

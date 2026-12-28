@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { Mail, Note } from "./mails";
-import { expenses, month, parcels, readAmount, record, subscriptions, type Entry } from "./purchases";
+import { expenses, month, parcels, readAmount, record, settledMails, subscriptions, type Entry } from "./purchases";
 
 const now = new Date(2026, 11, 28, 12);
 const at = (daysAgo: number) => now.getTime() / 1000 - daysAgo * 86400;
@@ -61,4 +61,16 @@ it("retient les achats, et les oublie si le mail est relu autrement", () => {
   expect(Object.keys(kept)).toEqual(["a"]);
   expect(record(kept, [], {}, at(0))).toEqual(kept);
   expect(record(kept, [mail], { a: { ...note, payment: null } }, at(0))).toEqual({});
+});
+
+it("ne garde ni un repas, ni une livraison annoncée il y a plusieurs jours", () => {
+  const all = ledger(
+    entry("repas", 1, { delivery: "ordered", from: "Deliveroo", amount: "20 €", payment: "paid" }),
+    entry("annoncé", 3, { delivery: "arriving", address: "x@x.fr" }),
+    entry("hier", 1, { delivery: "arriving", address: "y@y.fr" }),
+    entry("en retard", 12, { delivery: "shipped", address: "w@w.fr", day: "2026-12-20" }),
+  );
+  expect(parcels(all, {}, now).map((p) => [p.ids[0], p.received, p.presumed])).toEqual([["hier", false, false], ["annoncé", true, true]]);
+  expect(expenses(all)).toHaveLength(1);
+  expect(settledMails(all, { hier: true }, now)).toEqual({ arrived: new Set(["annoncé", "hier"]), paid: new Set(["repas"]) });
 });

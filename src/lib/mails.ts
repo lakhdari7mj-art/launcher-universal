@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { plan, taskIsOver, tasksOf, toKeep, type NoteTask, type Origin, type Task } from "./planning";
-import { record, type Delivery, type Ledger, type Payment } from "./purchases";
+import { record, settledMails, type Delivery, type Ledger, type Payment } from "./purchases";
 import { sampleMails, sampleNotes } from "./samples";
 import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
@@ -306,7 +306,7 @@ export function useMails(gamesReady: boolean) {
     const useful = all.filter((m) => categories.get(m.id) !== "news");
     return {
       categories,
-      tasks: plan([...useful, ...Object.values(kept).filter((o) => !categories.has(o.id))], notes, done, ticked),
+      tasks: plan([...useful, ...Object.values(kept).filter((o) => !categories.has(o.id))], notes, done, ticked, new Date(), settledMails(ledger, received)),
       /** Tout sauf les newsletters et les pubs. */
       useful,
       news: all.filter((m) => categories.get(m.id) === "news"),

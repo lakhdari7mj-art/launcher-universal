@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useRef } from "react";
 
-import { confirmation, fromGuess, said, soundsLikeOrder, understand, type Action, type Guess, type Tab } from "./actions";
+import { confirmation, fromGuess, mentions, opposite, said, understand, type Action, type Guess, type Tab } from "./actions";
 import type { Act } from "./chat";
 import type { Game } from "./library";
 import { sound, switches, type Sound } from "./pc";
@@ -8,6 +9,7 @@ import type { Shortcuts } from "./shortcuts";
 import { load, store } from "./storage";
 import type { TimerState } from "./timer";
 import type { AiTrouble } from "./tonight";
+import { hint, soundsLikeOrder } from "./wording";
 
 type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void };
 
@@ -18,6 +20,9 @@ const call = async (command: string, args: Record<string, unknown>) => {
 /** Fait ce que la personne a demandé dans le chat, avec les mêmes commandes que les boutons de l'app. */
 export function useActions({ games, shortcuts, timer, play, openTab }: Hands): { act: Act; run: (action: Action) => Promise<string> } {
   const known = { games, shortcuts: shortcuts.list ?? [] };
+
+  // Ce que le chat vient de faire, pour « remets-le » et « annule ».
+  const last = useRef<{ action: Action; undo: Action | null } | null>(null);
 
   const apply = async (action: Action): Promise<string> => {
     switch (action.type) {
@@ -43,6 +48,7 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
         const to = action.type === "volume" ? action.to : Math.min(100, Math.max(0, Math.round(now.volume) + action.by));
         await call("set_volume", { percent: to });
         void sound.refresh();
+        last.current = { action, undo: opposite(action, Math.round(now.volume)) };
         return said({ type: "volume", to });
       }
       case "switch":
@@ -72,6 +78,16 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
         store("notepad", `${old}${old && !old.endsWith("\n") ? "\n" : ""}${action.text}`);
         break;
       }
+      case "unnote": {
+        const old = load<string>("notepad", "");
+        if (!old.endsWith(action.text)) return "Tes notes ont changé depuis : retire-la dans l’onglet PC.";
+        store("notepad", old.slice(0, old.length - action.text.length).replace(/\n$/, ""));
+        break;
+      }
+      case "undo": {
+        const undo = last.current?.undo;
+        return undo ? await apply(undo) : "Je n’ai rien à annuler.";
+      }
       case "setting":
         await call("open_setting", { name: action.name });
         break;
@@ -79,6 +95,7 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
         await call("power_action", { action: action.action });
         break;
     }
+    if (action.type !== "which") last.current = { action, undo: opposite(action) };
     return said(action);
   };
 
@@ -91,19 +108,22 @@ export function useActions({ games, shortcuts, timer, play, openTab }: Hands): {
   };
 
   const act: Act = async (text) => {
-    let actions = understand(text, known);
+    let actions = understand(text, known, last.current?.action);
     if (!actions && isTauri() && soundsLikeOrder(text)) {
       const names = [...known.games, ...known.shortcuts].map((k) => k.name);
       const guess = await invoke<({ status: "ordered" } & Guess) | AiTrouble>("read_order", { text, names }).catch(() => null);
       const action = guess?.status === "ordered" ? fromGuess(guess, known) : null;
       actions = action && [action];
     }
-    if (!actions) return null;
+    if (!actions) {
+      const help = hint(text, (target) => mentions(target, known));
+      return help ? { text: help } : null;
+    }
     const lines: string[] = [];
     for (const action of actions) {
-      const ask = confirmation(action);
+      const ask = confirmation(action.type === "undo" ? (last.current?.undo ?? action) : action);
       // Une seule question à la fois, et rien après elle : la suite dépend de la réponse.
-      if (ask) return { text: [...lines, ask.question].join("\n\n"), ask: action };
+      if (ask) return { text: [...lines, ask.question].join("\n\n"), ask: action.type === "undo" ? (last.current?.undo ?? action) : action };
       lines.push(await run(action));
     }
     return { text: lines.join("\n\n") };

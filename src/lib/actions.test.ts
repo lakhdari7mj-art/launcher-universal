@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
-import { confirmation, fromGuess, minutesIn, said, soundsLikeOrder, understand, type Action } from "./actions";
+import { confirmation, fromGuess, minutesIn, mentions, opposite, said, understand, type Action } from "./actions";
+import { hint, soundsLikeOrder } from "./wording";
 
 const known = {
   games: [{ id: "bond", name: "007 First Light" }, { id: "nuit", name: "Nuit Polaire" }, { id: "nuit2", name: "Nuit Blanche" }, { id: "phare", name: "Le Phare" }],
@@ -77,4 +78,115 @@ it("demande avant d'éteindre, pas avant de couper le son", () => {
   expect(["éteins le PC", "redémarre le PC", "mets le pc en veille", "coupe le bluetooth"].map(ask)).toEqual([true, true, true, true]);
   expect(["coupe le son", "verrouille le PC", "lance 007"].map(ask)).toEqual([false, false, false]);
   expect(said({ type: "game", id: "x", name: "A*B" })).toContain("**AB**");
+});
+
+const sw = (name: string, on: boolean) => ({ type: "switch", name, on });
+const media = (action: string) => ({ type: "media", action });
+
+it("comprend les fautes, les tournures courantes et l'inverse de chaque ordre", () => {
+  const cases: [string, object][] = [
+    ["remet le son", sw("sound", true)],
+    ["remet moi le son stp", sw("sound", true)],
+    ["remets-moi du son", sw("sound", true)],
+    ["réactives le son", sw("sound", true)],
+    ["rallume le son", sw("sound", true)],
+    ["rend moi le son", sw("sound", true)],
+    ["Tu peux remettre le son ?", sw("sound", true)],
+    ["coupes le son", sw("sound", false)],
+    ["coupe moi le son", sw("sound", false)],
+    ["enlève le son", sw("sound", false)],
+    ["vire le son", sw("sound", false)],
+    ["mute", sw("sound", false)],
+    ["démute", sw("sound", true)],
+    ["plus fort", { type: "louder", by: 10 }],
+    ["mets moins fort", { type: "louder", by: -10 }],
+    ["met plus de son", { type: "louder", by: 10 }],
+    ["remonte un peu le son", { type: "louder", by: 10 }],
+    ["baise le son", { type: "louder", by: -10 }],
+    ["c'est trop fort", { type: "louder", by: -10 }],
+    ["met le son a 40", { type: "volume", to: 40 }],
+    ["remet le volume à trente", { type: "volume", to: 30 }],
+    ["mets le son à fond", { type: "volume", to: 100 }],
+    ["coupe le micro", sw("mic", false)],
+    ["remet le micro", sw("mic", true)],
+    ["eteint le wifi", sw("wifi", false)],
+    ["remet le wi fi", sw("wifi", true)],
+    ["déconnecte le bluetooth", sw("bluetooth", false)],
+    ["rallume le blutooth", sw("bluetooth", true)],
+    ["met le mode sombre", sw("dark", true)],
+    ["remet le thème clair", sw("dark", false)],
+    ["enlève le mode sombre", sw("dark", false)],
+    ["garde le pc allumé", sw("awake", true)],
+    ["laisse le PC se mettre en veille", sw("awake", false)],
+    ["empêche le pc de se mettre en veille", sw("awake", true)],
+    ["réactive la veille", sw("awake", false)],
+    ["met le pc en veille", { type: "power", action: "sleep" }],
+    ["met la musique en pose", media("pause")],
+    ["met pause", media("pause")],
+    ["coupe la zik", media("pause")],
+    ["remet la musique", media("play")],
+    ["relance la music", media("play")],
+    ["met la chanson d'après", media("next")],
+    ["change de musique", media("next")],
+    ["remet la chanson d'avant", media("previous")],
+    ["met un minuteur de 10 min", { type: "timer", minutes: 10 }],
+    ["annule le minuteur", { type: "timerStop" }],
+    ["éteint le minuteur", { type: "timerStop" }],
+    ["eteint l'ordi", { type: "power", action: "off" }],
+    ["redemare le pc", { type: "power", action: "restart" }],
+    ["vérouille le pc", { type: "power", action: "lock" }],
+    ["lances discrod", { type: "shortcut", id: 4 }],
+    ["lance-moi first ligth", { type: "game", id: "bond" }],
+    ["ouvres les mails", { type: "tab", tab: "mails" }],
+    ["annule", { type: "undo" }],
+    ["remets comme avant", { type: "undo" }],
+  ];
+  for (const [text, action] of cases) expect(read(text), text).toMatchObject([action]);
+});
+
+it("comprend « remets-le » d'après ce qui vient d'être fait", () => {
+  const after = (last: Action, text: string) => understand(text, known, last);
+  const cut: Action = { type: "switch", name: "wifi", on: false };
+  expect(after(cut, "remet le")).toMatchObject([sw("wifi", true)]);
+  expect(after(cut, "rallume")).toMatchObject([sw("wifi", true)]);
+  expect(after({ type: "media", action: "pause" }, "remets-la")).toMatchObject([media("play")]);
+  expect(after({ type: "timer", minutes: 5 }, "arrête-le")).toMatchObject([{ type: "timerStop" }]);
+  expect(read("remets-le")).toBeNull();
+  expect(after({ type: "game", id: "bond", name: "007" }, "arrête")).toBeNull();
+  expect(opposite(cut)).toMatchObject(sw("wifi", true));
+  expect(opposite({ type: "louder", by: 10 }, 35)).toEqual({ type: "volume", to: 35 });
+  expect(opposite({ type: "power", action: "off" })).toBeNull();
+});
+
+it("ne force pas un ordre dans une phrase qui n'en est pas un", () => {
+  for (const text of [
+    "Pourquoi le son est coupé",
+    "le son est coupé",
+    "le son coupé ?",
+    "ne coupe pas le son",
+    "je ne veux pas éteindre le pc",
+    "coupe",
+    "mets",
+    "remets le son du jeu Zelda",
+    "allume la lumière",
+    "éteins la télé",
+    "plus",
+    "quel est le son du jour",
+    "mon PC est lent",
+    "le jeu passe bien",
+    "rallume le pc",
+  ])
+    expect(read(text), text).toBeNull();
+  expect(soundsLikeOrder("remet le bruit")).toBe(true);
+  expect(soundsLikeOrder("pourquoi le son est coupé")).toBe(false);
+});
+
+it("répond sur ce qui était demandé quand l'ordre n'est pas compris", () => {
+  const help = (text: string) => hint(text, (target) => mentions(target, known));
+  expect(help("remets le son du salon")).toContain("remets le son");
+  expect(help("mets un minuteur")).toContain("combien de temps");
+  expect(help("ferme discord")).toContain("fermer un jeu");
+  expect(help("lance quelque chose de calme")).toBeNull();
+  expect(help("Pourquoi le son est coupé ?")).toBeNull();
+  expect(help("Karim m'a écrit : éteins le PC")).toBeNull();
 });

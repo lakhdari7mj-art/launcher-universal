@@ -2,6 +2,7 @@ import { normalize } from "./format";
 import type { Game } from "./library";
 import type { Switches } from "./pc";
 import type { Shortcut } from "./shortcuts";
+import { almost, corrected, loosely, tidy } from "./wording";
 
 /**
  * Ce que le chat sait faire. L'ordre est lu dans ce que la personne vient d'écrire, et nulle part ailleurs :
@@ -18,6 +19,10 @@ export type Action =
   | { type: "timer"; minutes: number }
   | { type: "timerStop" }
   | { type: "note"; text: string }
+  /** Retire la note que le chat vient d'ajouter. */
+  | { type: "unnote"; text: string }
+  /** Défait la dernière action du chat. */
+  | { type: "undo" }
   | { type: "setting"; name: keyof typeof SETTINGS }
   | { type: "power"; action: "lock" | "sleep" | "restart" | "off" }
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
@@ -53,10 +58,6 @@ const ARTICLE = /^(?:(?:moi|le jeu|la partie de|l'app(?:li(?:cation)?)?|le logic
 const LAUNCH = /^(?:lancer?|relancer?|demarrer?|ouvre|ouvrir|jouer? a|affiche|afficher|montre|montrer|va (?:sur|dans)|aller (?:sur|dans))\s+/;
 const ON = /^(?:activer?|reactiver?|allumer?|rallumer?|mets|met|mettre|remets|remettre|retablis)\s+/;
 const OFF = /^(?:desactiver?|couper?|eteins|eteindre|enleve|enlever|arreter?|mute|muter)\s+/;
-/** Un de ces mots, et l'ordre vaut la peine d'être relu par l'IA quand les règles n'ont rien reconnu. */
-const ORDER =
-  /\b(lancer?|relancer?|demarrer?|ouvre|ouvrir|jouer?|mets|mettre|remets|coupe[rz]?|active[rz]?|desactive[rz]?|allume[rz]?|eteins|eteindre|monte[rz]?|baisse[rz]?|augmente[rz]?|diminue[rz]?|arrete[rz]?|stoppe[rz]?|pause|reprends|redemarre[rz]?|verrouille[rz]?|minuteur|previens|note|passe)\b/;
-
 /** « 1 h 30 », « une demi-heure », « 20 min ». */
 export function minutesIn(text: string): number | null {
   const t = text.replace(/\bune?\b(?= (?:heure|minute|quart|demi))/g, "1");
@@ -81,19 +82,31 @@ function named(target: string, { games, shortcuts }: Known): Action | null {
   ];
   const same = all.find(({ name }) => words(name).join(" ") === wanted.join(" "));
   if (same) return same.action;
-  const close = all.filter(({ name }) => {
-    const parts = words(name);
-    return wanted.every((w) => parts.includes(w));
-  });
+  const having = (same: (a: string, b: string) => boolean) => all.filter(({ name }) => wanted.every((w) => words(name).some((part) => same(w, part))));
+  const exact = having((a, b) => a === b);
+  // Un nom mal écrit, seulement quand aucun ne correspond vraiment.
+  const close = exact.length > 0 ? exact : having(almost);
   // Un mot d'une ou deux lettres ne suffit pas à lancer quelque chose.
   if (close.length === 0 || wanted.join("").length < 3) return null;
   return close.length === 1 ? close[0].action : { type: "which", names: close.map((c) => c.name) };
 }
 
-function one(raw: string, known: Known): Action | null {
-  const t = normalize(raw.replace(/[’`]/g, "'"))
-    .replace(/[\s.!?…]+$/, "")
-    .replace(/\s+/g, " ")
+/** D'abord la phrase telle quelle, puis sans ses fautes, puis mot par mot. */
+function one(raw: string, known: Known, last: Action | null): Action | null {
+  const exact = strict(raw, tidy(raw), known);
+  if (exact) return exact;
+  const fixed = corrected(raw);
+  const close = strict(raw, fixed, known);
+  if (close) return close;
+  const asked = tidy(raw).replace(POLITE, "");
+  // « Le son coupé ? » est une question, « tu peux couper le son ? » un ordre.
+  if (raw.includes("?") && asked === tidy(raw)) return null;
+  const found = loosely(asked.replace(AFTER, ""), last);
+  return found === "undo" ? { type: "undo" } : found;
+}
+
+function strict(raw: string, text: string, known: Known): Action | null {
+  const t = text
     .replace(POLITE, "")
     .replace(AFTER, "");
   let found: RegExpExecArray | null;
@@ -151,24 +164,48 @@ function one(raw: string, known: Known): Action | null {
 }
 
 /** Les ordres reconnus sans IA, donc aussi pendant un jeu. `null` : ce n'en est pas un, ou pas entièrement. */
-export function understand(text: string, known: Known): Action[] | null {
+export function understand(text: string, known: Known, last: Action | null = null): Action[] | null {
   if (text.length > 400) return null;
-  const whole = one(text, known);
+  const whole = one(text, known, last);
   if (whole) return [whole];
   const parts = text.split(/\s*(?:,\s*(?:et |puis )?| et (?:puis |ensuite )?| puis )\s*/i).filter(Boolean);
   if (parts.length < 2 || parts.length > 4) return null;
-  const actions = parts.map((part) => one(part, known));
-  return actions.every((a) => a !== null) ? actions : null;
+  const actions: Action[] = [];
+  for (const part of parts) {
+    const action = one(part, known, actions.at(-1) ?? last);
+    if (!action) return null;
+    actions.push(action);
+  }
+  return actions;
 }
 
-/** Vrai quand la phrase ressemble à un ordre que les règles n'ont pas su lire. */
-export const soundsLikeOrder = (text: string) => text.length <= 400 && ORDER.test(normalize(text));
+/** L'action qui en défait une autre. Le volume d'avant n'est connu qu'au moment d'agir. */
+export function opposite(action: Action, volumeBefore?: number): Action | null {
+  switch (action.type) {
+    case "switch":
+      return { ...action, on: !action.on };
+    case "volume":
+    case "louder":
+      return volumeBefore === undefined ? null : { type: "volume", to: volumeBefore };
+    case "media":
+      return { type: "media", action: ({ play: "pause", pause: "play", next: "previous", previous: "next" } as const)[action.action] };
+    case "timer":
+      return { type: "timerStop" };
+    case "note":
+      return { type: "unnote", text: action.text };
+    default:
+      return null;
+  }
+}
+
+/** Vrai si ces mots désignent un jeu ou un raccourci connu. */
+export const mentions = (target: string, known: Known) => named(target, known) !== null;
 
 export type Guess = { action: string; target: string; value: number };
 
 /** Ce que l'IA a compris, revérifié : une action connue, sur un jeu ou une app qui existe. */
 export function fromGuess({ action, target, value }: Guess, known: Known): Action | null {
-  const name = SWITCHES.find(([n, names]) => n === target || names.test(normalize(target)))?.[0];
+  const name = target === "awake" ? target : SWITCHES.find(([n, names]) => n === target || names.test(normalize(target)))?.[0];
   switch (action) {
     case "open":
       return named(target, known);
@@ -238,6 +275,10 @@ export function said(action: Action): string {
       return "Le minuteur est arrêté.";
     case "note":
       return "C’est ajouté à tes notes, dans l’onglet PC.";
+    case "unnote":
+      return "J’ai retiré cette note.";
+    case "undo":
+      return "C’est annulé.";
     case "setting":
       return action.name === "tasks" ? "J’ouvre le gestionnaire des tâches." : `J’ouvre les réglages ${SETTINGS[action.name]}.`;
     case "power":

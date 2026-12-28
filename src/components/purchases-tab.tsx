@@ -26,6 +26,7 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
     return () => window.clearTimeout(timer);
   }, [copied]);
   const state = parcel.received ? "delivered" : parcel.state;
+  const sure = parcel.received && !parcel.presumed;
   // « À retirer » est au même point du chemin que « En livraison ».
   const step = STEPS.indexOf(state === "pickup" ? "arriving" : state);
   const day = parcel.day && !parcel.received ? formatDay(parcel.day) : null;
@@ -41,16 +42,16 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
           variant="ghost"
           size="icon"
           className="relative z-10 -mt-1.5 -mr-1.5 size-9"
-          aria-label={parcel.received ? `Pas encore reçu : ${parcel.name}` : `Reçu : ${parcel.name}`}
-          title={parcel.received ? "Pas encore reçu" : "Je l’ai reçu"}
-          onClick={() => onReceive(!parcel.received)}
+          aria-label={sure ? `Pas encore reçu : ${parcel.name}` : `Reçu : ${parcel.name}`}
+          title={sure ? "Pas encore reçu" : "Je l’ai reçu"}
+          onClick={() => onReceive(!sure)}
         >
-          {parcel.received ? <Undo2 /> : <Check />}
+          {sure ? <Undo2 /> : <Check />}
         </Button>
       </div>
       <div className="mt-auto">
         <p className="flex items-baseline justify-between gap-3">
-          <span className="font-medium">{STATES[state]}</span>
+          <span className="font-medium">{parcel.presumed ? "Sans doute livré" : STATES[state]}</span>
           {day && <span className={cn("text-sm", day.soon ? "text-[#ffe3a8]" : "text-foreground/75")}>{day.past ? `Prévu ${day.text}` : day.text[0].toUpperCase() + day.text.slice(1)}</span>}
         </p>
         <div aria-hidden className="mt-2 flex gap-1.5">

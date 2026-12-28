@@ -51,3 +51,23 @@ it("retient un vieux mail tant que sa date est à venir", () => {
   };
   expect(Object.keys(toKeep([mail("a", 30), mail("b", 30), mail("c", 30)], notes, now))).toEqual(["a"]);
 });
+
+it("retire ce qui est livré, payé ou passé, même sans mail qui le dise", () => {
+  const parcel = (day: string | null = null) => [task("Recevoir la commande", "parcel", day)];
+  const from = (id: string, daysAgo: number, name: string) => ({ ...mail(id, daysAgo), from: name });
+  const mails = [from("repas", 1, "Deliveroo"), from("repas du jour", 0, "Uber Eats"), mail("livraison d'hier", 1), mail("en route", 2), mail("oublié", 12), mail("arrivé", 3), mail("payé", 3), mail("ce matin"), mail("tantôt"), mail("à payer", 12)];
+  const notes = {
+    repas: note(parcel(), { delivery: "ordered" }),
+    "repas du jour": note([task("Recevoir le repas", "other", "2026-12-28")]),
+    "livraison d'hier": note(parcel(), { delivery: "arriving" }),
+    "en route": note([task("Recevoir la lampe", "parcel", null)], { delivery: "shipped" }),
+    oublié: note(parcel(), { delivery: "shipped" }),
+    arrivé: note(parcel("2026-12-30"), { delivery: "shipped" }),
+    payé: note([task("Payer", "payment", "2026-12-20")]),
+    "ce matin": note([task("Dentiste", "appointment", "2026-12-28", "09:00")]),
+    tantôt: note([task("Coiffeur", "appointment", "2026-12-28", "11:00")]),
+    "à payer": note([task("Payer la cantine", "payment", null)]),
+  };
+  const tasks = plan(mails, notes, {}, {}, now, { arrived: new Set(["arrivé"]), paid: new Set(["payé"]) });
+  expect(titles(tasks)).toEqual(["Coiffeur", "Recevoir la lampe", "Payer la cantine"]);
+});
