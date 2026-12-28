@@ -73,7 +73,7 @@ type Board = {
   onOpenTab: (tab: "pc" | Ahead["tab"]) => void;
 };
 
-/** De petites cases, toutes de la même hauteur. À une ou deux, elles gardent leur taille au lieu de remplir la ligne. */
+/** De petites cases de même hauteur, qui remplissent chaque ligne. À une ou deux, elles gardent leur taille. À quatre, jamais une seule sur sa ligne. */
 export function WidgetsBoard({ hidden, spotify, weather, timer, ahead, loading, onOpenTab }: Board) {
   const views: Record<Widget, React.ReactNode> = {
     weather: <WeatherTile state={weather} />,
@@ -86,12 +86,21 @@ export function WidgetsBoard({ hidden, spotify, weather, timer, ahead, loading, 
   const shown = WIDGETS.filter(([id]) => !hidden.includes(id) && views[id]);
   if (shown.length === 0) return null;
   return (
-    <section aria-label="Widgets" className={cn("grid shrink-0 auto-rows-[184px] gap-4", shown.length > 2 ? "grid-cols-[repeat(auto-fit,minmax(min(100%,270px),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))]")}>
-      {shown.map(([id]) => (
-        <div key={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
-          {views[id]}
-        </div>
-      ))}
+    <section aria-label="Widgets" className="@container shrink-0">
+      <div className="flex flex-wrap gap-4">
+        {shown.map(([id]) => (
+          <div
+            key={id}
+            className={cn(
+              "@container/tile grid h-46 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] basis-[250px]",
+              shown.length > 2 ? "grow" : "@min-[560px]:max-w-90 grow",
+              shown.length === 4 && "@min-[540px]:@max-[1048px]:basis-[45%]",
+            )}
+          >
+            {views[id]}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

@@ -1,6 +1,6 @@
-/* Une petite scène par geste. Tout est fini à 1000 ms : la ligne part ensuite (SCENE_MS dans scene.tsx).
+/* Une petite scène par geste. Les classes `scene…` sont celles du paysage de la météo. Tout est fini à 1000 ms : la ligne part ensuite (SCENE_MS dans scene.tsx).
    Seuls transform, opacity et stroke-dashoffset bougent. */
-.scene {
+.act {
   position: absolute;
   inset: 0;
   z-index: 20;
@@ -12,19 +12,19 @@
   border-radius: inherit;
   pointer-events: none;
   background: #131b22;
-  animation: scene-in 160ms ease-out 90ms both;
+  animation: act-in 160ms ease-out 90ms both;
 }
-.scene-fades { animation: scene-in 160ms ease-out 90ms both, scene-out 180ms ease-in 1050ms forwards; }
-.scene svg { height: 100%; max-height: 104px; min-width: 0; padding-block: 4px; flex: 0 1 auto; overflow: visible; }
-.scene svg [class]:not(.scene-line) { transform-box: fill-box; }
-.scene-word { font-size: 1.0625rem; font-weight: 500; white-space: nowrap; animation: scene-word 260ms var(--ease-out) 620ms both; }
-.scene-line { stroke-dasharray: 1; animation: scene-draw 240ms ease-out both; }
-.scene path.scene-line:not([stroke]) { stroke: #06231a; }
+.act-fades { animation: act-in 160ms ease-out 90ms both, act-out 180ms ease-in 1050ms forwards; }
+.act svg { height: 100%; max-height: 104px; min-width: 0; padding-block: 4px; flex: 0 1 auto; overflow: visible; }
+.act svg [class]:not(.act-line) { transform-box: fill-box; }
+.act-word { font-size: 1.0625rem; font-weight: 500; white-space: nowrap; animation: act-word 260ms var(--ease-out) 620ms both; }
+.act-line { stroke-dasharray: 1; animation: act-draw 240ms ease-out both; }
+.act path.act-line:not([stroke]) { stroke: #06231a; }
 
-@keyframes scene-in { from { opacity: 0; } }
-@keyframes scene-out { to { opacity: 0; } }
-@keyframes scene-word { from { opacity: 0; transform: translateX(-8px); } }
-@keyframes scene-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes act-in { from { opacity: 0; } }
+@keyframes act-out { to { opacity: 0; } }
+@keyframes act-word { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes act-draw { from { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } to { stroke-dashoffset: 0; } }
 
 /* Colis */
 .parcel-box { transform-origin: 50% 100%; animation: parcel-land 460ms both 120ms; }
@@ -47,7 +47,7 @@
 /* Paiement */
 .pay-card { animation: pay-card 800ms ease-in-out 120ms both; }
 .pay-waves { animation: pay-waves 340ms ease-out 400ms both; }
-.pay-ok { animation: scene-in 120ms ease-out 580ms both; }
+.pay-ok { animation: act-in 120ms ease-out 580ms both; }
 .pay-tick { animation-delay: 620ms; }
 .pay-ticket { animation: pay-ticket 260ms ease-out 700ms both; }
 @keyframes pay-card { from { opacity: 0; transform: translateX(-26px) rotate(-10deg); } 38%, 62% { opacity: 1; transform: translateX(9px); } to { transform: translateX(-4px); } }
@@ -72,7 +72,7 @@
 
 /* Réponse */
 .plane { transform-origin: 50% 50%; animation: plane 760ms cubic-bezier(0.5, 0, 0.7, 0.6) 160ms both; }
-.plane-trail { animation: scene-draw 560ms ease-in 300ms both, scene-out 160ms ease-in 880ms forwards; }
+.plane-trail { animation: act-draw 560ms ease-in 300ms both, act-out 160ms ease-in 880ms forwards; }
 @keyframes plane { from { transform: translate(-42px, 20px) rotate(22deg) scale(0.8); opacity: 0; } 22% { opacity: 1; } 60% { transform: none; opacity: 1; } to { transform: translate(46px, -26px) rotate(-10deg) scale(0.75); opacity: 0; } }
 
 /* Démarche */
@@ -89,4 +89,4 @@
 @keyframes task-spark { from { opacity: 0; transform: translateY(8px); } 35% { opacity: 1; } to { opacity: 0; transform: translateY(-3px) scaleY(0.3); } }
 
 /* Pendant un jeu ou animations coupées : la scène ne se monte pas, et rien ne bouge si elle l'était. */
-html.still .scene { display: none; }
+html.still .act { display: none; }

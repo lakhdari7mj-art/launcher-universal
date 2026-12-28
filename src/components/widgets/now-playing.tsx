@@ -111,7 +111,7 @@ export function Volume({ now: { value, setVolume, mute }, small }: { now: NowPla
         onChange={(e) => setVolume(Number(e.target.value))}
         className="h-11 min-w-0 flex-1 cursor-pointer rounded-md accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
       />
-      <span className={cn("text-right tabular-nums", small ? "w-11 text-sm" : "w-13")}>{value.muted ? "Coupé" : `${value.volume} %`}</span>
+      <span className={cn("text-right tabular-nums", small ? "hidden w-11 text-sm @min-[290px]/tile:block" : "w-13")}>{value.muted ? "Coupé" : `${value.volume} %`}</span>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function sceneOf(mail: Origin, note: Note): SceneKind {
 const TICK = "M0 5l4.2 4.2L13 0";
 const Tick = ({ x, y, className }: { x: number; y: number; className?: string }) => (
   <g transform={`translate(${x} ${y})`}>
-    <path d={TICK} pathLength="1" className={cn("scene-line", className)} fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d={TICK} pathLength="1" className={cn("act-line", className)} fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
   </g>
 );
 
@@ -123,7 +123,7 @@ const SCENES: Record<SceneKind, { word: string; color: string; art: ReactNode }>
     color: "#f5a9d0",
     art: (
       <>
-        <path d="M14 54c18 3 30-2 38-12s20-20 40-26" pathLength="1" fill="none" stroke="#f5a9d0" strokeWidth="2.2" strokeLinecap="round" className="scene-line plane-trail" />
+        <path d="M14 54c18 3 30-2 38-12s20-20 40-26" pathLength="1" fill="none" stroke="#f5a9d0" strokeWidth="2.2" strokeLinecap="round" className="act-line plane-trail" />
         <g className="plane">
           <path d="M44 34l36-16-13 32-8-11z" fill="#ffd9eb" />
           <path d="M80 18L59 39l1 11 5-5.500z" fill="#e987b9" />
@@ -140,7 +140,7 @@ const SCENES: Record<SceneKind, { word: string; color: string; art: ReactNode }>
       <>
         <rect x="38" y="4" width="42" height="56" rx="3.5" fill="#f6fafc" />
         <path d="M45 13h20M45 20h28M45 27h24" stroke="#b4c5cf" strokeWidth="2.4" strokeLinecap="round" />
-        <path d="M45 48c3-9 6-9 5-2s4 3 6-2 3 4 7 0" pathLength="1" fill="none" stroke="#2f6f93" strokeWidth="2.2" strokeLinecap="round" className="scene-line paper-sign" />
+        <path d="M45 48c3-9 6-9 5-2s4 3 6-2 3 4 7 0" pathLength="1" fill="none" stroke="#2f6f93" strokeWidth="2.2" strokeLinecap="round" className="act-line paper-sign" />
         <g className="paper-stamp">
           <circle cx="77" cy="43" r="12" fill="#5ce0b8" />
           <circle cx="77" cy="43" r="9.2" fill="none" stroke="#06231a" strokeOpacity=".45" strokeWidth="1.3" />
@@ -155,10 +155,10 @@ const SCENES: Record<SceneKind, { word: string; color: string; art: ReactNode }>
     color: "#5ce0b8",
     art: (
       <>
-        <circle cx="60" cy="32" r="19" pathLength="1" fill="none" stroke="#5ce0b8" strokeWidth="3.5" strokeLinecap="round" transform="rotate(-90 60 32)" className="scene-line task-ring" />
+        <circle cx="60" cy="32" r="19" pathLength="1" fill="none" stroke="#5ce0b8" strokeWidth="3.5" strokeLinecap="round" transform="rotate(-90 60 32)" className="act-line task-ring" />
         <circle cx="60" cy="32" r="19" fill="#5ce0b8" className="task-fill" />
         <g transform="translate(50 25) scale(1.55)">
-          <path d={TICK} pathLength="1" fill="none" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="scene-line task-tick" />
+          <path d={TICK} pathLength="1" fill="none" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="act-line task-tick" />
         </g>
         <g stroke="#5ce0b8" strokeWidth="3" strokeLinecap="round">
           {[0, 45, 90, 135, 180, 225, 270, 315].map((turn) => (
@@ -176,9 +176,9 @@ const SCENES: Record<SceneKind, { word: string; color: string; art: ReactNode }>
 export function Scene({ kind, leaves }: { kind: SceneKind; leaves: boolean }) {
   const { word, color, art } = SCENES[kind];
   return (
-    <span aria-hidden className={cn("scene", !leaves && "scene-fades")}>
+    <span aria-hidden className={cn("act", !leaves && "act-fades")}>
       <svg viewBox="12 0 92 64">{art}</svg>
-      <span className="scene-word" style={{ color }}>
+      <span className="act-word" style={{ color }}>
         {word}
       </span>
     </span>
