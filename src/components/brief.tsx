@@ -5,6 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { CheckButton } from "@/components/effects/check-button";
 import { ConnectMail } from "@/components/connect-mail";
 import type { DealsState } from "@/components/deals";
+import { sceneOf } from "@/components/effects/scene";
 import { offerUndo, SettleList, SettleRow, useSettle } from "@/components/effects/settle";
 import { SceneArt } from "@/components/game-art";
 import { Card, TitleIcon } from "@/components/ui/card";
@@ -160,7 +161,7 @@ function Todo({ mail, state, onOpen }: { mail: Mail; state: MailState; onOpen: (
   const { settling, mark } = useSettle();
   const note = state.notes[mail.id];
   return (
-    <SettleRow settling={settling} className="control flex items-center rounded-xl">
+    <SettleRow settling={settling} scene={sceneOf(mail, note)} className="control flex items-center rounded-xl">
       <CheckButton
         settling={settling}
         label={`C’est fait : ${note.action}`}

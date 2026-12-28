@@ -1,12 +1,13 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotionConfig, type HTMLMotionProps } from "motion/react";
 import { useRef, type ReactNode } from "react";
 
+import { Scene, SCENE_MS, type SceneKind } from "@/components/effects/scene";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const SLIDE = { duration: 0.3, ease: [0.23, 1, 0.32, 1] } as const;
-/** Le temps de voir la coche se tracer, puis la carte glisser. */
-const SETTLE = { duration: 0.85, times: [0, 0.62, 1], ease: "easeInOut" as const };
+/** La scène se joue, puis la carte glisse. */
+const SETTLE = { duration: SCENE_MS / 1000 + 0.25, times: [0, SCENE_MS / (SCENE_MS + 250), 1], ease: "easeInOut" as const };
 
 /** Une ligne qui se valide. `settling` : elle vient d'être cochée et s'en va, l'app a déjà tout noté. */
 export function useSettle() {
@@ -28,11 +29,12 @@ export const SettleList = ({ children }: { children: ReactNode }) => (
   </AnimatePresence>
 );
 
-type RowProps = HTMLMotionProps<"li"> & { settling: boolean; children: ReactNode };
+type RowProps = HTMLMotionProps<"li"> & { settling: boolean; scene: SceneKind; children: ReactNode };
 
 /** Les autres lignes referment l'espace quand celle-ci est partie. */
-export function SettleRow({ settling, className, children, ...props }: RowProps) {
+export function SettleRow({ settling, scene, className, children, ...props }: RowProps) {
   const still = useReducedMotionConfig();
+  const present = useIsPresent();
   return (
     <motion.li
       layout="position"
@@ -44,6 +46,7 @@ export function SettleRow({ settling, className, children, ...props }: RowProps)
       {...props}
     >
       {children}
+      {settling && !still && <Scene kind={scene} leaves={!present} />}
       {settling && <span aria-hidden className="settle-glow" />}
     </motion.li>
   );

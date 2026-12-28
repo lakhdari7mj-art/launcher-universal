@@ -2,7 +2,7 @@
 
 Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.30.0
+## État de la version 0.31.0
 
 | Partie | Source |
 | --- | --- |

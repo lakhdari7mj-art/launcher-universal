@@ -1,10 +1,11 @@
 import { CalendarDays, Check, Copy, Euro, ExternalLink, Hash, Package, Sparkles, Undo2, type LucideIcon } from "lucide-react";
+import { useReducedMotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { BoxIcon } from "@/components/box-icon";
 import { BorderBeam } from "@/components/effects/border-beam";
-import { Tick } from "@/components/effects/settle";
+import { Scene, sceneOf } from "@/components/effects/scene";
 import { MailBody } from "@/components/mail-body";
 import { CategoryMenu } from "@/components/mail-category";
 import { Button } from "@/components/ui/button";
@@ -76,6 +77,9 @@ function capital(text: string) {
 /** Ce que l'IA a compris : le résumé, ce qu'il faut faire et les infos utiles. */
 function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail; state: MailState }) {
   const note = notes[mail.id];
+  // La scène ne passe que si la personne vient de cliquer, pas en rouvrant un mail déjà traité.
+  const [justDone, setJustDone] = useState(false);
+  const still = useReducedMotionConfig();
   if (!note)
     return (
       <section className="relative shrink-0 rounded-xl bg-primary/12 px-5 py-4">
@@ -87,8 +91,6 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
       </section>
     );
   const isDone = done[mail.id];
-  // La lueur ne passe que si la personne vient de cliquer, pas en rouvrant un mail déjà traité.
-  const [justDone, setJustDone] = useState(false);
   const facts = note.amount || note.order || note.parcel || note.date;
   return (
     <section className="relative flex shrink-0 flex-col gap-4 rounded-xl bg-primary/12 px-5 py-4 shadow-[inset_0_0_0_1px_rgb(170_214_255/0.14)]">
@@ -97,17 +99,12 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
         {note.summary}
       </p>
       {note.action && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/10 pt-4">
+        <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/10 pt-4">
           <div className="min-w-0 flex-1 basis-64">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <strong className={cn("text-xl leading-tight font-medium", isDone && "text-foreground/60 line-through")}>
                 {note.action}
               </strong>
-              {justDone && isDone && (
-                <span className="tick-pop order-first grid size-7 place-items-center rounded-full bg-[#5ce0b8] text-[#06231a]">
-                  <Tick drawn className="size-4.5" />
-                </span>
-              )}
               {note.deadline && !isDone && <Deadline day={note.deadline} />}
             </p>
             {note.reason && !isDone && <p className="mt-1 text-foreground/80">{note.reason}</p>}
@@ -123,6 +120,7 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Remettre à traiter" : "C’est fait"}
           </Button>
+          {justDone && isDone && !still && <Scene kind={sceneOf(mail, note)} leaves={false} />}
         </div>
       )}
       {justDone && isDone && <span aria-hidden className="settle-glow" />}

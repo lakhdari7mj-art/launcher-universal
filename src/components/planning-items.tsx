@@ -33,7 +33,7 @@ function Item({ task, state, onOpenMail, dated = false }: Rest & { task: Task; d
   const when = task.late ? "En retard" : [dated && task.day ? sentence(formatDay(task.day).text) : null, task.time && clock(task.time)].filter(Boolean).join(", ");
   const { settling, mark } = useSettle();
   return (
-    <SettleRow settling={settling} className="tile rounded-xl p-3 hover:bg-[#1a242b]">
+    <SettleRow settling={settling} scene={task.kind} className="tile rounded-xl p-3 hover:bg-[#1a242b]">
       <div className="flex min-h-6 items-center gap-2.5">
         <CheckButton
           checked={task.done}

@@ -43,7 +43,7 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
   const step = STEPS.indexOf(state === "pickup" ? "arriving" : state);
   const day = parcel.day && !parcel.received ? formatDay(parcel.day) : null;
   return (
-    <SettleRow settling={settling} className={cn("tile flex flex-col gap-4 rounded-xl p-4.5", parcel.received && "*:opacity-75")}>
+    <SettleRow settling={settling} scene="parcel" className={cn("tile flex flex-col gap-4 rounded-xl p-4.5", parcel.received && "*:opacity-75")}>
       <div className="flex items-start gap-3">
         <Avatar name={parcel.name} address={parcel.address} />
         <button type="button" onClick={() => onOpen(parcel.last)} className={cn("min-w-0 flex-1 cursor-pointer rounded-sm text-left after:absolute after:inset-0 after:rounded-xl", FOCUS)}>

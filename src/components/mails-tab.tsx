@@ -8,6 +8,7 @@ import { BoxIcon, type Box } from "@/components/box-icon";
 import { ConnectMail, MailboxMenu } from "@/components/connect-mail";
 import { CheckButton } from "@/components/effects/check-button";
 import { Glider } from "@/components/effects/glider";
+import { SCENE_MS, sceneOf } from "@/components/effects/scene";
 import { offerUndo, SettleList, SettleRow, useSettle } from "@/components/effects/settle";
 import { CATEGORIES, ORDER } from "@/components/mail-category";
 import { Deadline, MailReader } from "@/components/mail-reader";
@@ -66,16 +67,23 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
   const { settling: leaving, mark } = useSettle();
   // Dans « Toutes », le mail traité reste dans la liste : il glisse plus bas, coche faite.
   const [just, setJust] = useState(false);
+  // Coché ici ou dans le mail ouvert à côté : la scène se joue de la même façon.
+  const done = !!state.done[mail.id];
+  const [was, setWas] = useState(done);
+  if (done !== was) {
+    setWas(done);
+    setJust(done);
+  }
   useEffect(() => {
     if (!just) return;
-    const timer = window.setTimeout(() => setJust(false), 900);
+    const timer = window.setTimeout(() => setJust(false), SCENE_MS + 100);
     return () => window.clearTimeout(timer);
   }, [just]);
   const settling = leaving || just;
-  const waiting = note?.action && (!state.done[mail.id] || settling) && category !== "news";
+  const waiting = note?.action && (!done || settling) && category !== "news";
   // L'essentiel est sur le bouton ; la coche est à côté, pas dedans.
   return (
-    <SettleRow settling={settling} layoutDependency={state.done} className="shrink-0 rounded-lg">
+    <SettleRow settling={settling} scene={note ? sceneOf(mail, note) : "mail"} layoutDependency={state.done} className="shrink-0 rounded-lg">
     <button
       type="button"
       aria-pressed={open}
@@ -118,7 +126,6 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
         label={`C’est fait : ${note.action}`}
         onClick={() => {
           mark(true);
-          setJust(true);
           state.markDone(mail.id, true);
           offerUndo("Mail traité", note.action ?? mail.subject, () => state.markDone(mail.id, false));
         }}
