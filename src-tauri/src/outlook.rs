@@ -144,6 +144,14 @@ fn read_all(agent: &ureq::Agent, token: &str, list: &Value, bytes: u64) -> Vec<M
     mails
 }
 
+/// Un seul mail, par son numéro.
+pub fn one(token: &str, id: &str) -> Result<Mail, String> {
+    let agent = agent()?;
+    let safe: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
+    let item = get(&agent, token, &format!("messages/{safe}")).query("$select", FIELDS).call().map_err(trouble)?.into_json().map_err(trouble)?;
+    read(&agent, token, &item, MAX_BYTES).ok_or("Ce mail est introuvable dans Outlook".into())
+}
+
 /// La boîte de réception. `since` : « AAAA-MM-JJT00:00:00Z ».
 pub fn inbox(token: &str, since: &str) -> Result<Vec<Mail>, String> {
     let agent = agent()?;

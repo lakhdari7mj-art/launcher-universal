@@ -2,7 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { plan, taskIsOver, tasksOf, toKeep, type NoteTask, type Origin, type Task } from "./planning";
-import { record, sameMail, settledMails, type Delivery, type Entry, type Ledger, type Payment, type Period, type Settled } from "./purchases";
+import { record, sameMail, settledMails, type Entry, type Ledger, type Payment, type Period, type Settled } from "./purchases";
 import { sampleLedger, sampleMails, sampleNotes } from "./samples";
 import { formatDay, obvious, writtenDay, type Category } from "./sorting";
 import { load, store } from "./storage";
@@ -45,7 +45,7 @@ export type Note = {
   tasks?: NoteTask[];
   payment?: Payment | null;
   recurring?: boolean;
-  delivery?: Delivery | null;
+  delivery?: Entry["delivery"];
   /** Absents des notes d'avant la version 0.23. */
   period?: Period | null;
   service?: string | null;
@@ -77,12 +77,13 @@ const REST_MS = 30_000;
 /** Un mail que l'IA n'arrive pas à lire n'est pas repris sans fin : chaque essai recharge le modèle. */
 const MAX_TRIES = 2;
 
-/** À augmenter quand l'IA lit mieux : les mails de la boîte, du mois et de la recherche d'abonnements sont alors relus une fois. */
-const READING = 3;
-/** Oublie ce qui empêcherait de relire, sur l'année d'abonnements aussi. */
+/** À augmenter quand l'IA lit mieux : les mails de la boîte et du mois sont alors relus une fois. */
+const READING = 4;
+/** Oublie ce qui empêcherait de relire. La recherche d'abonnements, sur un an, n'est pas refaite. */
 function readAgain() {
   if (load<number>("mail-reading", 1) === READING) return;
-  store("mail-searches", {});
+  const { subs } = load<Record<string, string>>("mail-searches", {});
+  store("mail-searches", subs ? { subs } : {});
   store("mail-older-read", {});
   store("mail-tries", {});
   store("mail-reading", READING);

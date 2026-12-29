@@ -24,7 +24,8 @@ export type Entry = Pick<Mail, "id" | "from" | "address" | "subject" | "date" | 
   spending?: Exclude<Spending, "subscriptions"> | null;
   order: string | null;
   parcel: string | null;
-  delivery: Delivery | null;
+  /** « cancelled » : son colis ne viendra pas. « returned » : renvoyé, donc déjà reçu. */
+  delivery: Delivery | "cancelled" | "returned" | null;
   /** Jour prévu de la livraison : « AAAA-MM-JJ ». */
   day: string | null;
 };
@@ -190,51 +191,100 @@ export function settledMails(ledger: Ledger, received: Record<string, true>, now
 }
 
 export const STEPS: Delivery[] = ["ordered", "shipped", "arriving", "delivered"];
-export type Parcel = { ids: string[]; name: string; address: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean; /** Annoncé en livraison il y a plusieurs jours, sans autre nouvelle. */ presumed: boolean };
+export type Parcel = { ids: string[]; name: string; address: string; subject: string; state: Delivery; day: string | null; number: string | null; last: Entry; received: boolean; /** La date est passée ou le suivi est muet : sans doute arrivé, à confirmer. */ presumed: boolean };
 
 const CARRIER = /colissimo|la ?poste|chronopost|dhl|ups|dpd|gls|mondial ?relay|fedex|relais ?colis|colis ?prive|point ?relais|suivi/;
 
+/** Le nom du site, sans son sous-domaine : une boutique confirme, expédie et livre avec des adresses différentes. */
+function siteOf(address: string): string {
+  const parts = address.toLowerCase().split("@").at(-1)!.split(".").slice(0, -1);
+  const name = parts.at(-1) ?? "";
+  return /^(com?|org|net)$/.test(name) ? (parts.at(-2) ?? name) : name;
+}
+const isCarrier = (e: Entry) => CARRIER.test(normalize(`${e.from} ${e.address}`));
+const numbersOf = (e: Entry) => [e.order, e.parcel].flatMap((n) => (n ? [n.replace(/[^a-z0-9]/gi, "").toLowerCase()] : []));
+/** Les mots du produit : « Commandé : « Lampe pliante… » » et « Livré : « Lampe pliante… » » en partagent. */
+const productOf = (e: Entry) => normalize(/[«“"](.+?)[»”"]/.exec(e.subject)?.[1] ?? "").split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+/** Au-delà, deux mails d'une même boutique parlent sans doute de deux achats. */
+const SAME_PARCEL = 21 * DAY;
+/** Sans nouvelles depuis tout ce temps, un colis est sans doute arrivé. */
+const SILENT = 14 * DAY;
+
+const numbersMatch = (groups: Entry[][], numbers: string[]) => groups.some((g) => g.some((e) => numbersOf(e).some((n) => numbers.includes(n))));
+
+/** Le colis dont parle ce mail, quand aucun numéro ne le dit. */
+function likely(entry: Entry, groups: Entry[][]): Entry[] | undefined {
+  const product = productOf(entry);
+  const open = groups.filter((g) => {
+    const last = g[g.length - 1];
+    const conflict = (["parcel", "order"] as const).some((key) => entry[key] !== null && g.some((e) => e[key] !== null));
+    return !conflict && entry.date - last.date < SAME_PARCEL && (last.delivery !== "delivered" || entry.date - last.date < DAY);
+  });
+  const shared = (g: Entry[]) => product.length > 0 && g.some((e) => productOf(e).some((w) => product.includes(w)));
+  const differs = (g: Entry[]) => product.length > 0 && !shared(g) && g.some((e) => productOf(e).length > 0);
+  const here = open.filter((g) => g.some((e) => siteOf(e.address) === siteOf(entry.address)) && !differs(g));
+  const named = here.filter(shared);
+  if (named.length) return named.at(-1);
+  // Deux confirmations le même jour, ou pour la même date de livraison : la commande et son paiement, sauf si les sommes diffèrent.
+  if (entry.delivery === "ordered") return here.findLast((g) => (entry.date - g[0].date < DAY || (entry.day !== null && g.some((e) => e.day === entry.day))) && (!entry.amount || g.every((e) => !e.amount || e.amount === entry.amount)));
+  if (here.length) return here.at(-1);
+  // Un transporteur ne nomme pas toujours la boutique : s'il n'y a qu'un colis attendu, et pour le même jour, c'est lui.
+  if (!isCarrier(entry)) return undefined;
+  const otherDay = (g: Entry[]) => entry.day !== null && g.some((e) => e.day !== null) && !g.some((e) => e.day === entry.day);
+  const waiting = open.filter((g) => !g.some(isCarrier) && !otherDay(g) && g[g.length - 1].delivery !== "delivered");
+  return waiting.length === 1 ? waiting[0] : undefined;
+}
+
 /** Les mails d'un même colis réunis. */
 function grouped(ledger: Ledger, received: Record<string, true>, now: Date): Parcel[] {
-  const groups: Entry[][] = [];
+  let groups: Entry[][] = [];
   for (const entry of Object.values(ledger).filter((e) => e.delivery && !isMeal(e)).sort((a, b) => a.date - b.date)) {
-    const same = groups.find((g) => {
-      const shared = (key: "parcel" | "order") => entry[key] !== null && g.some((e) => e[key] === entry[key]);
-      if (shared("parcel") || shared("order")) return true;
-      const last = g[g.length - 1];
-      // Sans numéro commun, le même expéditeur dans les deux semaines, si rien ne dit le contraire.
-      const conflict = (["parcel", "order"] as const).some((key) => entry[key] !== null && g.some((e) => e[key] !== null));
-      return !conflict && last.delivery !== "delivered" && entry.delivery !== "ordered" && last.address.toLowerCase() === entry.address.toLowerCase() && entry.date - last.date < 14 * DAY;
-    });
-    if (same) same.push(entry);
-    else groups.push([entry]);
+    const numbers = numbersOf(entry);
+    const same = groups.filter((g) => numbersMatch([g], numbers));
+    const guess = same.length ? undefined : likely(entry, groups);
+    if (guess) same.push(guess);
+    // Un retour ne dit rien d'un colis attendu, sauf si son numéro désigne une commande : elle était donc arrivée.
+    if (entry.delivery === "returned" && !numbersMatch(same, numbers)) continue;
+    // Un mail qui donne la commande et le suivi réunit ce qui était séparé.
+    const [first, ...rest] = same;
+    if (!first) groups.push([entry]);
+    else {
+      first.push(...rest.flat(), entry);
+      first.sort((a, b) => a.date - b.date);
+      groups = groups.filter((g) => !rest.includes(g));
+    }
   }
   const dayOf = (date: Date) => date.toLocaleDateString("sv-SE");
   const before = (days: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
   return groups
+    .filter((g) => !g.some((e) => e.delivery === "cancelled"))
     .map((g): Parcel => {
       const last = g[g.length - 1];
-      const shop = g.find((e) => !CARRIER.test(normalize(`${e.from} ${e.address}`))) ?? g[0];
-      const day = [...g].reverse().find((e) => e.day)?.day ?? null;
+      const shop = g.find((e) => !isCarrier(e)) ?? g[0];
+      // Le jour d'envoi du mail n'est une livraison que s'il annonce une livraison en cours.
+      const day = [...g].reverse().find((e) => e.day && (e.delivery === "arriving" || e.delivery === "pickup" || e.day > dayOf(new Date(e.date * 1000))))?.day ?? null;
+      // Livré, sauf si un autre numéro de suivi est parti ensuite : la commande est en plusieurs colis.
+      const done = g.findLast((e, i) => (e.delivery === "delivered" || e.delivery === "returned") && !g.slice(i + 1).some((l) => l.delivery !== "ordered" && l.parcel && e.parcel && l.parcel !== e.parcel));
       // Une facture ou une confirmation tardive ne ramène pas en arrière un colis déjà parti.
-      const step = [...g].reverse().find((e) => e.delivery !== "ordered") ?? last;
-      const sure = g.some((e) => received[e.id]) || step.delivery === "delivered";
-      const presumed = !sure && step.delivery === "arriving" && (day ?? dayOf(new Date(step.date * 1000))) < before(1);
+      const step = done ?? g.findLast((e) => e.delivery !== "ordered") ?? last;
+      const sure = !!done || g.some((e) => received[e.id]);
+      const sent = dayOf(new Date(last.date * 1000));
+      const presumed = !sure && (step.delivery === "arriving" ? (day ?? sent) < before(1) : day !== null ? day < before(2) : now.getTime() / 1000 - last.date > SILENT);
       return {
         presumed, ids: g.map((e) => e.id), name: shop.from, address: shop.address, subject: shop.subject, last, day,
-        state: step.delivery!, number: [...g].reverse().find((e) => e.parcel)?.parcel ?? null,
+        state: step.delivery === "returned" ? "delivered" : (step.delivery as Delivery), number: g.findLast((e) => e.parcel)?.parcel ?? null,
         received: sure || presumed,
       }; // prettier-ignore
     });
 }
 
 export function parcels(ledger: Ledger, received: Record<string, true>, now = new Date()): Parcel[] {
-  const lately = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7).toLocaleDateString("sv-SE");
+  const lately = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 10).toLocaleDateString("sv-SE");
   return grouped(ledger, received, now)
     .filter((p) => {
       const age = now.getTime() / 1000 - p.last.date;
-      // Un colis reçu reste quelques jours. Un suivi muet, ou une date dépassée depuis une semaine, est oublié.
-      if (p.received) return age < 5 * DAY;
+      // Un colis reçu reste quelques jours. Un colis sans doute reçu attend un peu plus longtemps d'être confirmé.
+      if (p.received && !p.presumed) return age < 5 * DAY;
       return p.day !== null ? p.day >= lately : age < 21 * DAY;
     })
     .sort((a, b) => Number(a.received) - Number(b.received) || (a.day ?? "9999").localeCompare(b.day ?? "9999") || b.last.date - a.last.date);

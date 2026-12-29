@@ -256,6 +256,7 @@ fn plain_words(text: &str) -> String {
         "remise" | "remises" => "remis".to_string(),
         "partie" | "partis" | "parties" => "parti".to_string(),
         "prête" | "prêts" | "prêtes" => "prêt".to_string(),
+        "prévue" | "prévus" | "prévues" => "prévu".to_string(),
         w => ["ées", "ée", "és"].iter().find_map(|end| w.strip_suffix(end)).map_or(w.to_string(), |stem| format!("{stem}é")),
     };
     format!(" {} ", words.map(word).collect::<Vec<_>>().join(" "))
@@ -301,18 +302,70 @@ fn stated(sentence: &str, signs: &[&[&str]; 5], moving: bool) -> Option<usize> {
     step.max(today.then_some(2))
 }
 
+/// Une livraison annoncée : il y a bien un colis, mais rien ne dit qu'il est parti.
+const EXPECTED: [&str; 18] = [
+    "livraison aujourd hui", "livraison demain", "livraison le", "livraison entre", "arrive", "arrivera", "livraison prévu", "livraison estimé", "date de livraison", "sera livré", "seront livré", "serez livré", "seras livré", "estimated delivery", "expected delivery", "delivery date", "arriving", "will be delivered",
+];
+/// Une commande passée, dans le texte. Un simple « votre commande » se lit aussi dans une publicité.
+const PLACED: [&str; 24] = [
+    "commande confirmé", "commande est confirmé", "commande enregistré", "commande est enregistré", "commande validé", "commande a été confirmé", "commande a été enregistré", "commande a été validé", "commande a été reçu", "confirmation de commande", "confirmons votre commande", "confirmons ta commande",
+    "confirmons la réception de votre commande", "avons reçu votre commande", "avons reçu ta commande", "merci pour votre commande", "merci pour ta commande", "merci de votre commande", "préparons votre commande", "en cours de préparation", "thanks for your order", "thank you for your order", "received your order", "order is confirmed",
+];
+/// Un article renvoyé : la commande avait donc été reçue.
+const RETURNED: [&str; 5] = ["retour", "retours", "return", "returns", "returned"];
+/// Une vente, un avis demandé : pas un colis attendu.
+const NOT_MINE: [&str; 17] = [
+    "vendu", "vente", "bordereau", "votre avis", "ton avis", "vos avis", "évaluez", "évalue", "notez", "votre expérience", "satisfaction", "enquête", "questionnaire", "sold", "review", "feedback", "survey",
+];
+/// Le rappel d'une livraison programmée, encore modifiable : rien n'est acheté.
+const PLANNED: [&str; 5] = ["prochaine livraison", "prochaines livraisons", "next delivery", "upcoming delivery", "upcoming subscription"];
+const SELLING: [&str; 9] = ["bordereau d envoi", "article a été vendu", "article est vendu", "déposez votre colis", "dépose ton colis", "expédiez votre colis", "expédie ton colis", "you sold", "your item sold"];
+const CANCELLED: [&str; 11] = [
+    "commande annulé", "commande a été annulé", "commande est annulé", "annulation de votre commande", "annulation de ta commande", "avons annulé votre commande", "order cancelled", "order canceled", "order has been cancelled", "order has been canceled", "order was cancelled",
+];
+
 /// Où en est un colis d'après ce que le mail affirme : son objet d'abord, son texte ensuite.
-/// Une date prévue ne prouve rien. `guess`, l'avis de l'IA, ne peut pas aller plus loin que les preuves.
-pub fn parcel_step(guess: &str, mail: &Mail, tracked: bool) -> &'static str {
+/// `None` : rien ne prouve qu'un colis est attendu. Une date prévue annonce un colis, jamais son départ.
+/// `tracked` : le mail donne un numéro de suivi. `bought` : il donne un numéro de commande et la somme payée pour un objet.
+pub fn parcel_step(mail: &Mail, tracked: bool, bought: bool) -> Option<&'static str> {
+    let has = |list: &[String], words: &[&str]| list.iter().any(|s| words.iter().any(|w| s.contains(&format!(" {w} "))));
+    let firm = |list: &[String], words: &[&str]| list.iter().any(|s| words.iter().any(|w| s.split_once(&format!(" {w} ")).is_some_and(|(before, _)| !NOT_YET.iter().any(|n| format!("{before} ").contains(&format!(" {n} "))))));
+    let (subject, body) = (sentences(&mail.subject), sentences(&mail.body));
+    if has(&subject, &RETURNED) {
+        return Some("returned");
+    }
+    if has(&subject, &NOT_MINE) || has(&body, &SELLING) {
+        return None;
+    }
+    if firm(&subject, &CANCELLED) || firm(&body, &CANCELLED) {
+        return Some("cancelled");
+    }
     let sender = plain_words(&format!("{} {}", mail.from, mail.address));
-    let moving = tracked || CARRIERS.iter().any(|c| sender.contains(&format!(" {c} ")));
-    let furthest = |list: Vec<String>, signs, moving| list.iter().filter_map(|s| stated(s, signs, moving)).max();
-    let step = furthest(sentences(&mail.subject), &TITLES, moving).or_else(|| {
-        let body = sentences(&mail.body);
-        let left = furthest(body.clone(), &PHRASES, false).is_some();
-        furthest(body, &PHRASES, moving || left)
-    });
-    STEPS[step.unwrap_or(usize::from(moving && guess != "ordered"))]
+    let carrier = CARRIERS.iter().any(|c| sender.contains(&format!(" {c} ")));
+    let moving = tracked || carrier;
+    let furthest = |list: &[String], signs, moving| list.iter().filter_map(|s| stated(s, signs, moving)).max();
+    if let Some(step) = furthest(&subject, &TITLES, moving) {
+        return Some(STEPS[step]);
+    }
+    let left = furthest(&body, &PHRASES, false).is_some();
+    if let Some(step) = furthest(&body, &PHRASES, moving || left) {
+        return Some(STEPS[step]);
+    }
+    if has(&subject, &PLANNED) {
+        return None;
+    }
+    let expected = firm(&subject, &EXPECTED) || firm(&body, &EXPECTED);
+    // Un transporteur qui parle de « votre colis » l'a déjà.
+    let parcel = ["votre colis", "ton colis", "your parcel", "your package"];
+    if carrier && (tracked || expected || has(&subject, &parcel) || has(&body, &parcel)) {
+        return Some("shipped");
+    }
+    (expected || bought || firm(&body, &PLACED)).then_some("ordered")
+}
+
+/// Vrai si le mail donne une livraison à venir, et pas seulement un achat.
+pub fn awaited(mail: &Mail) -> bool {
+    sentences(&mail.subject).iter().chain(&sentences(&mail.body)).any(|s| EXPECTED.iter().any(|w| s.contains(&format!(" {w} "))))
 }
 
 #[cfg(test)]
@@ -394,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_parcel_is_where_the_mail_proves_it_is() {
-        let step = |from: &str, subject: &str, body: &str| parcel_step("arriving", &Mail { from: from.into(), subject: subject.into(), body: body.into(), ..Mail::default() }, false);
+        let step = |from: &str, subject: &str, body: &str| parcel_step(&Mail { from: from.into(), subject: subject.into(), body: body.into(), ..Mail::default() }, false, false).unwrap_or("none");
         let cases = [
             // Une date prévue ne prouve rien, ni les étapes d'une barre de suivi.
             ("Boutique", "Commandé : « Lampe pliante... »", "Arrive vendredi\nCommandé\nExpédié\nEn cours de livraison\nLivré", "ordered"),
@@ -402,7 +455,18 @@ mod tests {
             ("Boutique", "Votre commande 88412", "Livraison aujourd'hui avant 22 h.", "ordered"),
             ("Boutique", "Merci pour votre commande", "Votre colis est expédié sous 48 h.", "ordered"),
             // Ce qui arrivera plus tard, ou peut-être.
-            ("Boutique", "Votre commande 88412", "Nous vous écrirons dès que votre colis\na été expédié. Vous recevrez un mail lorsqu'il est en cours de livraison.", "ordered"),
+            // Aucun colis attendu.
+            ("Boutique", "Votre commande 88412", "Vendu et expédié par Boutique.", "none"),
+            ("Boutique", "Votre facture", "Voici la facture de votre commande.", "none"),
+            ("Colissimo", "Nos tarifs changent", "Découvrez nos nouvelles offres.", "none"),
+            ("Boutique", "Votre avis compte", "Votre commande a été livrée. Notez-la.", "none"),
+            ("Boutique", "Votre retour est enregistré", "Votre colis a été expédié.", "returned"),
+            ("Boutique", "Consultez votre prochaine livraison", "Elle arrivera le 6 janvier.", "none"),
+            ("Boutique", "Votre colis arrivera entre le 31/12 et le 08/01", "", "ordered"),
+            ("Occasion", "Félicitations", "Votre article a été vendu. Déposez votre colis avant jeudi.", "none"),
+            ("Boutique", "Votre commande 88412", "Votre commande a été annulée.", "cancelled"),
+            ("Boutique", "Votre commande 88412", "Nous avons bien reçu votre commande.", "ordered"),
+            ("Boutique", "Votre commande 88412", "Merci pour votre commande. Nous vous écrirons dès que votre colis\na été expédié. Vous recevrez un mail lorsqu'il est en cours de livraison.", "ordered"),
             ("Boutique", "Votre commande 88412", "Vendu et expédié par Boutique. Votre colis sera livré vendredi.", "ordered"),
             ("Shop", "Your order 88412", "We'll email you when your order has shipped. It will be delivered Friday.", "ordered"),
             // Le nom d'un produit n'est pas une étape.
@@ -424,7 +488,8 @@ mod tests {
         for (from, subject, body, want) in cases {
             assert_eq!(step(from, subject, body), want, "{subject} / {body}");
         }
-        assert_eq!(parcel_step("ordered", &Mail { from: "Colissimo".into(), ..Mail::default() }, true), "ordered");
-        assert_eq!(parcel_step("delivered", &mail("Ihr Paket"), true), "shipped");
+        assert_eq!(parcel_step(&Mail { from: "Colissimo".into(), ..Mail::default() }, true, false), Some("shipped"));
+        assert_eq!(parcel_step(&mail("Ihr Paket"), true, false), None);
+        assert_eq!(parcel_step(&mail("Récapitulatif"), false, true), Some("ordered"));
     }
 }

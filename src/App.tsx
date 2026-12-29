@@ -445,7 +445,7 @@ export default function App() {
                     <PlanningTab state={mail} agenda={agenda} onOpenMail={showMail} />
                   </TabsContent>
                   <TabsContent value="parcels">
-                    <ParcelsTab state={mail} onOpenMail={showMail} />
+                    <ParcelsTab state={mail} />
                   </TabsContent>
                   <TabsContent value="budget">
                     <BudgetTab state={mail} onOpenMail={showMail} />
