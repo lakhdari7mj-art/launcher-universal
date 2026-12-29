@@ -170,6 +170,13 @@ Save-Screen "ilot-pc.png"
 $text = Read-Isle
 "Îlot, santé du PC : $text"
 if ($text -notmatch "Processeur") { throw "Un clic dans l'îlot ne fait rien" }
+# La molette passe à la vue suivante, sans clic.
+[M]::mouse_event(0x800, 0, 0, [uint32]"4294967176", [UIntPtr]::Zero)
+Start-Sleep 2
+Save-Screen "ilot-molette.png"
+$next = Read-Isle
+"Îlot, après la molette : $next"
+if ($next -match "Processeur") { throw "La molette ne change pas la vue de l'îlot" }
 "Clavier : avant $front, après $([M]::GetForegroundWindow()), app $window, îlot $isle"
 if ([M]::GetForegroundWindow() -ne $front) { throw "L'îlot a pris le clavier" }
 $null = [M]::SetCursorPos($middle, $screen.Height - 200)

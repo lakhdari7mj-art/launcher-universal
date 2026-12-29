@@ -1,16 +1,20 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { X } from "lucide-react";
+import { Pin, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useNowPlaying } from "@/components/widgets/now-playing";
-import { EMPTY, EVENT_SOON_MS, news, priorities, snoozed, soon, useIslandSettings, useShared, useSnooze, type Feed, type Item, type Told, type View } from "@/lib/island";
+import { beside, EMPTY, EVENT_SOON_MS, news, priorities, snoozed, soon, useIslandSettings, useShared, useSnooze, type Feed, type Item, type Told, type View } from "@/lib/island";
+import { downloads, mic, type Kept } from "@/lib/island-live";
+import { IslandView, type IslandMetricsOverrides, type IslandPresentation } from "@/lib/islandcn";
+import type { ShapeTarget } from "@/lib/islandcn/geometry";
 import { useSpotify } from "@/lib/spotify";
 import { load, store } from "@/lib/storage";
 import { useNow } from "./bits";
-import { AlertLine, alerts, available, Bubble, Mini, Pane, VIEWS, type Alert, type Context, type Playing } from "./views";
+import { AlertLine, alerts, available, Bubble, mini, Pane, volumeMini, VIEWS, type Alert, type Context, type Playing } from "./views";
 
 type Cover = "free" | "under" | "full";
+type Zone = { x: number; y: number; width: number; height: number; radius: number };
 type TimerValue = Context["timer"];
 
 const GAME_CHECK_MS = 15_000;
@@ -135,29 +139,112 @@ export function Island() {
   }, [hidden]);
   if (hidden) return null;
   const running = timer && timer.end > Date.now() ? timer : null;
-  return <Live feed={feed} timer={running} event={soon(feed.events, now)} game={game ?? null} under={cover === "under" && !playing} alert={queue[0] ?? null} onAlertEnd={next} remind={remind} close={close} />;
+  return <Live feed={feed} timer={running} event={soon(feed.events, now)} game={game ?? null} under={cover === "under" && !playing} still={!(motion ?? !SYSTEM.matches)} alert={queue[0] ?? null} onAlertEnd={next} remind={remind} close={close} />;
 }
 
 type Shape = "line" | "mini" | "alert" | "big";
-type Layer = { id: number; key: string; shape: Shape; view: View; alert: Alert | null; out: boolean };
-type LiveProps = Pick<Context, "feed" | "timer" | "event" | "game" | "remind" | "close"> & { under: boolean; alert: Alert | null; onAlertEnd: () => void };
+type LiveProps = Pick<Context, "feed" | "timer" | "event" | "game" | "remind" | "close"> & { under: boolean; still: boolean; alert: Alert | null; onAlertEnd: () => void };
 
 const PANE_HEIGHT = 176;
+const GAME_HEIGHT = 196;
 const PLAYLISTS_HEIGHT = 236;
-const NAV_HEIGHT = 59;
-/** Les mêmes que dans `island.css`. */
+/** Les mêmes que dans `island.css` et `island.rs`. */
 const WINDOW_WIDTH = 500;
+const WIDTH = 440;
 const TOP = 8;
-const BUBBLE = 38;
-const BUBBLE_GAP = 8;
+const HEIGHT = 38;
+const LINE = { width: 130, height: 5 };
+
+/** Les mesures d'islandcn sont celles d'un téléphone. Sur un PC, il n'y a pas de caméra au milieu, et le panneau est à nous. */
+const METRICS: IslandMetricsOverrides = {
+  screen: { width: WINDOW_WIDTH },
+  top: TOP,
+  idle: { width: 104, height: HEIGHT },
+  compact: { height: HEIGHT, sensorWidth: 16, edgePadding: 14, innerPadding: { leading: 0, trailing: 0 }, maxSlotWidth: 236, maxWidth: 480, balance: 0 },
+  minimal: { height: HEIGHT, detached: { minWidth: HEIGHT, padding: 7 }, gap: 8 },
+  split: { attached: { outerPadding: 14, gap: 16, innerPadding: 0 }, detached: { outerPadding: 7, width: 0 }, maxSpan: 470 },
+  expanded: {
+    sideInset: (WINDOW_WIDTH - WIDTH) / 2,
+    top: TOP,
+    minHeight: 72,
+    maxHeight: 310,
+    radius: 38,
+    padding: { top: 0, side: 0, trailing: 0, bottom: 0 },
+    // Rien sous la caméra : le panneau commence tout en haut.
+    centerTop: -HEIGHT,
+    rowGap: 0,
+    shadow: { opacity: 0 },
+  },
+  contentClip: { radius: 38 },
+  press: { squish: 0.05 },
+  sensor: { opacity: 0 },
+};
+
+/** La pochette et son bord, à gauche de la pastille. */
+const COVER = 44;
+const VOLUME_STEP = 4;
+const VOLUME_STAYS_MS = 1100;
+/** Après un tour de molette, le temps de lire avant que le panneau s'ouvre. */
+const TURNED_OPEN_MS = 700;
+/** Le clic du milieu ne doit rien ouvrir : il faut rester un moment dessus. */
+const MIDDLE_OPEN_MS = 2500;
+/** Une vue choisie à la molette reste un moment, puis l'îlot reprend l'info la plus urgente. */
+const TURNED_STAYS_MS = 20_000;
+/** Un pavé tactile envoie beaucoup de petits tours : un cran toutes les tant de millisecondes. */
+const TURN_EVERY_MS = 130;
+
+/** Les fichiers posés sur l'îlot, et ceux qu'on en ressort. */
+function useShelf(allowed: boolean) {
+  const [kept, setKept] = useState<Kept[]>(() => (TRY?.has("files") ? [{ name: "Devis cuisine.pdf", folder: false }, { name: "Photos", folder: true }, { name: "Notes de réunion.docx", folder: false }] : []));
+  const [dropping, setDropping] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const mine = useRef(false);
+  const read = useCallback(() => void (isTauri() && invoke<Kept[]>("get_shelf").then(setKept, () => null)), []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    read();
+    if (!allowed) return;
+    const stops = [
+      // Un fichier qui sort de l'îlot ne s'y repose pas.
+      listen("tauri://drag-enter", () => !mine.current && setDropping(true)),
+      listen("tauri://drag-leave", () => setDropping(false)),
+      listen<{ paths: string[] }>("tauri://drag-drop", (e) => {
+        setDropping(false);
+        if (!mine.current && e.payload.paths.length) void invoke<Kept[]>("add_to_shelf", { paths: e.payload.paths }).then(setKept, () => null);
+      }),
+    ];
+    return () => stops.forEach((stop) => void stop.then((f) => f()));
+  }, [allowed, read]);
+  const dropKept = (place: number | null) => {
+    if (!isTauri()) return setKept(place === null ? [] : kept.filter((_, i) => i !== place));
+    void invoke("clear_shelf", { place }).then(read, () => null);
+  };
+  const dragKept = (place: number | null) => {
+    if (!isTauri() || mine.current) return;
+    mine.current = true;
+    setDragging(true);
+    const done = () => {
+      mine.current = false;
+      setDragging(false);
+      read();
+    };
+    void invoke("drag_from_shelf", { place }).then(done, done);
+  };
+  return { kept, dropping, dragging, dropKept, dragKept };
+}
 
 /** Ce qui est à l'écran. Démonté quand l'îlot est fermé : plus rien n'est lu. */
-function Live({ under, alert, onAlertEnd, ...rest }: LiveProps) {
+function Live({ under, still, alert, onAlertEnd, ...rest }: LiveProps) {
   const { feed, timer, event, game, close } = rest;
-  const [{ off }] = useIslandSettings();
+  const [settings, save] = useIslandSettings();
+  const { off, pin = null } = settings;
   const music = useNowPlaying();
   const spotify = useSpotify();
-  const context: Context = { ...rest, music, spotify };
+  const { dragging, ...shelf } = useShelf(!off.includes("shelf"));
+  const loads = downloads.use().value ?? [];
+  const heard = mic.use().value;
+  const [volume, setVolume] = useState(false);
+  const context: Context = { ...rest, ...shelf, music, spotify, volume };
 
   // Spotify vient d'être connecté ou déconnecté dans Everdock.
   const { refresh } = spotify;
@@ -168,88 +255,59 @@ function Live({ under, alert, onAlertEnd, ...rest }: LiveProps) {
     void refresh();
   }, [feed.spotify, refresh]);
 
-  const [main, second] = priorities({ game: game !== null, event: event !== null, timer: timer !== null, music: !!music.track?.playing }, off);
-  const views = available(context);
+  const views = available(context, loads.length > 0, heard !== null && heard.on !== null);
+  const [turned, setTurned] = useState<View | null>(null);
   const [open, setOpen] = useState(false);
   const [near, setNear] = useState(false);
   const [chosen, setChosen] = useState<View>("home");
-  const view = views.includes(chosen) ? chosen : "home";
+  const wanted = [turned, pin].find((v) => v && views.includes(v)) ?? null;
+  const today = new Date().toLocaleDateString("sv-SE");
+  const now = {
+    game: game !== null,
+    event: event !== null,
+    timer: timer !== null,
+    shelf: shelf.kept.length > 0,
+    music: !!music.track?.playing,
+    download: loads.length > 0,
+    parcel: feed.parcels.some((p) => p.day === null || p.day <= today),
+  };
+  const [main, second] = priorities(now, off, wanted);
+  const showsDrop = shelf.dropping;
+  const big = open || showsDrop || dragging;
+  const view = showsDrop ? "shelf" : views.includes(chosen) ? chosen : "home";
+  const shape: Shape = big ? "big" : alert ? "alert" : under ? "line" : "mini";
 
-  const shape: Shape = open ? "big" : alert ? "alert" : under ? "line" : "mini";
-  const key = shape === "big" || shape === "line" ? shape : shape === "alert" ? `alert ${alert!.title}` : `mini ${main}`;
-
-  /* Le dessin d'avant s'efface pendant que le nouveau arrive. */
-  const [layers, setLayers] = useState<Layer[]>([{ id: 0, key, shape, view: main, alert, out: false }]);
-  const top = layers[layers.length - 1];
-  if (top.key !== key) setLayers([...layers.map((l) => ({ ...l, out: true })), { id: top.id + 1, key, shape, view: main, alert, out: false }]);
-  useEffect(() => {
-    const id = window.setTimeout(() => setLayers((all) => (all.length > 1 ? all.filter((l) => !l.out) : all)), 170);
-    return () => window.clearTimeout(id);
-  }, [key]);
-
-  const isle = useRef<HTMLDivElement>(null);
-  const size = useRef({ width: 0, height: 0 });
-  const bubble = shape === "mini" && second !== null;
   // Le panneau peut grandir, mais ne rétrécit pas tant qu'il est ouvert : la rangée d'icônes glisserait sous la souris.
   const [tall, setTall] = useState(false);
-  const needsTall = open && (tall || (view === "music" && !!spotify.playlists?.length));
+  const needsTall = big && (tall || (view === "music" && !!spotify.playlists?.length));
   if (tall !== needsTall) setTall(needsTall);
-  const paneHeight = needsTall ? PLAYLISTS_HEIGHT : PANE_HEIGHT;
+  const paneHeight = needsTall ? PLAYLISTS_HEIGHT : view === "game" ? GAME_HEIGHT : PANE_HEIGHT;
 
-  const report = useRef(0);
-  const fit = useCallback(() => {
-    const box = isle.current!;
-    const layer = box.querySelector<HTMLElement>(":scope > .lay:not(.out)");
-    if (!layer) return;
-    const [width, height] = [layer.offsetWidth, shape === "big" ? paneHeight + NAV_HEIGHT : layer.offsetHeight];
-    const before = size.current;
-    if (before.width !== width || before.height !== height) {
-      box.dataset.grow = String(width > before.width || height > before.height);
-      box.style.width = `${width}px`;
-      box.style.height = `${height}px`;
-      size.current = { width, height };
-    }
+  /* Où l'îlot se pose. Ses deux côtés n'ont pas la même largeur : l'ensemble est recentré. */
+  const [target, setTarget] = useState<ShapeTarget | null>(null);
+  const bubble = shape === "mini" && !volume && second !== null && !!target && target.bubbleHeight > 0;
+  const shift = target && shape === "mini" ? -(target.left + (bubble ? target.bubbleRight : target.right)) / 2 : 0;
+  const zones = useMemo<Zone[]>(() => {
+    if (shape === "line") return [{ x: (WINDOW_WIDTH - LINE.width) / 2, y: 0, ...LINE, radius: 0 }];
+    if (!target) return [];
+    const x = WINDOW_WIDTH / 2 + shift;
+    const all = [{ x: x + target.left, y: target.top, width: target.right - target.left, height: target.height, radius: target.radius }];
+    // Ouvert depuis le trait, la souris est encore tout en haut de l'écran : elle ne doit pas « sortir » du panneau.
+    if (shape === "big") all[0] = { ...all[0], y: 0, height: target.top + target.height };
+    if (bubble) all.push({ x: x + target.bubbleLeft, y: target.top, width: target.bubbleRight - target.bubbleLeft, height: target.bubbleHeight, radius: target.bubbleHeight / 2 });
+    return all;
+  }, [shape, target, shift, bubble]);
+  const before = useRef<Zone[]>([]);
+  useEffect(() => {
     if (!isTauri()) return;
-    // La souris n'est prise que sur le dessin. Pendant le mouvement, la zone couvre l'ancienne et la nouvelle taille.
-    const zones = (w: number, h: number, margin: number) => {
-      const shift = bubble ? -(BUBBLE + BUBBLE_GAP) / 2 : 0;
-      const left = (WINDOW_WIDTH - w) / 2 + shift;
-      const y = shape === "line" ? 0 : TOP;
-      const main = { x: left - margin, y: y - margin, width: w + margin * 2, height: h + margin * 2, radius: shape === "line" ? 0 : Math.min(h / 2, 30) + margin };
-      return bubble ? [main, { x: left + w + BUBBLE_GAP - 3, y: y - 3, width: BUBBLE + 6, height: BUBBLE + 6, radius: BUBBLE / 2 + 3 }] : [main];
-    };
-    const send = (list: object[]) => void invoke("shape_island", { zones: list }).catch(() => null);
-    send([...zones(Math.max(width, before.width), Math.max(height, before.height), 26), ...zones(width, height, 6)]);
-    window.clearTimeout(report.current);
-    report.current = window.setTimeout(() => send(zones(width, height, shape === "big" ? 26 : shape === "line" ? 0 : 6)), 750);
-  }, [shape, paneHeight, bubble]);
-
-  // L'élément commun aux deux tailles, pochette, heure ou icône, voyage de l'une à l'autre.
-  const heroes = useRef(new Map<string, DOMRect>());
-  useLayoutEffect(() => {
-    const box = isle.current!;
-    const layer = box.querySelector<HTMLElement>(":scope > .lay:not(.out)")!;
-    const old = box.querySelector<HTMLElement>(":scope > .lay.out:nth-last-child(2)");
-    const still = document.documentElement.classList.contains("still");
-    old?.querySelectorAll<HTMLElement>("[data-hero]").forEach((e) => heroes.current.set(e.dataset.hero!, e.getBoundingClientRect()));
-    fit();
-    if (old && !still)
-      layer.querySelectorAll<HTMLElement>("[data-hero]").forEach((e) => {
-        const twin = old.querySelector<HTMLElement>(`[data-hero="${e.dataset.hero}"]`);
-        const [from, to] = [heroes.current.get(e.dataset.hero!), e.getBoundingClientRect()];
-        if (!twin || !from || !to.width) return;
-        twin.style.visibility = "hidden";
-        e.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transform: "none" }], {
-          duration: shape === "big" ? 560 : 400,
-          easing: "cubic-bezier(.23,1,.32,1)",
-          fill: "backwards",
-        });
-      });
-    const observer = new ResizeObserver(fit);
-    observer.observe(layer);
-    return () => observer.disconnect();
-  }, [key, fit, shape]);
-  useEffect(() => () => window.clearTimeout(report.current), []);
+    const send = (list: Zone[]) => void invoke("shape_island", { zones: list }).catch(() => null);
+    const wide = (list: Zone[], margin: number) => list.map((z) => ({ x: z.x - margin, y: z.y - margin, width: z.width + margin * 2, height: z.height + margin * 2, radius: z.radius && z.radius + margin }));
+    // La souris n'est prise que sur le dessin. Pendant le mouvement, la zone couvre l'ancienne et la nouvelle place.
+    send([...wide(before.current, 20), ...wide(zones, 20)]);
+    before.current = zones;
+    const id = window.setTimeout(() => send(wide(zones, shape === "line" ? 0 : 5)), 800);
+    return () => window.clearTimeout(id);
+  }, [zones, shape]);
 
   /* Survol : un léger gonflement, puis l'ouverture. */
   const wait = useRef(0);
@@ -270,7 +328,68 @@ function Live({ under, alert, onAlertEnd, ...rest }: LiveProps) {
     setNear(false);
     wait.current = window.setTimeout(() => setOpen(false), CLOSE_AFTER_MS);
   };
-  useEffect(() => () => window.clearTimeout(wait.current), []);
+  // La souris qui sort de la fenêtre, même au milieu d'un changement de forme.
+  const out = useRef(leave);
+  out.current = leave;
+  useEffect(() => {
+    const root = document.documentElement;
+    const gone = () => out.current();
+    root.addEventListener("pointerleave", gone);
+    return () => {
+      root.removeEventListener("pointerleave", gone);
+      window.clearTimeout(wait.current);
+    };
+  }, []);
+
+  /* La molette : le volume sur la pochette, la vue suivante ailleurs. */
+  const lastTurn = useRef({ at: 0, volume: false });
+  const quiet = useRef(0);
+  const onCover = (e: React.WheelEvent) => {
+    if (big) return (e.target as Element).closest("[data-volume]") !== null;
+    const over = (z: Zone | undefined, width = z?.width ?? 0) => !!z && e.clientX >= z.x && e.clientX < z.x + width;
+    return shape === "mini" && ((main === "music" && over(zones[0], COVER)) || (bubble && second === "music" && over(zones[1])));
+  };
+  const live = useRef({ views, main, view, open, music, onCover });
+  live.current = { views, main, view, open, music, onCover };
+  const wheel = useCallback((e: React.WheelEvent) => {
+    if (e.deltaY === 0 || e.ctrlKey) return;
+    const { views, main, view, open, music, onCover } = live.current;
+    const step = e.deltaY > 0 ? 1 : -1;
+    const now = Date.now();
+    // Le geste garde son sens même si la pochette bouge sous la souris.
+    const same = now - lastTurn.current.at < VOLUME_STAYS_MS;
+    const onVolume = same ? lastTurn.current.volume : onCover(e) && music.value?.volume != null;
+    if (same && !onVolume && now - lastTurn.current.at < TURN_EVERY_MS) return;
+    lastTurn.current = { at: now, volume: onVolume };
+    if (onVolume) {
+      music.setVolume(Math.max(0, Math.min(100, (music.value?.volume ?? 0) - step * VOLUME_STEP)));
+      setVolume(true);
+      window.clearTimeout(quiet.current);
+      quiet.current = window.setTimeout(() => setVolume(false), VOLUME_STAYS_MS);
+    } else if (open) setChosen(beside(views, view, step));
+    else setTurned(beside(views, main, step));
+    if (!open) {
+      window.clearTimeout(wait.current);
+      wait.current = window.setTimeout(show, onVolume ? VOLUME_STAYS_MS : TURNED_OPEN_MS);
+    }
+  }, [show]);
+  useEffect(() => () => window.clearTimeout(quiet.current), []);
+  useEffect(() => {
+    if (!turned || near) return;
+    const id = window.setTimeout(() => setTurned(null), TURNED_STAYS_MS);
+    return () => window.clearTimeout(id);
+  }, [turned, near]);
+  /** Le clic du milieu met en pause ou relance, sans rien ouvrir. */
+  const middle = (e: React.MouseEvent) => {
+    if (e.button !== 1) return;
+    // Sinon, Windows passe en défilement automatique.
+    e.preventDefault();
+    if (e.type !== "mousedown" || !music.track) return;
+    music.control("toggle");
+    if (open) return;
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(show, MIDDLE_OPEN_MS);
+  };
 
   // Lue en ouvrant, ou après quatre secondes.
   const ended = useRef(onAlertEnd);
@@ -281,41 +400,56 @@ function Live({ under, alert, onAlertEnd, ...rest }: LiveProps) {
     return () => window.clearTimeout(id);
   }, [alert, open]);
 
-  const content = (l: Layer) => {
-    if (l.shape === "line") return null;
-    if (l.shape === "alert") return <AlertLine alert={l.alert!} />;
-    if (l.shape === "mini") return <Mini view={l.view} context={context} />;
-    return <Big view={view} views={views} height={paneHeight} context={context} onPick={setChosen} onClose={close} />;
-  };
+  const pinned = (v: View) => save({ ...settings, pin: pin === v ? null : v });
+  const sides = volume ? volumeMini(context) : mini(main, context);
+  const presentation: IslandPresentation =
+    shape === "line"
+      ? { kind: "idle" }
+      : shape === "big"
+        ? { kind: "expanded", bottom: <Big view={view} views={views} height={paneHeight} context={context} pin={pin} onPin={pinned} onPick={setChosen} onClose={close} /> }
+        : shape === "alert"
+          ? { kind: "expanded", bottom: <div className="al"><AlertLine alert={alert!} /></div> }
+          : second && !volume
+            ? { kind: "minimal", attached: sides.leading, detached: <Bubble view={second} context={context} />, split: { attached: sides, detached: { leading: <Bubble view={second} context={context} /> } } }
+            : { kind: "compact", ...sides };
+  const key = shape === "mini" ? (volume ? "volume" : `mini ${main} ${second ?? ""}`) : shape === "alert" ? `alert ${alert!.title}` : shape;
+  const place = (z: Zone | undefined) => (z ? { left: z.x, top: z.y, width: z.width, height: z.height, borderRadius: z.radius } : { display: "none" });
+  const pressing = near && !big;
   return (
-    <div id="dock" className={[under && !open && !alert && "line", bubble && "duo", near && !open && "pre"].filter(Boolean).join(" ")} onPointerEnter={enter} onPointerLeave={leave}>
-      <div id="isle" ref={isle} className={`is-${shape}`}>
-        {layers.map((l) =>
-          l.shape === "big" ? (
-            <div key={l.id} className={l.out ? "lay bigl out" : "lay bigl"} inert={l.out}>
-              {content(l)}
-            </div>
-          ) : (
-            <button key={l.id} type="button" inert={l.out} aria-label={l.shape === "line" ? "Ouvrir l’îlot" : undefined} className={`lay ${l.shape === "line" ? "lineb" : l.shape === "mini" ? "mini" : "al"}${l.out ? " out" : ""}`} onClick={() => show()}>
-              {content(l)}
-            </button>
-          ),
-        )}
+    <div id="dock" className={[shape === "line" && "line", pressing && "pre"].filter(Boolean).join(" ")} onPointerEnter={enter} onPointerLeave={leave} onWheel={wheel} onMouseDown={middle} onAuxClick={middle}>
+      {/* Le même élément dans tous les états : retiré sous la souris, il ne dirait plus qu'elle s'en va. */}
+      <button
+        type="button"
+        className={big ? "hit flat" : "hit"}
+        style={place(zones[0])}
+        tabIndex={big ? -1 : undefined}
+        aria-hidden={big || undefined}
+        aria-label={shape === "line" ? "Ouvrir l’îlot" : `Ouvrir l’îlot : ${VIEWS[main].name}`}
+        onClick={() => !big && show()}
+      />
+      {bubble && zones[1] && <button type="button" className="hit" style={place(zones[1])} aria-label={VIEWS[second!].name} title={VIEWS[second!].name} onClick={() => show(second!)} />}
+      <div id="isle" style={{ transform: shape === "line" ? "translateY(-60px)" : `translateX(${shift.toFixed(2)}px)` }}>
+        <IslandView
+          label="Îlot Everdock"
+          presentation={presentation}
+          contentKey={key}
+          pressed={pressing && shape !== "line"}
+          metrics={METRICS}
+          keyline="on"
+          reducedMotion={still || game !== null ? "always" : "never"}
+          onTarget={setTarget}
+        />
       </div>
-      {shape === "alert" && <i id="halo" key={key} />}
-      {second && (
-        <button id="side" type="button" className={bubble ? "" : "no"} aria-label={VIEWS[second].name} title={VIEWS[second].name} onClick={() => show(second)}>
-          <Bubble view={second} context={context} />
-        </button>
-      )}
+      <i id="line" aria-hidden />
+      {shape === "alert" && zones[0] && <i id="halo" key={key} style={place(zones[0])} />}
     </div>
   );
 }
 
-type BigProps = { view: View; views: View[]; height: number; context: Context; onPick: (view: View) => void; onClose: () => void };
+type BigProps = { view: View; views: View[]; height: number; context: Context; pin: View | null; onPin: (view: View) => void; onPick: (view: View) => void; onClose: () => void };
 
 /** La rangée d'icônes reste en place, seul le contenu glisse. */
-function Big({ view, views, height, context, onPick, onClose }: BigProps) {
+function Big({ view, views, height, context, pin, onPin, onPick, onClose }: BigProps) {
   const [panes, setPanes] = useState<{ id: number; view: View; from: number; out: boolean }[]>([{ id: 0, view, from: 0, out: false }]);
   const top = panes[panes.length - 1];
   if (top.view !== view) {
@@ -336,7 +470,7 @@ function Big({ view, views, height, context, onPick, onClose }: BigProps) {
           </div>
         ))}
       </div>
-      <div className="nav" style={{ "--count": views.length + 1, "--place": place } as React.CSSProperties}>
+      <div className="nav" style={{ "--count": views.length + 2, "--place": place } as React.CSSProperties}>
         <i className="ind" />
         {views.map((v, i) => {
           const { name, Icon } = VIEWS[v];
@@ -346,7 +480,18 @@ function Big({ view, views, height, context, onPick, onClose }: BigProps) {
             </button>
           );
         })}
-        <button type="button" className="shut" style={{ "--n": views.length } as React.CSSProperties} aria-label="Fermer l’îlot" title={context.game ? "Fermer jusqu’à la fin de la partie" : "Fermer pendant 1 h"} onClick={onClose}>
+        <button
+          type="button"
+          className="pin"
+          style={{ "--n": views.length } as React.CSSProperties}
+          aria-pressed={pin === view}
+          aria-label="Garder cette vue dans l’îlot"
+          title={pin === view ? "Ne plus garder cette vue" : "Garder cette vue dans l’îlot"}
+          onClick={() => onPin(view)}
+        >
+          <Pin aria-hidden className="i" />
+        </button>
+        <button type="button" className="shut" style={{ "--n": views.length + 1 } as React.CSSProperties} aria-label="Fermer l’îlot" title={context.game ? "Fermer jusqu’à la fin de la partie" : "Fermer pendant 1 h"} onClick={onClose}>
           <X aria-hidden className="i" />
         </button>
       </div>

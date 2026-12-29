@@ -43,8 +43,15 @@ impl Shelf {
         Ok(show(&kept))
     }
 
-    pub fn clear(&self) -> Result<(), String> {
-        self.0.lock().map(|mut k| k.clear()).map_err(|e| e.to_string())
+    /// Sort un fichier de la liste, ou tous. Le fichier reste sur le disque.
+    pub fn forget(&self, place: Option<usize>) -> Result<(), String> {
+        let mut kept = self.0.lock().map_err(|e| e.to_string())?;
+        match place {
+            Some(n) if n < kept.len() => drop(kept.remove(n)),
+            Some(_) => {}
+            None => kept.clear(),
+        }
+        Ok(())
     }
 
     /// `place` : un seul fichier, sinon tous.
@@ -112,7 +119,9 @@ mod tests {
         assert_eq!(shelf.list().unwrap()[0].name, "a.txt");
         shelf.add((0..20).map(|i| file(&format!("{i}"))).collect()).unwrap();
         assert_eq!(shelf.paths(None).unwrap().len(), MOST);
-        shelf.clear().unwrap();
+        shelf.forget(Some(0)).unwrap();
+        assert_eq!(shelf.paths(None).unwrap().len(), MOST - 1);
+        shelf.forget(None).unwrap();
         assert!(shelf.paths(None).is_err());
         assert!(a.exists());
     }

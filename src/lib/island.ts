@@ -10,9 +10,14 @@ import type { WeatherState } from "./weather";
 import type { Wish } from "./wishlist";
 
 /** Ce que l'îlot a le droit de montrer. L'heure et la météo restent toujours là. */
-export type Info = "game" | "event" | "timer" | "music" | "parcel" | "deal";
+export type Info = "game" | "event" | "timer" | "shelf" | "music" | "download" | "parcel" | "deal" | "mic";
 /** Les infos coupées sont notées, pas les autres : une nouvelle info se montre d'elle-même. */
-export type IslandSettings = { on: boolean; off: Info[] };
+export type IslandSettings = {
+  on: boolean;
+  off: Info[];
+  /** La vue gardée dans la pastille tant qu'elle a quelque chose à montrer. */
+  pin?: View | null;
+};
 /** Fermé avec la croix : jusqu'à une heure donnée, ou jusqu'à la fin de la partie. */
 export type Snooze = { until: number } | { game: true } | null;
 
@@ -107,7 +112,8 @@ export function useIslandFeed({ settings: { on, off }, timer, mail, agenda, wish
       weather: sky && city && { temperature: sky.temperature, code: sky.code, daylight: sky.daylight, city: city.name },
       events: upcoming(agenda.moments),
       parcels: parcels(ledger, received)
-        .filter((p) => !p.received && (p.state === "arriving" || p.state === "pickup"))
+        // Seulement en cours de livraison : ni commandé, ni expédié, ni à retirer.
+        .filter((p) => !p.received && p.state === "arriving")
         .map(({ ids, name, subject, state, day }) => ({ ids, name, subject, state, day })),
       deals: wishes && wishes.filter((w) => w.wantedPrice).map(({ id, name, price, oldPrice, percent, currency, ends, url, image }) => ({ id, name, price, oldPrice, percent, currency, ends, url, image })),
       spotify,
@@ -177,12 +183,19 @@ const EVENT_STAYS_MS = 5 * 60_000;
 /** Le rendez-vous à garder sous les yeux : dans le quart d'heure, ou commencé à l'instant. */
 export const soon = (events: Feed["events"], now: number) => events.find((e) => now >= e.start - EVENT_SOON_MS && now < e.start + EVENT_STAYS_MS) ?? null;
 
-export type View = "game" | "home" | "music" | "timer" | "event" | "parcel" | "deal" | "pc";
+export type View = "game" | "home" | "music" | "timer" | "event" | "shelf" | "download" | "parcel" | "deal" | "pc" | "mic";
+/** Ce qui se passe en ce moment, du plus urgent au moins urgent. */
+const LIVE = ["game", "event", "timer", "shelf", "music", "download", "parcel"] as const;
+export type Live = Record<(typeof LIVE)[number], boolean>;
 
-/** Une seule info dans la pastille, la plus urgente. La suivante se détache dans une bulle. */
-export function priorities(now: { game: boolean; event: boolean; timer: boolean; music: boolean }, off: Info[]): [View, View | null] {
-  const all = (["game", "event", "timer", "music"] as const).filter((info) => now[info] && !off.includes(info));
-  return [all[0] ?? "home", all[1] ?? null];
+/** Une seule info dans la pastille : celle que la personne a choisie, sinon la plus urgente. La suivante se détache dans une bulle. */
+export function priorities(now: Live, off: Info[], chosen: View | null = null): [View, View | null] {
+  const all: View[] = LIVE.filter((info) => now[info] && !off.includes(info));
+  const main = chosen ?? all[0] ?? "home";
+  return [main, all.find((view) => view !== main) ?? null];
 }
+
+/** La vue d'à côté, en boucle. */
+export const beside = (views: View[], view: View, step: 1 | -1) => views[(Math.max(0, views.indexOf(view)) + step + views.length) % views.length];
 
 export const snoozed = (snooze: Snooze, game: boolean, now: number) => snooze !== null && ("game" in snooze ? game : now < snooze.until);

@@ -232,14 +232,18 @@ fn add_to_shelf(paths: Vec<std::path::PathBuf>, window: tauri::WebviewWindow, sh
 }
 
 #[tauri::command(async)]
-fn clear_shelf(shelf: State<shelf::Shelf>) -> Result<(), String> {
-    shelf.clear()
+fn clear_shelf(place: Option<usize>, shelf: State<shelf::Shelf>) -> Result<(), String> {
+    shelf.forget(place)
 }
 
 /// Sur le fil de la fenêtre, le temps du geste.
 #[tauri::command]
 fn drag_from_shelf(place: Option<usize>, window: tauri::WebviewWindow, shelf: State<shelf::Shelf>) -> Result<bool, String> {
-    shelf::drag_out(&window, &shelf.paths(place)?)
+    let dropped = shelf::drag_out(&window, &shelf.paths(place)?)?;
+    if dropped {
+        shelf.forget(place)?;
+    }
+    Ok(dropped)
 }
 
 /// Remet Everdock devant, depuis l'îlot.

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { EMPTY, news, priorities, snoozed, soon, upcoming, type Feed } from "./island";
+import { EMPTY, news, beside, priorities, snoozed, soon, upcoming, type Feed } from "./island";
 
 const at = (time: string) => new Date(`2026-12-28T${time}`).getTime();
 const parcel = (id: string, state: "arriving" | "pickup" = "arriving") => ({ ids: [id], name: "Boutique", subject: "Colis", state, day: null });
@@ -27,11 +27,22 @@ test("n'annonce une nouveauté qu'une fois, et rien à la première lecture", ()
 });
 
 test("montre la plus urgente, puis la suivante", () => {
-  const all = { game: false, event: true, timer: true, music: true };
+  const none = { game: false, event: false, timer: false, shelf: false, music: false, download: false, parcel: false };
+  const all = { ...none, event: true, timer: true, music: true };
   expect(priorities(all, [])).toEqual(["event", "timer"]);
   expect(priorities(all, ["event"])).toEqual(["timer", "music"]);
   expect(priorities({ ...all, game: true }, [])).toEqual(["game", "event"]);
-  expect(priorities({ game: false, event: false, timer: false, music: false }, [])).toEqual(["home", null]);
+  expect(priorities(none, [])).toEqual(["home", null]);
+  expect(priorities({ ...none, download: true, parcel: true }, [])).toEqual(["download", "parcel"]);
+  // Épinglée ou choisie à la molette, une vue passe devant.
+  expect(priorities(all, [], "pc")).toEqual(["pc", "event"]);
+  expect(priorities(all, [], "event")).toEqual(["event", "timer"]);
+});
+
+test("la molette passe d'une vue à l'autre, en boucle", () => {
+  expect(beside(["home", "music", "pc"], "home", 1)).toBe("music");
+  expect(beside(["home", "music", "pc"], "home", -1)).toBe("pc");
+  expect(beside(["home", "music", "pc"], "pc", 1)).toBe("home");
 });
 
 test("reste fermé une heure, ou jusqu'à la fin de la partie", () => {

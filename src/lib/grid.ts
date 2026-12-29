@@ -26,16 +26,17 @@ export const spans = (size: Size) => {
   return { width: Number(width), half: height === "½" ? 1 : Number(height) * 2 };
 };
 
-/** Pour chaque carte, ses largeurs possibles, de la plus petite à la plus grande : choisit celles qui remplissent la ligne sans trou. */
-export function fill(options: number[][], columns: number): number[] {
-  let best: { widths: number[]; hole: number; total: number; widest: number } | null = null;
+/** Pour chaque carte, ses largeurs possibles, de la plus petite à la plus grande : choisit celles qui remplissent la ligne sans trou.
+    `edge` : une colonne où une carte doit si possible finir, pour s'aligner sur les cartes du dessous. */
+export function fill(options: number[][], columns: number, edge?: number): number[] {
+  let best: { widths: number[]; hole: number; total: number; widest: number; off: number } | null = null;
   const walk = (i: number, widths: number[]) => {
     if (i === options.length) {
       const total = widths.reduce((sum, w) => sum + w, 0);
       const hole = (columns - (total % columns)) % columns;
-      const next = { widths, hole, total, widest: Math.max(...widths) };
+      const next = { widths, hole, total, widest: Math.max(...widths), off: edge && !widths.some((_, n) => widths.slice(0, n + 1).reduce((sum, w) => sum + w, 0) === edge) ? 1 : 0 };
       // Pas de trou d'abord, puis le moins de place, puis des tailles proches.
-      const better = best && (hole - best.hole || total - best.total || next.widest - best.widest);
+      const better = best && (hole - best.hole || next.off - best.off || total - best.total || next.widest - best.widest);
       if (better === null || better < 0) best = next;
       return;
     }

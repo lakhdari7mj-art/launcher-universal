@@ -135,7 +135,7 @@ export function HorizonHeader({
                 aria-label={theme.label}
                 title={`${theme.label} (Ctrl + ${theme.shortcut})`}
                 className={cn(
-                  "relative h-10 w-auto shrink-0 rounded-none bg-transparent px-1.75 text-sm min-[1180px]:px-2.5 min-[1180px]:text-[15px] xl:px-3.5 font-normal tracking-[-0.01em] transition-colors duration-150",
+                  "relative h-10 w-auto shrink-0 rounded-none bg-transparent px-1.75 text-sm min-[1180px]:px-2.5 min-[1180px]:text-[15px] min-[1420px]:px-3.5 font-normal tracking-[-0.01em] transition-colors duration-150",
                   isActive ? "font-medium text-white" : "text-white/52 hover:text-white/88",
                 )}
               >

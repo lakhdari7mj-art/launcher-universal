@@ -17,6 +17,9 @@ test("les widgets remplissent la ligne sans trou", () => {
   expect(fill([small, large], 6)).toEqual([2, 4]);
   expect(fill([small, large, small], 4)).toEqual([1, 2, 1]);
   expect(fill([small], 6)).toEqual([2]);
+  // Aligné sur l'image du jeu, qui prend quatre colonnes.
+  expect(fill([[1, 2, 4], large], 6, 4)).toEqual([4, 2]);
+  expect(fill([[1, 2, 4], large, [1, 2, 4], large], 6, 4)).toEqual([1, 2, 1, 2]);
 });
 
 test("un format donne ses colonnes et ses demi-cases", () => {

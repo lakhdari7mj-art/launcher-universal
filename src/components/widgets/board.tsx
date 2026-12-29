@@ -27,7 +27,7 @@ const WIDGETS = [
 ] as const;
 type Widget = (typeof WIDGETS)[number][0];
 
-/** Une petite case, ou deux. Les autres en demandent au moins deux. */
+/** Une petite case, ou davantage pour finir la ligne. Les autres en demandent au moins deux. */
 const SMALL: Widget[] = ["weather", "pc"];
 
 /** Peu utiles à tout le monde : à ajouter depuis le bouton « Widgets ». */
@@ -91,7 +91,7 @@ export function WidgetsBoard({ columns, hidden, spotify, weather, timer, ahead, 
   };
   const shown = WIDGETS.filter(([id]) => !hidden.includes(id) && views[id]);
   if (shown.length === 0) return null;
-  const widths = fill(shown.map(([id]) => (SMALL.includes(id) ? [1, 2] : [2, 4])), columns);
+  const widths = fill(shown.map(([id]) => (SMALL.includes(id) ? [1, 2, 4] : [2, 4])), columns, columns === 6 ? 4 : undefined);
   return (
     <section aria-label="Widgets" className="shrink-0">
       <Board columns={columns}>

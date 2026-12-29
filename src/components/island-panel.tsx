@@ -1,4 +1,5 @@
-import { CalendarDays, Gamepad2, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { CalendarDays, Download, FolderDown, Gamepad2, Gauge, Mic, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Board, Cell } from "@/components/ui/board";
@@ -6,15 +7,19 @@ import { Button } from "@/components/ui/button";
 import { TitleIcon } from "@/components/ui/card";
 import { SwitchMark } from "@/components/ui/switch-mark";
 import { snoozed, useIslandSettings, useSnooze, type Info } from "@/lib/island";
+import { load, store } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 const INFOS: [info: Info, title: string, detail: string, Icon: LucideIcon][] = [
   ["music", "Musique", "Le titre en cours et tes playlists", Music],
   ["timer", "Minuteur", "Tant qu’il tourne", Timer],
   ["event", "Rendez-vous", "15 minutes avant", CalendarDays],
-  ["parcel", "Colis", "Quand un colis arrive", Package],
+  ["parcel", "Colis", "Quand il est en livraison", Package],
+  ["download", "Téléchargements", "Quand Steam télécharge", Download],
+  ["shelf", "Fichiers de côté", "Glisse un fichier dessus", FolderDown],
+  ["mic", "Micro", "Quand une app t’écoute", Mic],
   ["deal", "Promos", "Quand un jeu souhaité baisse", Tag],
-  ["game", "Pendant un jeu", "Par-dessus la partie", Gamepad2],
+  ["game", "Pendant un jeu", "Images par seconde et mesures", Gamepad2],
 ];
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
@@ -88,6 +93,49 @@ export function IslandPanel() {
           })}
         </Board>
       )}
+      {on && !off.includes("game") && <FramesAccess />}
     </section>
+  );
+}
+
+type Access = "ready" | "missing" | "busy" | "asked" | "failed";
+
+/** Windows garde le comptage des images pour un groupe de comptes : la personne l'accorde une fois, puis rouvre sa session. */
+function FramesAccess() {
+  const [access, setAccess] = useState<Access | null>(null);
+  useEffect(() => {
+    let current = true;
+    const read = isTauri() ? invoke<boolean>("frames_allowed") : Promise.resolve(false);
+    void read.then((yes) => current && setAccess(yes ? "ready" : load("frames-asked", false) ? "asked" : "missing"), () => null);
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (access === null || access === "ready") return null;
+  const ask = () => {
+    setAccess("busy");
+    invoke("allow_frames").then(
+      () => {
+        store("frames-asked", true);
+        setAccess("asked");
+      },
+      () => setAccess("failed"),
+    );
+  };
+  return (
+    <div className="glass flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl px-5 py-4">
+      <Gauge aria-hidden strokeWidth={1.4} className="size-6 shrink-0 text-live" />
+      <p className="min-w-0 flex-1 basis-64 text-sm leading-snug" role={access === "failed" ? "alert" : undefined}>
+        <span className="block text-base font-medium">Images par seconde pendant un jeu</span>
+        {access === "asked"
+          ? "C’est accordé. Déconnecte-toi de Windows puis reconnecte-toi, ou redémarre le PC, pour que ça marche."
+          : access === "failed"
+            ? "Windows n’a pas donné l’accord. Tu peux réessayer."
+            : "Windows demande ton accord une seule fois. L’app compte les images depuis Windows, sans toucher au jeu."}
+      </p>
+      <Button variant="secondary" disabled={access === "busy" || !isTauri()} onClick={ask}>
+        {access === "busy" ? "Windows te demande…" : access === "missing" ? "Activer les FPS" : "Redemander"}
+      </Button>
+    </div>
   );
 }

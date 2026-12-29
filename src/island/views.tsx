@@ -1,12 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
-  AppWindow, Bell, BellRing, CalendarDays, Check, CloudSun, ExternalLink, Gamepad2, House, ListMusic, LoaderCircle, Monitor, Music, Package, PackageOpen, Pause, Play, SkipBack, SkipForward, Sparkles, Square, Tag, Timer, type LucideIcon,
+  AppWindow, Bell, BellRing, CalendarDays, Check, Cpu, Download as DownloadIcon, ExternalLink, File, Folder, FolderDown, Gamepad2, House, ListMusic, LoaderCircle, Mic as MicOn, MicOff, Monitor, Music, Package, PackageOpen, Pause, Play, SkipBack, SkipForward, Sparkles, Square, Tag, Timer, Trash2, Volume2, type LucideIcon,
 } from "lucide-react"; // prettier-ignore
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import type { NowPlaying } from "@/components/widgets/now-playing";
-import { formatDealEnd, formatMinutes, formatPrice, formatToday } from "@/lib/format";
-import { order, type Feed, type View } from "@/lib/island";
+import { formatDealEnd, formatMinutes, formatPrice, formatSize, formatToday } from "@/lib/format";
+import { order, useIslandSettings, type Feed, type View } from "@/lib/island";
+import { downloads, frames, mic, type Download, type Kept } from "@/lib/island-live";
 import { perf, share, type Perf } from "@/lib/pc";
 import { formatDay } from "@/lib/sorting";
 import type { SpotifyState } from "@/lib/spotify";
@@ -23,6 +24,14 @@ export type Context = {
   game: Playing | null;
   music: NowPlaying;
   spotify: SpotifyState;
+  /** Les fichiers gardés de côté. */
+  kept: Kept[];
+  dropKept: (place: number | null) => void;
+  dragKept: (place: number | null) => void;
+  /** Un fichier est au-dessus de l'îlot. */
+  dropping: boolean;
+  /** Le volume change, ou vient de changer. */
+  volume: boolean;
   remind: (event: Feed["events"][number]) => void;
   close: () => void;
 };
@@ -33,17 +42,23 @@ export const VIEWS: Record<View, { name: string; Icon: LucideIcon }> = {
   music: { name: "Musique", Icon: Music },
   timer: { name: "Minuteur", Icon: Timer },
   event: { name: "Rendez-vous", Icon: CalendarDays },
-  parcel: { name: "Colis", Icon: Package },
+  shelf: { name: "Fichiers gardés de côté", Icon: FolderDown },
+  download: { name: "Téléchargement Steam", Icon: DownloadIcon },
+  parcel: { name: "Colis en livraison", Icon: Package },
   deal: { name: "Promos de ta liste de souhaits", Icon: Tag },
   pc: { name: "Santé du PC", Icon: Monitor },
+  mic: { name: "Micro", Icon: MicOn },
 };
 
 /** Une vue sans rien à montrer n'est pas proposée. */
-export const available = ({ feed, game, music, spotify }: Context): View[] =>
+export const available = ({ feed, game, music, spotify, kept, dropping }: Context, loading: boolean, hasMic: boolean): View[] =>
   (Object.keys(VIEWS) as View[]).filter((v) => {
     if (v === "game") return game !== null;
     if (v === "music") return music.track !== null || !!spotify.playlists?.length;
     if (v === "event") return feed.events.length > 0;
+    if (v === "shelf") return kept.length > 0 || dropping;
+    if (v === "download") return loading;
+    if (v === "mic") return hasMic;
     if (v === "parcel") return feed.parcels.length > 0;
     if (v === "deal") return !!feed.deals?.length;
     return true;
@@ -75,7 +90,7 @@ const remaining = (timer: NonNullable<Context["timer"]>, now: number) => Math.mi
 const played = (since: number, now: number) => formatMinutes(Math.max(0, Math.floor((now - since) / 60_000)));
 
 const Art = ({ music, size }: { music: NowPlaying; size: number }) => (
-  <span className="cov" data-hero="cov" style={{ width: size, height: size, borderRadius: size > 40 ? 14 : 7 }}>
+  <span className="cov" style={{ width: size, height: size, borderRadius: size > 40 ? 14 : 7 }}>
     <Music aria-hidden />
     {music.cover && <img src={music.cover} alt="" draggable={false} />}
   </span>
@@ -86,80 +101,143 @@ const heat = (gpu: Perf["gpu"] | undefined) => gpu && [gpu.load !== null && `${M
 
 /* ---------- La pastille ---------- */
 
-export function Mini({ view, context }: { view: View; context: Context }) {
-  const { feed, music, timer, event } = context;
-  if (view === "game" && context.game) return <GameMini game={context.game} />;
-  if (view === "timer" && timer) return <TimerMini timer={timer} />;
-  if (view === "event" && event) return <EventMini event={event} />;
+/** Ce qui est dans la pastille, à gauche et à droite de son milieu. */
+export function mini(view: View, context: Context): { leading: ReactNode; trailing: ReactNode } {
+  const { feed, music, timer, event, game, kept } = context;
+  const parcel = feed.parcels[0];
+  const deal = feed.deals?.[0];
+  const tell = (Icon: LucideIcon, text: ReactNode, end: ReactNode) => ({
+    leading: (
+      <Lead>
+        <Icon aria-hidden className="i" />
+        {text && <span className="name">{text}</span>}
+      </Lead>
+    ),
+    trailing: end && <Trail>{end}</Trail>,
+  });
+  if (view === "game" && game) return { leading: <GameLead game={game} />, trailing: <GameTrail /> };
+  if (view === "timer" && timer) return { leading: <Lead><TimerBubble timer={timer} /></Lead>, trailing: <Trail><TimerLeft timer={timer} /></Trail> };
+  if (view === "event") {
+    const next = event ?? feed.events[0];
+    if (next) return tell(CalendarDays, next.title, <Wait start={next.start} />);
+  }
   if (view === "music" && music.track)
-    return (
-      <>
-        <Art music={music} size={24} />
-        <span className="name">{music.track.title}</span>
-        <Beat playing={music.track.playing} />
-      </>
-    );
-  return <HomeMini weather={feed.weather} />;
+    return {
+      leading: (
+        <Lead>
+          <Art music={music} size={24} />
+          <span className="name">{music.track.title}</span>
+        </Lead>
+      ),
+      trailing: <Trail><Beat playing={music.track.playing} /></Trail>,
+    };
+  if (view === "parcel" && parcel) return tell(Package, parcel.name, parcel.day ? formatDay(parcel.day).text : "En livraison");
+  if (view === "deal" && deal) return tell(Tag, deal.name, deal.percent > 0 ? `−${deal.percent} %` : "En promo");
+  if (view === "shelf" && kept.length) return tell(FolderDown, null, files(kept.length));
+  if (view === "download") return { leading: <DownloadLead />, trailing: <DownloadTrail /> };
+  if (view === "pc") return { leading: <PcLead />, trailing: <GameTrail /> };
+  if (view === "mic") return { leading: <Lead><MicIcon /></Lead>, trailing: <Trail><MicText /></Trail> };
+  return { leading: <Lead><Clock /></Lead>, trailing: feed.weather && <Weather {...feed.weather} /> };
 }
 
-function HomeMini({ weather }: { weather: Feed["weather"] }) {
-  const now = useNow(60_000);
-  const { Icon } = weather ? sky(weather.code, weather.daylight) : { Icon: CloudSun };
-  return (
-    <>
-      <span data-hero="time">
-        <Roll text={clock(now)} />
+/** Le volume, le temps du geste. */
+export const volumeMini = ({ music }: Context) => ({
+  leading: (
+    <Lead>
+      <Volume2 aria-hidden className="i" />
+      <span className="level">
+        <i style={{ transform: `scaleX(${(music.value?.volume ?? 0) / 100})` }} />
       </span>
-      {weather && (
-        <span className="dim pair">
-          <Icon aria-hidden className="i" />
-          {Math.round(weather.temperature)}°
-        </span>
-      )}
-    </>
+    </Lead>
+  ),
+  trailing: (
+    <Trail>
+      <Roll text={`${music.value?.volume ?? 0} %`} />
+    </Trail>
+  ),
+});
+
+const Lead = ({ children }: { children: ReactNode }) => <span className="lead">{children}</span>;
+/** À droite, avec un point quand une app écoute le micro. */
+function Trail({ children }: { children: ReactNode }) {
+  const [{ off }] = useIslandSettings();
+  const { value } = mic.use();
+  const heard = !off.includes("mic") && value?.on && value.user;
+  return (
+    <span className="trail">
+      {children}
+      {heard && <i className="heard" role="img" aria-label={`${value.user} écoute ton micro`} />}
+    </span>
   );
 }
+const files = (count: number) => (count > 1 ? `${count} fichiers` : "1 fichier");
 
-function TimerMini({ timer }: { timer: NonNullable<Context["timer"]> }) {
-  const left = remaining(timer, useNow(1000));
+const Clock = () => <Roll text={clock(useNow(60_000))} />;
+function Weather({ temperature, code, daylight }: NonNullable<Feed["weather"]>) {
+  const { Icon } = sky(code, daylight);
   return (
-    <>
-      <Ring left={left / (timer.minutes * 60_000)} />
-      <span data-hero="time">
-        <Roll text={formatLeft(left)} />
-      </span>
-    </>
+    <Trail>
+      <Icon aria-hidden className="i" />
+      {Math.round(temperature)}°
+    </Trail>
   );
 }
+const TimerLeft = ({ timer }: { timer: NonNullable<Context["timer"]> }) => <Roll text={formatLeft(remaining(timer, useNow(1000)))} />;
+const Wait = ({ start }: { start: number }) => <Roll text={waiting(start, useNow(15_000))} />;
 
-function EventMini({ event }: { event: NonNullable<Context["event"]> }) {
-  const now = useNow(15_000);
-  return (
-    <>
-      <CalendarDays aria-hidden className="i" />
-      <span className="name">{event.title}</span>
-      <span className="dim">
-        <Roll text={waiting(event.start, now)} />
-      </span>
-    </>
-  );
-}
-
-function GameMini({ game }: { game: Playing }) {
+function GameLead({ game }: { game: Playing }) {
   const now = useNow(30_000);
+  const { value } = frames.use();
+  return (
+    <Lead>
+      <Gamepad2 aria-hidden className="i" />
+      {value?.state === "on" ? (
+        <span className="fps">
+          <Roll text={String(value.fps)} />
+          <small>FPS</small>
+        </span>
+      ) : (
+        <Roll text={played(game.since, now)} />
+      )}
+    </Lead>
+  );
+}
+function GameTrail() {
   const gpu = heat(perf.use().value?.at(-1)?.gpu);
   return (
-    <>
-      <Gamepad2 aria-hidden className="i" />
-      <Roll text={played(game.since, now)} />
-      {gpu && (
-        <span className="dim">
-          <Roll text={gpu} />
-        </span>
-      )}
-    </>
+    <Trail>
+      <Roll text={gpu || "PC"} />
+    </Trail>
   );
 }
+function PcLead() {
+  const cpu = perf.use().value?.at(-1)?.cpu;
+  return (
+    <Lead>
+      <Cpu aria-hidden className="i" />
+      {cpu !== undefined && <Roll text={`${Math.round(cpu)} %`} />}
+    </Lead>
+  );
+}
+const part = (d: Download) => `${Math.floor((d.done / d.total) * 100)} %`;
+function DownloadLead() {
+  const first = downloads.use().value?.[0];
+  return (
+    <Lead>
+      <DownloadIcon aria-hidden className="i" />
+      <span className="name">{first?.name ?? "Steam"}</span>
+    </Lead>
+  );
+}
+function DownloadTrail() {
+  const first = downloads.use().value?.[0];
+  return <Trail>{first ? <Roll text={part(first)} /> : "Terminé"}</Trail>;
+}
+function MicIcon() {
+  const { value } = mic.use();
+  return value?.on ? <MicOn aria-hidden className="i" /> : <MicOff aria-hidden className="i" />;
+}
+const MicText = () => (mic.use().value?.on ? "Micro ouvert" : "Micro coupé");
 
 export function Bubble({ view, context }: { view: View; context: Context }) {
   const { timer, music } = context;
@@ -174,7 +252,7 @@ const TimerBubble = ({ timer }: { timer: NonNullable<Context["timer"]> }) => <Ri
 export function AlertLine({ alert: { Icon, image, title, text, end } }: { alert: Alert }) {
   return (
     <>
-      <span className="badge" data-hero="badge">
+      <span className="badge">
         <Icon aria-hidden className={Icon === Package || Icon === PackageOpen ? "i fall" : "i swing"} />
         {image && <img src={image} alt="" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />}
       </span>
@@ -197,6 +275,9 @@ export function Pane({ view, context }: { view: View; context: Context }) {
   if (view === "parcel") return <ParcelPane parcels={context.feed.parcels} />;
   if (view === "deal") return <DealPane deals={context.feed.deals ?? []} />;
   if (view === "pc") return <PcPane />;
+  if (view === "shelf") return <ShelfPane {...context} />;
+  if (view === "download") return <DownloadPane />;
+  if (view === "mic") return <MicPane />;
   return <HomePane weather={context.feed.weather} />;
 }
 
@@ -213,7 +294,7 @@ function HomePane({ weather }: { weather: Feed["weather"] }) {
   return (
     <>
       <div className="row">
-        <span className="huge" data-hero="time">
+        <span className="huge">
           <Roll text={clock(now)} />
         </span>
         <div>
@@ -233,7 +314,7 @@ function HomePane({ weather }: { weather: Feed["weather"] }) {
   );
 }
 
-function MusicPane({ music, spotify }: Context) {
+function MusicPane({ music, spotify, volume }: Context) {
   const { track, control } = music;
   // Quatre playlists, sans changer d'ordre sous la souris quand l'une démarre.
   const [first] = useState(() => new Map(spotify.playlists?.slice(0, 4).map((p, i) => [p.uri, i])));
@@ -247,12 +328,20 @@ function MusicPane({ music, spotify }: Context) {
       {track ? (
         <>
           <div className="row">
-            <Art music={music} size={68} />
+            <span data-volume title="Molette : le volume">
+              <Art music={music} size={68} />
+            </span>
             <div>
               <b className="cut">{track.title}</b>
               <span className="sub pair">
-                <span className="cut">{track.artist || "Artiste inconnu"}</span>
-                <Beat playing={track.playing} />
+                {volume ? (
+                  <Roll text={`Volume ${music.value?.volume ?? 0} %`} />
+                ) : (
+                  <>
+                    <span className="cut">{track.artist || "Artiste inconnu"}</span>
+                    <Beat playing={track.playing} />
+                  </>
+                )}
               </span>
             </div>
             <div className="ctl">
@@ -271,7 +360,7 @@ function MusicPane({ music, spotify }: Context) {
         </>
       ) : (
         <div className="row">
-          <span className="badge" data-hero="badge">
+          <span className="badge">
             <Music aria-hidden className="i" />
           </span>
           <div>
@@ -327,7 +416,7 @@ function TimerPane({ timer }: { timer: Context["timer"] }) {
     return (
       <>
         <div className="row">
-          <span className="badge" data-hero="badge">
+          <span className="badge">
             <Timer aria-hidden className="i" />
           </span>
           <div>
@@ -347,7 +436,7 @@ function TimerPane({ timer }: { timer: Context["timer"] }) {
   return (
     <>
       <div className="row">
-        <span className="huge" data-hero="time">
+        <span className="huge">
           <Roll text={formatLeft(remaining(timer, now))} />
         </span>
         <div>
@@ -375,7 +464,7 @@ function EventPane({ feed, event: near, remind }: Context) {
   return (
     <>
       <div className="row">
-        <span className="badge" data-hero="badge">
+        <span className="badge">
           <CalendarDays aria-hidden className="i" />
         </span>
         <div>
@@ -410,7 +499,7 @@ function ParcelPane({ parcels }: { parcels: Feed["parcels"] }) {
   return (
     <>
       <div className="row">
-        <span className="badge" data-hero="badge">
+        <span className="badge">
           <Package aria-hidden className="i" />
         </span>
         <div>
@@ -435,7 +524,7 @@ function DealPane({ deals }: { deals: NonNullable<Feed["deals"]> }) {
   return (
     <>
       <div className="row">
-        <span className="badge wide" data-hero="badge">
+        <span className="badge wide">
           <Tag aria-hidden className="i" />
           {deal.image && <img src={deal.image} alt="" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />}
         </span>
@@ -468,29 +557,157 @@ function PcPane() {
   );
 }
 
+const Fact = ({ name, value }: { name: string; value: ReactNode }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>{value}</dd>
+  </div>
+);
+
 function GamePane({ game, close }: { game: Playing; close: () => void }) {
   const now = useNow(30_000);
-  const gpu = heat(perf.use().value?.at(-1)?.gpu);
+  const last = perf.use().value?.at(-1);
+  const reading = frames.use().value;
+  const gpu = last?.gpu;
+  const memory = gpu && gpu.memoryUsed !== null && gpu.memoryTotal > 0 ? `${Math.round(share(gpu.memoryUsed, gpu.memoryTotal))} %` : null;
   return (
     <>
       <div className="row">
-        <span className="huge small">
-          <Roll text={played(game.since, now)} />
-        </span>
+        {reading?.state === "on" && (
+          <span className="huge small fps">
+            <Roll text={String(reading.fps)} />
+            <small>FPS</small>
+          </span>
+        )}
         <div>
           <b className="cut">{game.name ?? "Partie en cours"}</b>
-          {gpu && (
-            <span className="sub">
-              Graphique <Roll text={gpu} />
-            </span>
-          )}
+          <span className="sub cut">
+            {played(game.since, now)} de jeu
+            {reading?.state === "on" && reading.low !== null && `, ${reading.low} FPS au plus bas`}
+            {reading?.state === "denied" && ", FPS à activer dans l’onglet PC"}
+          </span>
         </div>
       </div>
+      <dl className="facts">
+        {gpu && gpu.load !== null && <Fact name="Graphique" value={<Roll text={`${Math.round(gpu.load)} %`} />} />}
+        {gpu && gpu.temperature !== null && <Fact name="Température" value={<Roll text={`${Math.round(gpu.temperature)}°`} />} />}
+        {memory && <Fact name="Vidéo" value={<Roll text={memory} />} />}
+        {last && <Fact name="Processeur" value={<Roll text={`${Math.round(last.cpu)} %`} />} />}
+        {last && <Fact name="Mémoire" value={<Roll text={`${Math.round(share(last.memoryUsed, last.memoryTotal))} %`} />} />}
+      </dl>
       <div className="acts">
         <Act main Icon={Timer} onClick={() => order({ do: "start", minutes: 30 })}>
           Pause dans 30 min
         </Act>
         <Act onClick={close}>Masquer l’îlot</Act>
+      </div>
+    </>
+  );
+}
+
+function ShelfPane({ kept, dropping, dragKept, dropKept }: Context) {
+  if (dropping || kept.length === 0)
+    return (
+      <div className="drop">
+        <FolderDown aria-hidden className="i" />
+        <b>Lâche-le ici</b>
+        <span className="sub">Il reste à sa place sur le disque, l’îlot retient juste où il est.</span>
+      </div>
+    );
+  return (
+    <>
+      <ul className="files">
+        {kept.map(({ name, folder }, i) => (
+          <li key={`${i} ${name}`}>
+            <button
+              type="button"
+              draggable
+              title={`${name} : fais-le glisser où tu veux`}
+              onDragStart={(e) => {
+                e.preventDefault();
+                dragKept(i);
+              }}
+            >
+              {folder ? <Folder aria-hidden /> : <File aria-hidden />}
+              <span>{name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="acts">
+        {kept.length > 1 && (
+          <button
+            type="button"
+            draggable
+            className="btn p grab"
+            onDragStart={(e) => {
+              e.preventDefault();
+              dragKept(null);
+            }}
+          >
+            Glisser les {kept.length} ensemble
+          </button>
+        )}
+        <Act Icon={Trash2} onClick={() => dropKept(null)}>
+          Vider la liste
+        </Act>
+      </div>
+    </>
+  );
+}
+
+function DownloadPane() {
+  const list = downloads.use().value ?? [];
+  const first = list[0];
+  if (!first) return <p className="sub">Plus aucun téléchargement.</p>;
+  return (
+    <>
+      <div className="row">
+        <span className="badge">
+          <DownloadIcon aria-hidden className="i" />
+        </span>
+        <div>
+          <b className="cut">{first.name}</b>
+          <span className="sub cut">
+            {formatSize(first.done)} sur {formatSize(first.total)}
+            {list.length > 1 && `, ${list.length - 1} autre${list.length > 2 ? "s" : ""} ensuite`}
+          </span>
+        </div>
+        <span className="side">
+          <Roll text={part(first)} />
+        </span>
+      </div>
+      <div>
+        <div className="trk">
+          <i style={{ transform: `scaleX(${(first.done / first.total).toFixed(4)})` }} />
+        </div>
+        <p className="sub note">Steam ne note son avancée que par moments.</p>
+      </div>
+    </>
+  );
+}
+
+function MicPane() {
+  const { value } = mic.use();
+  if (!value || value.on === null) return <p className="sub">Aucun micro branché.</p>;
+  const { on, user } = value;
+  const flip = () => {
+    mic.set((m) => ({ ...m, on: !on }));
+    if (isTauri()) void invoke("set_switch", { name: "mic", on: !on }).then(() => mic.refresh(), () => mic.refresh());
+  };
+  return (
+    <>
+      <div className="row">
+        <span className={on && user ? "badge live" : "badge"}>{on ? <MicOn aria-hidden className="i" /> : <MicOff aria-hidden className="i" />}</span>
+        <div>
+          <b>{on ? "Micro ouvert" : "Micro coupé"}</b>
+          <span className="sub cut">{user ? (on ? `${user} t’écoute en ce moment` : `${user} l’utilise, mais n’entend rien`) : "Aucune app ne l’utilise"}</span>
+        </div>
+      </div>
+      <div className="acts">
+        <Act main Icon={on ? MicOff : MicOn} onClick={flip}>
+          {on ? "Couper le micro" : "Rouvrir le micro"}
+        </Act>
       </div>
     </>
   );
