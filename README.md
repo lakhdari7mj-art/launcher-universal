@@ -1,84 +1,140 @@
-# launcher-universal
+<div align="center">
+  <img src="src/everdock-icon.png" alt="Everdock" width="96" height="96" />
 
-Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
+  <h1>Everdock</h1>
 
-## État de la version 0.35.0
+  <p>
+    <strong>Le tableau de bord tout-en-un pour Windows : jeux, PC, mails, planning, colis, budget, Spotify et assistant IA 100 % local.</strong>
+  </p>
 
-| Partie | Source |
+  <p>
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/Tauri%202-Rust-F74C00?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
+    <img src="https://img.shields.io/badge/React%2019-TypeScript-3178C6?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/IA%20Locale-Ollama%20%2B%20MCP-7cc4ff?style=flat-square" alt="Ollama + MCP" />
+    <img src="https://img.shields.io/badge/Version-0.35.0-5ce0b8?style=flat-square" alt="Version 0.35.0" />
+  </p>
+</div>
+
+---
+
+## ✨ Ce que fait Everdock
+
+Everdock remplace l’éparpillement de dizaines de fenêtres par un **centre de commande rapide, sobre et pensé pour la souris**, sans jamais sacrifier tes performances en jeu ni ta vie privée.
+
+### 🎨 Deux interfaces au choix + Îlot dynamique
+- **Mode Horizon (par défaut)** : navigation intégrée sans bordure en haut, fond plein écran tiré de ton jeu en cours, cartes vitrées bleu nuit, et **dock de raccourcis en bas** avec agrandissement fluide et réorganisation par glisser-déposer.
+- **Mode Classique** : barre latérale repliable à gauche et barre de titre dédiée. Tu bascules entre les deux en 1 clic dans les **Paramètres**.
+- **Îlot dynamique en haut de l’écran** : une petite capsule flottante au-dessus des autres fenêtres (musique, minuteur, rendez-vous, colis, téléchargements Steam, micro, fichiers gardés de côté et compteur **FPS DirectX** en jeu).
+
+### 🤖 Assistant IA 100 % local (Ollama + Voix + MCP)
+- **Chat IA rapide (`Ctrl+J`) & Plein écran** : propulsé par [Ollama](https://ollama.com) sur ton PC, connecté en temps réel à tes jeux, mails, agenda, promos, météo et performances PC.
+- **Cartes d’action animées & aperçus de mails** : chaque ordre système affiche une carte dédiée (musique, volume, minuteur, modes, lancement de jeu, aperçu cliquable d’un mail avec ouverture directe…).
+- **Prompt vocal (`Alt+V` ou `Ctrl+Maj+Espace`)** : dicte un ordre ou une question directement au micro.
+- **Modes rapides en 1 clic** : *Focus*, *Gaming*, *Soir*, *Réunion*.
+- **Skills Windows natifs & Serveurs MCP** : contrôle les fenêtres, le presse-papiers, la luminosité, le son, l’alimentation, ou branche n’importe quel serveur **MCP stdio** externe (ex. [Windows-MCP](https://github.com/cursortouch/windows-mcp), DesktopCommanderMCP, Filesystem MCP).
+
+### 🎮 Jeux, Boutique & Promos
+- **Steam & Xbox** : bibliothèque locale automatique (taille, temps de jeu, dernière partie, succès, statistiques et lancement direct).
+- **Fiches enrichies** : avis, Metacritic, durée estimée ([IGDB](https://www.igdb.com) / HowLongToBeat).
+- **Boutique & Promos** : meilleures réductions Steam personnalisées selon tes genres joués, jeux gratuits Epic, liste de souhaits et prochaines sorties.
+
+### 🎵 Musique & Lecteur Spotify plein écran
+- Contrôle instantané de la lecture Windows et du volume depuis l’accueil, l’en-tête ou l’îlot.
+- **Lecteur Spotify plein écran** : parcours tes **Playlists**, **Titres likés**, **Albums**, **Recherche** et **File d’attente** avec transitions animées et mise à jour immédiate au changement de piste.
+
+### 📬 Mails, Planning, Colis & Budget
+- **Gmail (IMAP) & Outlook (Microsoft Graph)** en lecture seule : tri intelligent, résumés et actions à faire générés localement par Ollama.
+- **Planning** : tâches extraites des mails + **Google Agenda** (iCal en lecture seule), en vues par type, par jour ou par mois.
+- **Colis & Budget** : suivi automatique des livraisons, dépenses du mois et abonnements récurrents.
+
+### 🖥️ Santé PC & Commandes système
+- Jauges temps réel **CPU, GPU (charge, VRAM, température), RAM, disques et réseau**.
+- Commandes rapides Windows : Son, Micro, Wi-Fi, Bluetooth, Mode sombre, Empêcher la veille.
+- **Ménage** : détection des jeux oubliés, gros fichiers, corbeille et fichiers temporaires (toujours avec confirmation).
+
+---
+
+## ⌨️ Raccourcis clavier
+
+| Raccourci | Action |
 | --- | --- |
-| Raccourcis | Apps du menu Démarrer avec leur icône, fichiers et dossiers choisis dans la fenêtre de Windows, sites. Dix au plus, dans un dock en bas de l'accueil |
-| Performances | Compteurs de Windows : processeur, carte graphique (charge, mémoire, température), mémoire, disques, réseau. La température du processeur manque : Windows ne la donne pas sans pilote ajouté |
-| Commandes | Son, micro, Wi-Fi, Bluetooth, mode sombre et veille, par Windows. Ce que le PC n'a pas n'est pas affiché |
-| Musique et son | Lecteur en cours et volume, par Windows. Les playlists viennent de Spotify, avec un Client ID créé par la personne (compte Premium) et une connexion sur son site ; l'app lit les playlists et les titres likés, cherche, lance la lecture et ajoute à la file d'attente, sans modifier la bibliothèque. Un clic sur le widget l'agrandit. Le chat lance une playlist ou un titre avec des règles fixes, sans IA, comme le veulent les règles de Spotify |
-| Skills Windows | Fenêtres, presse-papiers, fichiers, luminosité, profil d'alimentation et sortie audio, demandés dans le chat (`src-tauri/src/skills.rs`). Fermer une app demande un oui. Rien ne part d'un mail |
-| Météo | [Open-Meteo](https://open-meteo.com), sans clé, pour la ville choisie dans l'app |
-| Jeux Steam : liste, taille, temps de jeu, dernière partie, images, lancement | Fichiers locaux de Steam |
-| Jeux Xbox : liste, taille, lancement | Dossiers de l'app Xbox. La dernière partie n'est connue que si le jeu est lancé depuis Everdock |
-| Jeux déjà achetés | Fichiers locaux de Steam pour ceux qui ne sont pas installés, et le bouton « Je l’ai déjà ». Ils ne sont plus proposés |
-| Promos | Magasin Steam (France) et jeux offerts par Epic, sans compte. Les promos du même genre que tes jeux Steam passent en premier. Ces adresses ne sont pas des API officielles et peuvent changer |
-| Fiches des jeux : Metacritic, avis, images | Magasin Steam, gardées 7 jours sur le PC. La fiche d'un jeu Xbox vient du même jeu sur Steam, s'il y est |
-| Liste de souhaits | Steam, sans clé, si la liste est visible de tous. Prix du magasin français |
-| Prochaines sorties | Magasin Steam, sans clé, d'après les étiquettes de tes jeux les plus joués. Lu à l'ouverture du calendrier, puis toutes les six heures au plus |
-| Statistiques | Compteurs et succès Steam gardés sur le PC. L'app note leur progression à chaque ouverture : rien n'est connu par semaine avant la première. Xbox ne partage ni temps de jeu ni succès |
-| Durée des jeux | [IGDB](https://www.igdb.com), avec une clé Twitch gratuite, créée par la personne et gardée dans le Gestionnaire d'identification. Les résultats restent 30 jours sur le PC. Un bouton ouvre aussi HowLongToBeat, qui n'a pas d'API ouverte |
-| Mails | Gmail par IMAP avec un mot de passe d'application, et Outlook personnel par Microsoft Graph avec un numéro d'application créé par la personne. Lecture seule |
-| Tri des mails | Des règles (`src/lib/sorting.ts`) pour ce qui est évident, Ollama pour le reste. Ollama écrit aussi le résumé, l'action, l'échéance et les infos utiles ; un montant ou un numéro absent du mail est refusé |
-| « Trouver un nouveau jeu » | Le magasin Steam donne les jeux, les prix et les avis ; Ollama choisit parmi ceux que tu n’as pas |
-| Ménage (onglet PC) | Jeux oubliés, gros fichiers, corbeille et fichiers temporaires, cherchés seulement à l'ouverture. Un fichier part à la corbeille après un oui, Steam ou Windows désinstalle les jeux |
-| Planning | Ollama lit tes mails et en tire les rendez-vous, paiements, colis, réponses et démarches, avec leur jour. Cocher une tâche ne change rien dans Gmail. Un mail de plus de deux semaines garde ses tâches tant que leur date est à venir. Google Agenda s'y ajoute avec l'adresse secrète iCal de chaque agenda, en lecture seule. Trois vues : par type, par jour, et par mois avec les prélèvements des abonnements |
-| Colis et Budget | Ollama repère dans tes mails les colis, les paiements et les abonnements. Les achats sont lus depuis le 1er du mois, les abonnements sur un an, par lots, puis gardés sur le PC. Les dates de prélèvement calculées sont marquées « estimées » |
-| Îlot en haut de l’écran | Une petite fenêtre de l’app, au-dessus des autres : musique, minuteur, rendez-vous, colis en cours de livraison, promos, téléchargements Steam, micro, fichiers gardés de côté et, pendant un jeu, images par seconde et mesures du PC. La molette change de vue, ou le volume sur la pochette ; le clic du milieu met la musique en pause. Les images par seconde sont comptées par Windows (DirectX seulement), sans rien ajouter au jeu, après un accord donné une fois dans l’onglet PC. Son dessin vient d’islandcn (licence MIT). Il ne prend jamais le clavier et laisse passer les clics autour de lui. Il se ferme avec la croix et se coupe dans l’onglet PC. Tant qu’il est activé, les mails, l’agenda et les souhaits sont relus toutes les 15 minutes, jamais pendant une partie |
-| Logos des marques | [Simple Icons](https://simpleicons.org) (CC0), livrés avec l'app et choisis d'après l'adresse de l'expéditeur : aucun site n'est interrogé |
-| Chat | Ollama, avec ce que l'app affiche déjà : jeux, derniers mails, promos, météo et état du PC. Il exécute aussi des ordres simples (lancer un jeu, régler le son, mettre un minuteur, éteindre le PC après un oui), lus seulement dans ce que tu écris, jamais dans un mail. Il n'a pas accès à Internet. La conversation n'est enregistrée nulle part. L'interface vient de [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT), sans son service en ligne |
-| Questions sur les mails | Ollama choisit les mots, Gmail cherche, Ollama lit les mails trouvés (7, ou 24 pour un total). L'app fait l'addition et refuse un montant absent du mail |
-| Résumés et actions à faire | Ollama sur le PC, modèle `gemma4:12b` |
+| `Ctrl + K` ou `Alt + Espace` | Ouvrir la palette de commandes (recherche globale, actions, jeux, mails) |
+| `Ctrl + J` | Ouvrir / fermer le tiroir **Chat IA rapide** |
+| `Alt + V` ou `Ctrl + Maj + Espace` | Lancer le **prompt vocal** |
+| `Ctrl + 1` à `Ctrl + 7` | Changer directement d’onglet |
+| `Échap` | Fermer le tiroir, la palette ou passer l’animation d’intro |
 
-### L'app et les performances
+---
 
-- Pas de programme qui reste ouvert. Les performances, le son et les programmes ne sont lus que si leur panneau est affiché et la fenêtre au premier plan (`src/lib/poll.ts`) : toutes les deux à six secondes, plus lentement pendant un jeu, et la liste des programmes s'arrête. Un réglage permet de suivre les performances en arrière-plan, toutes les cinq secondes.
-- Le reste n'a pas de minuterie. Tout est relu à l'ouverture ou au retour sur la fenêtre : les jeux après une minute, les mails après cinq, les promos après une heure.
-- Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
-- L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
-- Le fond, presque noir et à peine teinté par l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
-- Deux interfaces au choix dans les paramètres : Horizon (navigation en haut, image du jeu en fond, par défaut) et Classique (barre latérale). Même contenu dans les deux.
-- Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
-- Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis. Pour le chat, il y reste une minute après la dernière réponse, ou part tout de suite si tu lances un jeu depuis l'app. Un jeu qui démarre coupe la réponse en cours.
+## 🚀 Installation & démarrage rapide
 
-### Tes données
+### Prérequis
+- **Windows 10 / 11** (64 bits)
+- **Optionnel (pour l’IA locale)** : [Ollama](https://ollama.com) installé avec un modèle local (recommandé : `ollama pull gemma4:12b`)
+- **Pour compiler depuis les sources** : [Node.js](https://nodejs.org) 22.12+, [Rust](https://rustup.rs) et les [Build Tools C++ de Microsoft](https://v2.tauri.app/start/prerequisites/)
 
-- Les raccourcis, les notes et la ville restent sur le PC. Seule la position de la ville est envoyée à Open-Meteo.
-- L'interface n'envoie jamais de chemin à lancer, seulement le numéro d'un raccourci enregistré.
-- Le mot de passe d'application est dans le Gestionnaire d'identification de Windows.
-- Les mails ne sont pas enregistrés. Seuls les résumés et le tri des mails affichés, et les catégories choisies à la main, sont gardés dans les données locales de l'app. « C'est fait » ne change rien dans Gmail.
-- Le texte des mails n'est envoyé qu'à Ollama, sur le même PC. Pour une question, seuls quelques mots de recherche vont à Gmail.
-- Un mail s'affiche dans un cadre isolé : aucun script n'y tourne. Ses images distantes ne sont chargées que si tu cliques sur « Afficher les images », car elles peuvent prévenir l'expéditeur.
+### Lancer depuis les sources
 
-## Technique
-
-Tauri 2 (Rust), React, Vite, Tailwind, shadcn/ui, Radix et Motion. Deux effets viennent de [Magic UI](https://magicui.design) (licence MIT), dans `src/components/effects`.
-
-- `src/` : l'interface. Les composants shadcn sont dans `src/components/ui`, la couleur et les polices dans `src/index.css`.
-- `src-tauri/src/` : la lecture des jeux (`steam.rs`, `xbox.rs`, `vdf.rs`), les promos (`deals.rs`), les fiches (`details.rs`), les souhaits (`wishlist.rs`, `alerts.rs`), les statistiques (`stats.rs`), les sorties (`upcoming.rs`), les durées (`times.rs`), les raccourcis (`shortcuts.rs`), les performances (`perf.rs`), le son (`media.rs`), les commandes (`switches.rs`), la météo (`weather.rs`), l'alimentation (`power.rs`), Gmail (`mail.rs`, `secrets.rs`), le chat (`chat.rs`), les questions (`questions.rs`), le tri et les infos des mails (`notes.rs`), l'IA (`ai.rs`) et les commandes (`lib.rs`).
-
-## Développer
-
-Il faut [Node.js](https://nodejs.org) 22.12 ou plus et les [prérequis de Tauri pour Windows](https://v2.tauri.app/start/prerequisites/) : Rust et les outils C++ de Microsoft.
-
-```
+```powershell
+git clone https://github.com/lakhdari7mj-art/launcher-universal.git
+cd launcher-universal
 npm ci
-npm run release        # le .exe sans installation, dans release/
-npm run tauri dev      # l'app, avec tes vrais jeux
-npm run dev            # l'interface seule, avec des jeux fictifs
-npm test               # tests de l'interface
-npm run tauri build    # un installateur, dans src-tauri/target/release/bundle/nsis
+
+# Lancer l'application complète Windows (Tauri + React)
+npm run tauri dev
+
+# Ou lancer uniquement l'aperçu web dans le navigateur (avec données de démonstration)
+npm run dev
 ```
 
-Les tests du code Rust : `cargo test` dans `src-tauri`.
+### Compiler une version exécutable
 
-Pour fabriquer l'installateur depuis Linux (`mingw-w64` et `nsis` requis) :
+```powershell
+npm run tauri build    # Génère l'installateur Windows dans src-tauri/target/release/bundle/nsis
+npm run release        # Génère le binaire portable dans release/
+```
 
+---
+
+## 🔌 Connexions optionnelles
+
+Everdock fonctionne immédiatement sans aucun compte. Tu peux activer chaque intégration au besoin depuis l’interface :
+
+- **Ollama (IA locale)** : détecté automatiquement sur `http://127.0.0.1:11434`. Changement de modèle directement depuis le Chat IA.
+- **Serveurs MCP (ex. Windows-MCP)** : installe [uv](https://github.com/astral-sh/uv) puis `uv tool install windows-mcp`, et active le preset **Windows-MCP** dans **Chat IA → Skills → Serveurs MCP**.
+- **Gmail / Outlook** : Gmail via mot de passe d’application IMAP (stocké dans le Gestionnaire d’identification Windows), Outlook via Client ID Microsoft Graph.
+- **Google Agenda** : colle l’adresse secrète au format iCal (lecture seule).
+- **Spotify** : connecte ton propre Client ID Spotify (compte Premium requis pour contrôler la lecture).
+- **Météo** : alimentée par [Open-Meteo](https://open-meteo.com), sans clé API.
+- **Durée des jeux (IGDB)** : clé gratuite Twitch stockée localement dans le Gestionnaire d’identification Windows.
+
+---
+
+## 🔒 Vie privée & performances
+
+- **100 % local** : tes raccourcis, notes, préférences et conversations restent sur ton PC. Tes mails ne sont jamais envoyés vers un cloud tiers — ils sont lus uniquement par ton instance locale d’Ollama.
+- **Secrets sécurisés** : mots de passe d’application et jetons stockés dans le **Gestionnaire d’identification Windows**.
+- **Affichage mail isolé** : aucun script exécuté, images distantes bloquées par défaut pour éviter le pistage.
+- **Zéro impact en jeu** : dès qu’un jeu tourne (ou que les FPS passent sous 40), Everdock coupe automatiquement toutes ses animations, met en pause les analyses IA et libère la VRAM d’Ollama.
+
+---
+
+## 🛠️ Architecture & Tests
+
+- **Frontend** : React 19, TypeScript, Vite 8, Tailwind CSS v4, Radix UI, Motion, `@assistant-ui/react`, `prompt-kit`, `shiki`.
+- **Backend** : Tauri 2 (Rust) — Steam/Xbox, télémétrie Windows, SMTC/audio, IMAP/Graph, Ollama, MCP stdio, îlot dynamique DirectX.
+
+```powershell
+npm test                          # Tests unitaires frontend (Vitest)
+npm run build                     # Vérification TypeScript + build production Vite
+cargo test --manifest-path src-tauri/Cargo.toml   # Tests unitaires Rust
 ```
-rustup target add x86_64-pc-windows-gnu
-npm run tauri build -- --target x86_64-pc-windows-gnu --no-bundle
-makensis -DBIN=$PWD/src-tauri/target/x86_64-pc-windows-gnu/release -DOUT=$PWD/desktop-launcher-setup.exe installer/installer.nsi
-```
+
+---
+
+## 📄 Crédits & Licences
+
+- Interface chat basée sur [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT) et [prompt-kit](https://www.prompt-kit.com) (MIT).
+- Effets visuels issus de [Magic UI](https://magicui.design) (MIT) et géométrie de l’îlot inspirée d’`islandcn` (MIT).
+- Icônes de marques fournies par [Simple Icons](https://simpleicons.org) (CC0), icônes UI par [Lucide](https://lucide.dev) (ISC).
