@@ -65,10 +65,13 @@ fn cover(window: Rect, screen: Rect, scale: f64, zoomed: bool) -> Cover {
 pub struct Playing {
     name: Option<String>,
     since: Option<u64>,
+    /// Ses programmes. La page n'en a pas besoin.
+    #[serde(skip)]
+    pub programs: Vec<u32>,
 }
 
 pub fn playing(games: &[Game]) -> Option<Playing> {
-    crate::ai::current(games).map(|(name, since)| Playing { name, since })
+    crate::ai::current(games).map(|c| Playing { name: c.name, since: c.since, programs: c.programs })
 }
 
 /// À appeler hors du fil de la fenêtre : Windows y crée la nouvelle.
@@ -248,6 +251,14 @@ mod system {
         }
     }
 
+    /// Le programme au premier plan, sauf Everdock.
+    pub fn front_program() -> Option<u32> {
+        let mut owner = 0;
+        // SAFETY : une simple lecture.
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
+        Some(owner).filter(|id| *id != 0 && *id != std::process::id())
+    }
+
     /// Hors des zones, la fenêtre n'existe pas pour la souris.
     pub fn shape(window: &WebviewWindow, zones: &[Zone]) -> Result<(), String> {
         let handle = handle(window).ok_or("Fenêtre introuvable")?;
@@ -282,7 +293,7 @@ mod system {
 #[cfg(windows)]
 use system::{foreground, give_back, pause, place};
 #[cfg(windows)]
-pub use system::{shape, show};
+pub use system::{front_program, shape, show};
 
 #[cfg(not(windows))]
 mod elsewhere {
@@ -297,6 +308,9 @@ mod elsewhere {
     pub fn foreground(_: &WebviewWindow, _: Position, _: Size, _: f64) -> (isize, Cover) {
         (0, Cover::Free)
     }
+    pub fn front_program() -> Option<u32> {
+        None
+    }
     pub fn shape(_: &WebviewWindow, zones: &[Zone]) -> Result<(), String> {
         let sane = |z: &Zone| [z.x, z.y, z.width, z.height, z.radius].iter().all(|v| v.is_finite());
         if zones.iter().all(sane) { Ok(()) } else { Err("Forme refusée".into()) }
@@ -308,7 +322,7 @@ mod elsewhere {
 #[cfg(not(windows))]
 use elsewhere::{foreground, give_back, pause, place};
 #[cfg(not(windows))]
-pub use elsewhere::{shape, show};
+pub use elsewhere::{front_program, shape, show};
 
 #[cfg(test)]
 mod tests {

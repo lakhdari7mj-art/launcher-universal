@@ -10,12 +10,14 @@ mod details;
 #[cfg(test)]
 mod eval;
 mod finder;
+mod frames;
 mod games;
 mod http;
 mod island;
 mod mail;
 mod mcp;
 mod media;
+mod mic;
 mod notes;
 mod owned;
 mod outlook;
@@ -24,6 +26,7 @@ mod power;
 mod questions;
 mod reading;
 mod secrets;
+mod shelf;
 mod shortcuts;
 mod skills;
 mod stats;
@@ -172,10 +175,71 @@ fn get_cover_state(window: tauri::WebviewWindow) -> island::Cover {
     island::cover_now(&window)
 }
 
+/// Les programmes du jeu en cours, pour compter ses images.
+#[derive(Default)]
+struct GamePrograms(Mutex<Vec<u32>>);
+
 #[tauri::command(async)]
-fn game_now(found: State<Found>) -> Result<Option<island::Playing>, String> {
+fn game_now(found: State<Found>, programs: State<GamePrograms>) -> Result<Option<island::Playing>, String> {
     let games = found.0.lock().map_err(|e| e.to_string())?.clone();
-    Ok(island::playing(&games))
+    let now = island::playing(&games);
+    *programs.0.lock().map_err(|e| e.to_string())? = now.as_ref().map(|p| p.programs.clone()).unwrap_or_default();
+    Ok(now)
+}
+
+/// Demandé par l'îlot tant qu'il montre une partie. Sans demande, la mesure s'arrête d'elle-même.
+#[tauri::command(async)]
+fn get_frames(programs: State<GamePrograms>) -> Result<frames::Reading, String> {
+    let known = programs.0.lock().map_err(|e| e.to_string())?.clone();
+    // Steam annonce un jeu que l'app ne connaît pas encore : celui qui est devant.
+    let list = if known.is_empty() { island::front_program().into_iter().collect() } else { known };
+    Ok(frames::read(&list))
+}
+
+#[tauri::command(async)]
+fn frames_allowed() -> bool {
+    frames::allowed()
+}
+
+/// Windows demande son accord à la personne.
+#[tauri::command(async)]
+fn allow_frames() -> Result<(), String> {
+    frames::ask()
+}
+
+#[tauri::command(async)]
+fn get_downloads() -> Vec<steam::Download> {
+    steam::root().map(|root| steam::downloads(&root)).unwrap_or_default()
+}
+
+#[tauri::command(async)]
+fn get_mic() -> mic::Mic {
+    mic::read()
+}
+
+#[tauri::command(async)]
+fn get_shelf(shelf: State<shelf::Shelf>) -> Result<Vec<shelf::Kept>, String> {
+    shelf.list()
+}
+
+/// Les fichiers déposés sur l'îlot par la personne.
+#[tauri::command(async)]
+fn add_to_shelf(paths: Vec<std::path::PathBuf>, window: tauri::WebviewWindow, shelf: State<shelf::Shelf>) -> Result<Vec<shelf::Kept>, String> {
+    if window.label() != island::LABEL {
+        return Err("Réservé à l’îlot".into());
+    }
+    shelf.add(paths)
+}
+
+#[tauri::command(async)]
+fn clear_shelf(shelf: State<shelf::Shelf>) -> Result<(), String> {
+    shelf.clear()
+}
+
+/// Sur le fil de la fenêtre, le temps du geste.
+#[tauri::command]
+fn drag_from_shelf(place: Option<usize>, window: tauri::WebviewWindow, shelf: State<shelf::Shelf>) -> Result<bool, String> {
+    shelf::drag_out(&window, &shelf.paths(place)?)
 }
 
 /// Remet Everdock devant, depuis l'îlot.
@@ -1277,6 +1341,8 @@ pub fn run() {
             }
         })
         .manage(island::Watch::default())
+        .manage(GamePrograms::default())
+        .manage(shelf::Shelf::default())
         .manage(Found::default())
         .manage(Mailbox::default())
         .manage(Archive::default())
@@ -1297,6 +1363,15 @@ pub fn run() {
             launch_game,
             game_running,
             set_island,
+            get_frames,
+            frames_allowed,
+            allow_frames,
+            get_downloads,
+            get_mic,
+            get_shelf,
+            add_to_shelf,
+            clear_shelf,
+            drag_from_shelf,
             shape_island,
             get_cover_state,
             game_now,

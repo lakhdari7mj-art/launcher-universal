@@ -147,21 +147,33 @@ fn steam_says() -> u32 {
     0
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Current {
+    pub name: Option<String>,
+    pub since: Option<u64>,
+    /// Ses programmes, pour compter ses images.
+    pub programs: Vec<u32>,
+}
+
 /// Le nom du jeu en cours et l'heure de son lancement, s'ils sont connus. Une vidéo en plein écran n'est pas un jeu.
-pub fn current(games: &[Game]) -> Option<(Option<String>, Option<u64>)> {
+pub fn current(games: &[Game]) -> Option<Current> {
     let mut system = System::new();
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::Always));
     let first = |games: &[&Game]| {
         let running = system.processes().values().filter_map(|p| {
             let exe = p.exe()?.to_string_lossy().into_owned();
-            games.iter().find(|g| belongs(&exe, g)).map(|g| (g.name.clone(), p.start_time()))
+            games.iter().find(|g| belongs(&exe, g)).map(|g| (g.name.clone(), p.start_time(), p.pid().as_u32()))
         });
-        running.min_by_key(|(_, since)| *since).map(|(name, since)| (Some(name), Some(since).filter(|s| *s > 0)))
+        let mut running: Vec<_> = running.collect();
+        running.sort_by_key(|(_, since, _)| *since);
+        let (name, since, _) = running.first()?.clone();
+        let programs = running.iter().filter(|(n, ..)| *n == name).map(|(.., id)| *id).collect();
+        Some(Current { name: Some(name), since: Some(since).filter(|s| *s > 0), programs })
     };
     let steam = steam_says();
     if steam != 0 {
         let game = games.iter().find(|g| g.id == format!("steam:{steam}"));
-        return Some(game.and_then(|g| first(&[g])).unwrap_or((game.map(|g| g.name.clone()), None)));
+        return Some(game.and_then(|g| first(&[g])).unwrap_or_else(|| Current { name: game.map(|g| g.name.clone()), ..Default::default() }));
     }
     first(&games.iter().collect::<Vec<_>>())
 }

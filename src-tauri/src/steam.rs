@@ -104,6 +104,48 @@ fn artwork(root: &Path, app_id: u64, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+/// Un téléchargement ou une mise à jour en cours. Steam ne note l'avancée que par moments.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Download {
+    pub id: u64,
+    pub name: String,
+    pub done: u64,
+    pub total: u64,
+}
+
+const PAUSED: u64 = 512;
+
+fn download(manifest: &Value) -> Option<Download> {
+    let state = manifest.get("AppState")?;
+    let (done, total) = (state.number("BytesDownloaded")?, state.number("BytesToDownload")?);
+    let flags = state.number("StateFlags")?;
+    // Installé et à jour, ou en pause.
+    if flags == FULLY_INSTALLED || flags & PAUSED != 0 || total == 0 || done >= total {
+        return None;
+    }
+    Some(Download { id: state.number("appid")?, name: state.text("name")?.to_string(), done, total })
+}
+
+/// Steam note aussi, dans Windows, les jeux qu'il met à jour en ce moment.
+#[cfg(windows)]
+fn updating(id: u64) -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!("Software\\Valve\\Steam\\Apps\\{id}"));
+    key.and_then(|k| k.get_value::<u32, _>("Updating")).map_or(true, |v| v != 0)
+}
+
+#[cfg(not(windows))]
+fn updating(_: u64) -> bool {
+    true
+}
+
+pub fn downloads(root: &Path) -> Vec<Download> {
+    let folders = library_folders(root).into_iter().flat_map(|l| fs::read_dir(l.join("steamapps")).into_iter().flatten().flatten());
+    let manifests = folders.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "acf"));
+    let mut seen = HashSet::new();
+    manifests.filter_map(|p| download(&read(&p)?)).filter(|d| !NOT_GAMES.contains(&d.id) && updating(d.id) && seen.insert(d.id)).collect()
+}
+
 pub fn games(root: &Path) -> Vec<Game> {
     let history = play_history(root);
     let mut seen = HashSet::new();
@@ -145,6 +187,15 @@ pub fn games(root: &Path) -> Vec<Game> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_a_download_but_not_a_pause() {
+        let manifest = |flags: u64, done: u64| vdf::parse(&format!("\"AppState\" {{ \"appid\" \"10\" \"name\" \"Exemple\" \"StateFlags\" \"{flags}\" \"BytesToDownload\" \"200\" \"BytesDownloaded\" \"{done}\" }}"));
+        assert_eq!(download(&manifest(1026, 50)), Some(Download { id: 10, name: "Exemple".into(), done: 50, total: 200 }));
+        assert_eq!(download(&manifest(1026 | PAUSED, 50)), None);
+        assert_eq!(download(&manifest(4, 0)), None);
+        assert_eq!(download(&manifest(1026, 200)), None);
+    }
 
     fn write(path: PathBuf, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
