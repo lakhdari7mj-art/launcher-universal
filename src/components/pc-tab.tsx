@@ -1,7 +1,7 @@
 import { Monitor } from "lucide-react";
 
 import { CleanupButton } from "@/components/cleanup";
-import { Commands, type Animations } from "@/components/commands";
+import { Commands, type Animations, type InterfaceSwitch } from "@/components/commands";
 import { IslandPanel } from "@/components/island-panel";
 import { PcActions } from "@/components/pc-actions";
 import { PerfPanel } from "@/components/perf";
@@ -14,7 +14,17 @@ import { perf } from "@/lib/pc";
 import type { RoutineId } from "@/lib/routines";
 
 /** La machine : la régler, voir ce qu'elle fait, puis ce qui l'occupe. */
-export function PcTab({ games, animations, onRunRoutine }: { games: Game[]; animations: Animations; onRunRoutine: (id: RoutineId) => void }) {
+export function PcTab({
+  games,
+  animations,
+  ui,
+  onRunRoutine,
+}: {
+  games: Game[];
+  animations: Animations;
+  ui: InterfaceSwitch;
+  onRunRoutine: (id: RoutineId) => void;
+}) {
   return (
     <>
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 pr-6 pl-2">
@@ -33,7 +43,7 @@ export function PcTab({ games, animations, onRunRoutine }: { games: Game[]; anim
       </header>
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-5 pt-3 pr-6 pb-8 pl-2 *:shrink-0 wide:grid wide:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] wide:content-start wide:items-start">
         <div className="contents wide:flex wide:flex-col wide:gap-5">
-          <Commands animations={animations} />
+          <Commands animations={animations} ui={ui} />
           <div className="order-1 wide:order-none">
             <IslandPanel />
           </div>

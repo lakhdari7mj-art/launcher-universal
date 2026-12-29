@@ -16,7 +16,17 @@ import { cn } from "@/lib/utils";
 
 export type Launch = (game: Game) => Promise<void>;
 
-export function PlayButton({ game, launch, size = "lg" }: { game: Game; launch: Launch; size?: "lg" | "default" }) {
+export function PlayButton({
+  game,
+  launch,
+  size = "lg",
+  pill = false,
+}: {
+  game: Game;
+  launch: Launch;
+  size?: "lg" | "default";
+  pill?: boolean;
+}) {
   const [status, setStatus] = useState<"idle" | "starting" | "failed">("idle");
   useEffect(() => {
     if (status !== "starting") return;
@@ -29,6 +39,10 @@ export function PlayButton({ game, launch, size = "lg" }: { game: Game; launch: 
       <Button
         size={size}
         disabled={status === "starting"}
+        className={cn(
+          pill &&
+            "h-12 rounded-full bg-white! bg-none! px-8 text-[16px] font-semibold text-[#070b14]! shadow-[0_12px_32px_-10px_rgb(255_255_255/0.55)] hover:bg-white/92!",
+        )}
         onClick={() => {
           setStatus("starting");
           toast(`Lancement de ${game.name}`, { detail: `Via ${game.store}`, tone: "accent" });
@@ -47,6 +61,89 @@ export function PlayButton({ game, launch, size = "lg" }: { game: Game; launch: 
         </p>
       )}
     </div>
+  );
+}
+
+/** Hero sans bordure du mode Horizon : posé sur le fond plein écran avec 4 miniatures cliquables à la souris. */
+export function HorizonGameHero({
+  game,
+  switcherGames,
+  onSwitchGame,
+  launch,
+  onDetails,
+  className,
+}: {
+  game: Game;
+  switcherGames: Game[];
+  onSwitchGame: (game: Game) => void;
+  launch: Launch;
+  onDetails: (game: Game) => void;
+  className?: string;
+}) {
+  const playtime = game.playtimeMinutes ? formatPlaytime(game.playtimeMinutes) : null;
+  const metaParts = [game.store, playtime].filter(Boolean);
+
+  return (
+    <section className={cn("flex min-h-[290px] min-w-0 flex-col justify-end gap-6 py-4", className)}>
+      <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-[0.14em] text-white/68 uppercase">{metaParts.join(" · ")}</p>
+          <h2 className="mt-1.5 text-[clamp(36px,4.4vw,54px)] leading-[1.04] font-light tracking-[-0.025em] text-white text-balance break-words">
+            {game.name}
+          </h2>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px] text-white/75">
+            <span className="inline-flex items-center gap-1.5">
+              <StoreIcon store={game.store} />
+              {formatLastPlayed(game.lastPlayed)}
+            </span>
+            <span className="empty:hidden">
+              <TimeBadge game={game} full />
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <PlayButton game={game} launch={launch} pill />
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => onDetails(game)}
+            className="h-12 rounded-full bg-white/10 px-6 text-[15px] font-medium text-white/92 ring-1 ring-inset ring-white/16 hover:bg-white/18"
+          >
+            Voir la fiche
+          </Button>
+        </div>
+      </div>
+
+      {switcherGames.length > 1 && (
+        <div aria-label="Changer le jeu mis en avant" className="flex flex-wrap items-center gap-2.5 pt-1">
+          {switcherGames.slice(0, 4).map((item) => {
+            const active = item.id === game.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                title={item.name}
+                onClick={() => onSwitchGame(item)}
+                className={cn(
+                  "press group relative h-[62px] w-[108px] shrink-0 cursor-pointer overflow-hidden rounded-xl outline-none transition-[transform,box-shadow,opacity] duration-150 focus-visible:ring-2 focus-visible:ring-white",
+                  active
+                    ? "opacity-100 ring-2 ring-white shadow-[0_10px_24px_-8px_rgb(0_0_0/0.85)]"
+                    : "opacity-68 ring-1 ring-white/16 hover:opacity-100 hover:ring-white/40",
+                )}
+              >
+                <GameArt game={item} className="size-full object-cover" />
+                <span aria-hidden className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
+                <span className="absolute inset-x-1.5 bottom-1 truncate text-left text-[11px] font-medium text-white/92">
+                  {item.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 

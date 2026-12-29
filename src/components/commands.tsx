@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Bluetooth, BluetoothOff, Coffee, Mic, MicOff, Moon, Sparkles, Sun, ToggleRight, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
+import { Bluetooth, BluetoothOff, Coffee, LayoutGrid, Mic, MicOff, Moon, PanelLeft, Sparkles, Sun, ToggleRight, Volume2, VolumeX, Wifi, WifiOff, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,13 @@ import { TitleIcon } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SwitchMark } from "@/components/ui/switch-mark";
+import type { InterfaceMode } from "@/lib/interface-mode";
 import { sound, switches, type Switches } from "@/lib/pc";
 import { cn } from "@/lib/utils";
 
 /** `paused` : choisies, mais arrêtées le temps d'un jeu. */
 export type Animations = { on: boolean; paused: boolean; choose: (on: boolean) => void };
+export type InterfaceSwitch = { mode: InterfaceMode; choose: (mode: InterfaceMode) => void };
 
 type Name = keyof Switches;
 
@@ -24,7 +26,7 @@ const COMMANDS: [name: Name, title: string, on: string, off: string, On: LucideI
   ["awake", "Rester allumé", "Pas de mise en veille", "Veille normale", Coffee, Coffee],
 ];
 
-export function Commands({ animations }: { animations: Animations }) {
+export function Commands({ animations, ui }: { animations: Animations; ui: InterfaceSwitch }) {
   const { value, failed } = switches.use();
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -65,6 +67,13 @@ export function Commands({ animations }: { animations: Animations }) {
             on={animations.on}
             Icon={Sparkles}
             onClick={() => animations.choose(!animations.on)}
+          />
+          <Command
+            title="Interface"
+            status={ui.mode === "horizon" ? "Mode Horizon" : "Mode Classique"}
+            on={ui.mode === "horizon"}
+            Icon={ui.mode === "horizon" ? LayoutGrid : PanelLeft}
+            onClick={() => ui.choose(ui.mode === "horizon" ? "classic" : "horizon")}
           />
         </div>
       )}

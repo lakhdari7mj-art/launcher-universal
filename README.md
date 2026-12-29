@@ -2,7 +2,7 @@
 
 Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, jeux, mails et promos.
 
-## État de la version 0.33.0
+## État de la version 0.34.0
 
 | Partie | Source |
 | --- | --- |
@@ -40,6 +40,7 @@ Everdock, un tableau de bord pour Windows : raccourcis, performances, widgets, j
 - Les alertes de promo sont éteintes au départ. Si tu les actives, une tâche Windows ouvre l'app sans fenêtre toutes les deux heures. Elle lit les prix au plus toutes les six heures, jamais pendant une partie, puis se ferme. Désactiver les alertes retire la tâche.
 - L'IA ne démarre pas si un jeu tourne ou si un programme est en plein écran. Si un jeu démarre pendant la lecture d'un mail, ce mail se termine et les suivants attendent. Les mails sont lus à la suite, puis le modèle quitte la mémoire. Les pubs ne sont pas lues par l'IA, et un mail en échec n'est essayé que deux fois.
 - Le fond, presque noir et à peine teinté par l'image du jeu, est flouté une seule fois. Lueurs et particules sont dessinées en petit puis agrandies, 30 fois par seconde au plus quel que soit l'écran (`src/lib/ticker.ts`). Aucun flou n'est calculé en direct. Toutes les animations s'arrêtent quand la fenêtre est en arrière-plan, et un bouton de la barre latérale les coupe.
+- Deux interfaces au choix dans les paramètres : Horizon (navigation en haut, image du jeu en fond, par défaut) et Classique (barre latérale). Même contenu dans les deux.
 - Quand un jeu tourne, ou si l'app passe sous 40 images par seconde, elle devient fixe : ni particules, ni transitions (`src/lib/motion.ts`).
 - Le modèle quitte la mémoire de la carte graphique dès que les résumés sont finis. Pour le chat, il y reste une minute après la dernière réponse, ou part tout de suite si tu lances un jeu depuis l'app. Un jeu qui démarre coupe la réponse en cours.
 

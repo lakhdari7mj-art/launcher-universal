@@ -14,8 +14,8 @@ const SpotifyLogo = ({ className }: { className?: string }) => (
   </svg>
 );
 
-/** Spotify en bas de la barre : le widget de musique au survol, le grand lecteur au clic. */
-export function SidebarMusic({ spotify, expanded }: { spotify: SpotifyState; expanded: boolean }) {
+/** Spotify en bas de la barre, ou en disque dans l'en-tête Horizon : le widget de musique au survol, le grand lecteur au clic. */
+export function SidebarMusic({ spotify, expanded, orb }: { spotify: SpotifyState; expanded: boolean; orb?: boolean }) {
   const now = useNowPlaying();
   const [peek, setPeek] = useState(false);
   const [open, setOpen] = useState(false);
@@ -36,14 +36,15 @@ export function SidebarMusic({ spotify, expanded }: { spotify: SpotifyState; exp
             aria-label={track ? `Ouvrir Spotify. En lecture : ${track.title}${track.artist ? `, ${track.artist}` : ""}` : "Ouvrir Spotify"}
             onClick={expand}
             className={cn(
-              "press mb-1 flex shrink-0 cursor-pointer items-center rounded-xl outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring",
-              expanded ? "w-full gap-3 p-1.5 text-left" : "size-12 justify-center",
+              "press flex shrink-0 cursor-pointer items-center outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+              orb ? "mr-1 rounded-full" : "mb-1 rounded-xl hover:bg-secondary",
+              expanded ? "w-full gap-3 p-1.5 text-left" : orb ? "size-9 justify-center" : "size-12 justify-center",
             )}
           >
-            <span className="relative grid size-10 shrink-0 place-items-center">
+            <span className={cn("relative grid shrink-0 place-items-center", orb ? "size-8" : "size-10")}>
               {cover ? (
                 <>
-                  <img src={cover} alt="" draggable={false} className="size-full rounded-lg object-cover shadow-[0_0_0_1px_rgb(255_255_255/0.16)]" />
+                  <img src={cover} alt="" draggable={false} className={cn("size-full object-cover shadow-[0_0_0_1px_rgb(255_255_255/0.16)]", orb ? "rounded-full" : "rounded-lg", orb && track?.playing && "vinyl-spin")} />
                   <span className="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full bg-[#10131a]">
                     <SpotifyLogo className="size-3.5" />
                   </span>
@@ -62,11 +63,11 @@ export function SidebarMusic({ spotify, expanded }: { spotify: SpotifyState; exp
         </HoverCard.Trigger>
         <HoverCard.Portal>
           <HoverCard.Content
-            side="right"
+            side={orb ? "bottom" : "right"}
             align="end"
-            sideOffset={18}
+            sideOffset={orb ? 10 : 18}
             collisionPadding={{ top: 48, bottom: 20, left: 12, right: 12 }}
-            className="z-40 w-[min(24rem,calc(100vw-7rem))] origin-(--radix-hover-card-content-transform-origin) ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=open]:slide-in-from-left-2"
+            className="z-40 w-[min(24rem,calc(100vw-7rem))] origin-(--radix-hover-card-content-transform-origin) ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=open]:slide-in-from-top-1"
           >
             <MusicCard now={now} spotify={spotify} onExpand={expand} className="min-h-72 shadow-[0_28px_70px_-20px_rgb(0_0_0/0.95),inset_0_0_0_1px_rgb(255_255_255/0.12)]" />
           </HoverCard.Content>

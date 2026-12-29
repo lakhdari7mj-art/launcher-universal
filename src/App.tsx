@@ -4,6 +4,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  Settings,
   Sparkles,
 } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -19,13 +20,16 @@ import { Glider } from "@/components/effects/glider";
 import { GameDetails } from "@/components/game-details";
 import { GamesTab } from "@/components/games-tab";
 import { HomeTab } from "@/components/home-tab";
+import { HorizonHeader } from "@/components/horizon-header";
 import { MailsTab } from "@/components/mails-tab";
 import { ParcelsTab } from "@/components/parcels-tab";
 import { PcTab } from "@/components/pc-tab";
 import { PlanningTab } from "@/components/planning-tab";
+import { SettingsDialog } from "@/components/settings-dialog";
 import { ShopTab } from "@/components/shop-tab";
 import { SidebarMusic } from "@/components/widgets/sidebar-music";
 import { SkillsPanel } from "@/components/skills-panel";
+import { StartupSplash } from "@/components/startup-splash";
 import { TitleBar } from "@/components/title-bar";
 import { VoicePrompt } from "@/components/voice-prompt";
 import { Button } from "@/components/ui/button";
@@ -36,6 +40,7 @@ import { ToastHost } from "@/components/ui/toast";
 import { useAgenda } from "@/lib/agenda";
 import { useChat } from "@/lib/chat";
 import { useDeals } from "@/lib/deals";
+import { useInterfaceMode } from "@/lib/interface-mode";
 import { useIslandFeed, useIslandSettings } from "@/lib/island";
 import { useLibrary, type Game } from "@/lib/library";
 import { useMails } from "@/lib/mails";
@@ -61,15 +66,19 @@ const showEverdock = () => void (isTauri() && invoke("show_everdock"));
 
 export default function App() {
   const motionChoice = useMotion();
+  const ui = useInterfaceMode();
   const [tab, setTab] = useState<SectionId>("home");
   const [from, setFrom] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [featuredId, setFeaturedId] = useState<string | null>(null);
   const [detailed, setDetailed] = useState<string | null>(null);
   const [openMail, setOpenMail] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [splashOpen, setSplashOpen] = useState(() => ui.splashEnabled);
   const [railExpanded, setRailExpanded] = useState(() => load("rail-expanded", false));
 
   const { games, drives, steamFound, loaded, loading, error, refresh, launch } = useLibrary();
@@ -261,6 +270,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.section = tab;
   }, [tab]);
+  const featuredGame = games.find((g) => g.id === featuredId) ?? games[0];
+  const ambianceGame = (tab === "games" && games.find((g) => g.id === selected)) || featuredGame;
 
   const empty =
     loaded || error ? (
@@ -287,23 +298,54 @@ export default function App() {
           <TimesProvider games={games}>
             <Tabs
               value={tab}
-              orientation="vertical"
+              orientation={ui.mode === "horizon" ? "horizontal" : "vertical"}
               data-section={tab}
+              data-ui={ui.mode}
               style={{ "--from": `${from}px` } as React.CSSProperties}
               onValueChange={openTab}
               className="h-dvh"
             >
-              <Ambiance game={(tab === "games" && games.find((g) => g.id === selected)) || games[0]} tint={activeTheme.glow} />
-              <TitleBar
-                timer={timer}
-                drawerOpen={drawerOpen}
-                voiceOpen={voiceOpen}
-                onOpenPalette={() => setPaletteOpen(true)}
-                onToggleDrawer={toggleDrawer}
-                onToggleVoice={toggleVoice}
-                onOpenTimer={() => openTab("home")}
-              />
+              <Ambiance game={ambianceGame} tint={activeTheme.glow} mode={ui.mode} />
+              <StartupSplash open={splashOpen} onDone={() => setSplashOpen(false)} />
+              {ui.mode === "horizon" ? (
+                <HorizonHeader
+                  tab={tab}
+                  unreadCount={unreadCount}
+                  timer={timer}
+                  weather={weather}
+                  drawerOpen={drawerOpen}
+                  voiceOpen={voiceOpen}
+                  onOpenPalette={() => setPaletteOpen(true)}
+                  onToggleDrawer={toggleDrawer}
+                  onToggleVoice={toggleVoice}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenHome={() => openTab("home")}
+                  spotify={spotify}
+                />
+              ) : (
+                <TitleBar
+                  timer={timer}
+                  drawerOpen={drawerOpen}
+                  voiceOpen={voiceOpen}
+                  onOpenPalette={() => setPaletteOpen(true)}
+                  onToggleDrawer={toggleDrawer}
+                  onToggleVoice={toggleVoice}
+                  onOpenTimer={() => openTab("home")}
+                />
+              )}
               <GameDetails game={games.find((g) => g.id === detailed) ?? null} launch={play} onClose={() => setDetailed(null)} />
+              <SettingsDialog
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+                mode={ui.mode}
+                onChangeMode={ui.setMode}
+                animationsOn={motionChoice.moving}
+                animationsPaused={light}
+                onToggleAnimations={motionChoice.choose}
+                splashEnabled={ui.splashEnabled}
+                onToggleSplash={ui.setSplashEnabled}
+                onReplaySplash={() => setSplashOpen(true)}
+              />
               <CommandPalette
                 open={paletteOpen}
                 onClose={() => setPaletteOpen(false)}
@@ -337,25 +379,31 @@ export default function App() {
               />
 
               <div className="flex min-h-0 flex-1">
-                <Sidebar
-                  tab={tab}
-                  spotify={spotify}
-                  expanded={railExpanded}
-                  unreadCount={unreadCount}
-                  timerRunning={Boolean(timer.running)}
-                  loading={loading}
-                  animated={animated}
-                  light={light}
-                  motionMoving={motionChoice.moving}
-                  onToggleMotion={() => motionChoice.choose(!motionChoice.moving)}
-                  onRefresh={refreshAll}
-                  onToggleExpanded={toggleRail}
-                />
+                {ui.mode === "classic" && (
+                  <Sidebar
+                    tab={tab}
+                    spotify={spotify}
+                    expanded={railExpanded}
+                    unreadCount={unreadCount}
+                    timerRunning={Boolean(timer.running)}
+                    loading={loading}
+                    animated={animated}
+                    light={light}
+                    motionMoving={motionChoice.moving}
+                    onToggleMotion={() => motionChoice.choose(!motionChoice.moving)}
+                    onRefresh={refreshAll}
+                    onOpenSettings={() => setSettingsOpen(true)}
+                    onToggleExpanded={toggleRail}
+                  />
+                )}
 
                 <main className="min-w-0 flex-1">
-                  <TabsContent value="home" className="relative">
+                  <TabsContent value="home" data-home="true" className="relative">
                     <HomeTab
+                      mode={ui.mode}
                       games={games}
+                      featuredGame={featuredGame}
+                      onSelectFeatured={(g) => setFeaturedId(g.id)}
                       launch={play}
                       empty={empty}
                       mail={mail}
@@ -372,7 +420,12 @@ export default function App() {
                     />
                   </TabsContent>
                   <TabsContent value="pc">
-                    <PcTab games={games} animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }} onRunRoutine={runRoutine} />
+                    <PcTab
+                      games={games}
+                      animations={{ on: motionChoice.moving, paused: light, choose: motionChoice.choose }}
+                      ui={{ mode: ui.mode, choose: ui.setMode }}
+                      onRunRoutine={runRoutine}
+                    />
                   </TabsContent>
                   <TabsContent value="mails">
                     <MailsTab mail={mail} world={world} selected={openMail} onSelect={setOpenMail} />
@@ -414,7 +467,7 @@ export default function App() {
                   </TabsContent>
                 </main>
               </div>
-              {motionChoice.asks && <MotionNotice choose={motionChoice.choose} />}
+              {motionChoice.asks && <MotionNotice choose={motionChoice.choose} horizon={ui.mode === "horizon"} />}
               <ToastHost />
             </Tabs>
           </TimesProvider>
@@ -436,6 +489,7 @@ type SidebarProps = {
   motionMoving: boolean;
   onToggleMotion: () => void;
   onRefresh: () => void;
+  onOpenSettings: () => void;
   onToggleExpanded: () => void;
 };
 
@@ -451,6 +505,7 @@ function Sidebar({
   motionMoving,
   onToggleMotion,
   onRefresh,
+  onOpenSettings,
   onToggleExpanded,
 }: SidebarProps) {
   const aiRunning = useAuiState((s) => s.thread.isRunning);
@@ -574,6 +629,18 @@ function Sidebar({
         <Button
           variant="ghost"
           size={expanded ? "default" : "icon"}
+          aria-label="Paramètres d’interface"
+          title="Paramètres d’interface (Horizon / Classique)"
+          onClick={onOpenSettings}
+          className={cn("h-9.5 rounded-xl", expanded ? "w-full justify-start px-3 text-sm" : "size-10")}
+        >
+          <Settings className="size-4.5!" />
+          {expanded && <span className="truncate">Paramètres</span>}
+        </Button>
+
+        <Button
+          variant="ghost"
+          size={expanded ? "default" : "icon"}
           aria-label={expanded ? "Réduire la barre latérale" : "Déplier la barre latérale"}
           title={expanded ? "Réduire la barre" : "Déplier la barre"}
           onClick={onToggleExpanded}
@@ -588,11 +655,14 @@ function Sidebar({
 }
 
 /** Sans ce mot, le fond immobile passerait pour un oubli. */
-function MotionNotice({ choose }: { choose: (on: boolean) => void }) {
+function MotionNotice({ choose, horizon }: { choose: (on: boolean) => void; horizon?: boolean }) {
   return (
     <div
       role="status"
-      className="rise fixed right-6 bottom-6 in-data-[section=home]:bottom-28 left-24 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-4 shadow-2xl"
+      className={cn(
+        "rise fixed right-6 bottom-6 z-40 ml-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-4 shadow-2xl in-data-[section=home]:bottom-28",
+        horizon ? "left-6" : "left-24",
+      )}
     >
       <p className="flex-1 basis-60">Windows est réglé pour réduire les animations, donc le fond reste immobile.</p>
       <Button onClick={() => choose(true)}>Animer quand même</Button>
