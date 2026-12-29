@@ -226,7 +226,11 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
     let guessed = known("livraison", &reading::STEPS).is_some();
     let delivery = reading::parcel_step(mail, parcel.is_some() && parcel != order, payment == Some("paid") && order.is_some() && bought == Some("shopping"))
         // Un « Livré » que l'IA n'a pas relevé laisserait le colis en route pour toujours.
-        .filter(|_| category != "news" && bought != Some("meals") && (guessed || category == "deliveries" || bought == Some("shopping")))
+        .filter(|step| {
+            // Une annulation ou un retour n'a plus de colis à attendre : l'IA répond « none », le mail suffit.
+            let over = matches!(*step, "cancelled" | "returned") && category != "personal";
+            category != "news" && bought != Some("meals") && (over || guessed || category == "deliveries" || bought == Some("shopping"))
+        })
         // Une clé de jeu, un billet ou une assurance se commandent aussi, sans colis.
         .filter(|step| *step != "ordered" || !(recurring || matches!(bought, Some("games" | "transport" | "bills" | "insurance"))) || reading::awaited(mail));
     // Le jour d'un prélèvement annoncé, que l'IA range parfois avec les rendez-vous.
@@ -370,6 +374,15 @@ mod tests {
         assert_eq!((back.payment, back.amount.as_deref(), back.recurring), (Some("refund"), Some("23,40 €"), false));
         let due = read("Votre cotisation de 45,50 € sera prélevée le 5 janvier.");
         assert_eq!((due.payment, due.amount.as_deref(), due.spending), (Some("paid"), Some("45,50 €"), Some("insurance")));
+    }
+
+    #[test]
+    fn a_cancelled_order_is_kept_without_the_ai() {
+        let read = |subject: &str, body: &str, category: &str| super::read(&answer(json!({ "livraison": "none", "categorie": category })), &Mail { subject: subject.into(), ..mail(body) }, SENT, None).unwrap().delivery;
+        assert_eq!(read("Votre commande TS-1188", "Votre commande TS-1188 a été annulée.", "purchases"), Some("cancelled"));
+        assert_eq!(read("Votre retour est enregistré", "Le remboursement suivra.", "other"), Some("returned"));
+        assert_eq!(read("Retour de vacances", "Coucou !", "personal"), None);
+        assert_eq!(read("Bonjour", "Votre colis a été livré.", "other"), None);
     }
 
     #[test]

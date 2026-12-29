@@ -285,6 +285,19 @@ fn sentences(text: &str) -> Vec<String> {
     whole.replace(". ", "\n").split(['\n', '!', '?', ';']).map(plain_words).filter(|s| !s.trim().is_empty()).collect()
 }
 
+/// Les mêmes phrases sans leurs numéros : « votre commande n° EX-12 a été annulée » devient « votre commande a été annulée ».
+fn unnumbered(sentences: &[String]) -> Vec<String> {
+    let digit = |w: &str| w.contains(|c: char| c.is_ascii_digit());
+    let strip = |sentence: &String| {
+        let words: Vec<&str> = sentence.split_whitespace().collect();
+        // Le début d'un numéro, comme « EX » ou « n° », juste devant ses chiffres.
+        let prefix = |i: usize| words[i].len() <= 3 && !["a", "est", "pas"].contains(&words[i]) && words.get(i + 1).is_some_and(|w| digit(w));
+        let kept = (0..words.len()).filter(|i| !digit(words[*i]) && !prefix(*i) && !["n", "numéro"].contains(&words[*i]));
+        format!(" {} ", kept.map(|i| words[i]).collect::<Vec<_>>().join(" "))
+    };
+    sentences.iter().map(strip).collect()
+}
+
 /// L'étape la plus avancée que cette phrase affirme.
 fn stated(sentence: &str, signs: &[&[&str]; 5], moving: bool) -> Option<usize> {
     let has = |text: &str, list: &[&str]| list.iter().any(|w| text.contains(&format!(" {w} ")));
@@ -337,7 +350,8 @@ pub fn parcel_step(mail: &Mail, tracked: bool, bought: bool) -> Option<&'static 
     if has(&subject, &NOT_MINE) || has(&body, &SELLING) {
         return None;
     }
-    if firm(&subject, &CANCELLED) || firm(&body, &CANCELLED) {
+    let (title, text) = (unnumbered(&subject), unnumbered(&body));
+    if firm(&title, &CANCELLED) || firm(&text, &CANCELLED) {
         return Some("cancelled");
     }
     let sender = plain_words(&format!("{} {}", mail.from, mail.address));
@@ -360,7 +374,7 @@ pub fn parcel_step(mail: &Mail, tracked: bool, bought: bool) -> Option<&'static 
     if carrier && (tracked || expected || has(&subject, &parcel) || has(&body, &parcel)) {
         return Some("shipped");
     }
-    (expected || bought || firm(&body, &PLACED)).then_some("ordered")
+    (expected || bought || firm(&text, &PLACED)).then_some("ordered")
 }
 
 /// Vrai si le mail donne une livraison à venir, et pas seulement un achat.
@@ -465,6 +479,9 @@ mod tests {
             ("Boutique", "Votre colis arrivera entre le 31/12 et le 08/01", "", "ordered"),
             ("Occasion", "Félicitations", "Votre article a été vendu. Déposez votre colis avant jeudi.", "none"),
             ("Boutique", "Votre commande 88412", "Votre commande a été annulée.", "cancelled"),
+            ("Boutique", "Votre commande", "Votre commande n° TS-1188 a été annulée.", "cancelled"),
+            ("Boutique", "Votre commande", "Votre commande 88412 est confirmée.", "ordered"),
+            ("Boutique", "Votre commande", "Votre commande TS-1188 n'a pas été annulée.", "none"),
             ("Boutique", "Votre commande 88412", "Nous avons bien reçu votre commande.", "ordered"),
             ("Boutique", "Votre commande 88412", "Merci pour votre commande. Nous vous écrirons dès que votre colis\na été expédié. Vous recevrez un mail lorsqu'il est en cours de livraison.", "ordered"),
             ("Boutique", "Votre commande 88412", "Vendu et expédié par Boutique. Votre colis sera livré vendredi.", "ordered"),
