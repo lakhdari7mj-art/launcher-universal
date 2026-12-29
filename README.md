@@ -4,137 +4,137 @@
   <h1>Everdock</h1>
 
   <p>
-    <strong>Le tableau de bord tout-en-un pour Windows : jeux, PC, mails, planning, colis, budget, Spotify et assistant IA 100 % local.</strong>
+    <strong>An all-in-one Windows desktop dashboard: games, PC telemetry, mail, planning, parcels, budget, Spotify, and a 100% local AI assistant.</strong>
   </p>
 
   <p>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" />
     <img src="https://img.shields.io/badge/Tauri%202-Rust-F74C00?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/React%2019-TypeScript-3178C6?style=flat-square&logo=react&logoColor=white" alt="React 19" />
-    <img src="https://img.shields.io/badge/IA%20Locale-Ollama%20%2B%20MCP-7cc4ff?style=flat-square" alt="Ollama + MCP" />
+    <img src="https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20MCP-7cc4ff?style=flat-square&logoColor=white" alt="Ollama + MCP" />
     <img src="https://img.shields.io/badge/Version-0.35.0-5ce0b8?style=flat-square" alt="Version 0.35.0" />
   </p>
 </div>
 
 ---
 
-## ✨ Ce que fait Everdock
+## ✨ What Everdock Does
 
-Everdock remplace l’éparpillement de dizaines de fenêtres par un **centre de commande rapide, sobre et pensé pour la souris**, sans jamais sacrifier tes performances en jeu ni ta vie privée.
+Everdock brings your daily desktop tools into a **fast, mouse-first command center** designed to stay out of your way — zero cloud lock-in, zero GPU overhead while gaming.
 
-### 🎨 Deux interfaces au choix + Îlot dynamique
-- **Mode Horizon (par défaut)** : navigation intégrée sans bordure en haut, fond plein écran tiré de ton jeu en cours, cartes vitrées bleu nuit, et **dock de raccourcis en bas** avec agrandissement fluide et réorganisation par glisser-déposer.
-- **Mode Classique** : barre latérale repliable à gauche et barre de titre dédiée. Tu bascules entre les deux en 1 clic dans les **Paramètres**.
-- **Îlot dynamique en haut de l’écran** : une petite capsule flottante au-dessus des autres fenêtres (musique, minuteur, rendez-vous, colis, téléchargements Steam, micro, fichiers gardés de côté et compteur **FPS DirectX** en jeu).
+### 🎨 Dual Interface Modes + Dynamic Island
+- **Horizon Mode (default)**: borderless integrated top navigation, full-bleed atmospheric game artwork backdrop, frosted obsidian cards, and a **bottom shortcuts dock** with spring magnification and drag-and-drop reordering.
+- **Classic Mode**: collapsible left sidebar and dedicated title bar. Switch between Horizon and Classic anytime in **Settings**.
+- **Top-of-screen Dynamic Island**: a lightweight floating pill above your windows showing live music, timer, upcoming events, parcel deliveries, Steam downloads, microphone indicator, quick file shelf, and a native **DirectX FPS counter** while gaming.
 
-### 🤖 Assistant IA 100 % local (Ollama + Voix + MCP)
-- **Chat IA rapide (`Ctrl+J`) & Plein écran** : propulsé par [Ollama](https://ollama.com) sur ton PC, connecté en temps réel à tes jeux, mails, agenda, promos, météo et performances PC.
-- **Cartes d’action animées & aperçus de mails** : chaque ordre système affiche une carte dédiée (musique, volume, minuteur, modes, lancement de jeu, aperçu cliquable d’un mail avec ouverture directe…).
-- **Prompt vocal (`Alt+V` ou `Ctrl+Maj+Espace`)** : dicte un ordre ou une question directement au micro.
-- **Modes rapides en 1 clic** : *Focus*, *Gaming*, *Soir*, *Réunion*.
-- **Skills Windows natifs & Serveurs MCP** : contrôle les fenêtres, le presse-papiers, la luminosité, le son, l’alimentation, ou branche n’importe quel serveur **MCP stdio** externe (ex. [Windows-MCP](https://github.com/cursortouch/windows-mcp), DesktopCommanderMCP, Filesystem MCP).
+### 🤖 100% Local AI Assistant (Ollama + Voice + MCP)
+- **Quick AI Drawer (`Ctrl+J`) & Full-Page Chat**: powered locally by [Ollama](https://ollama.com) with live context from your games, mail, calendar, deals, weather, and PC metrics.
+- **Animated Action Cards & Interactive Mail Previews**: every system command renders a dedicated animated card (music, volume, timer, routines, game launches), and mail questions show clickable preview cards that jump straight to the email.
+- **Voice Prompt (`Alt+V` or `Ctrl+Shift+Space`)**: speak commands or questions directly into your microphone.
+- **1-Click Modes / Routines**: *Focus*, *Gaming*, *Evening*, and *Meeting*.
+- **Native Windows Skills & MCP Servers**: control windows, clipboard, brightness, audio, and power profiles, or plug in any external **stdio MCP server** (such as [Windows-MCP](https://github.com/cursortouch/windows-mcp), DesktopCommanderMCP, or Filesystem MCP).
 
-### 🎮 Jeux, Boutique & Promos
-- **Steam & Xbox** : bibliothèque locale automatique (taille, temps de jeu, dernière partie, succès, statistiques et lancement direct).
-- **Fiches enrichies** : avis, Metacritic, durée estimée ([IGDB](https://www.igdb.com) / HowLongToBeat).
-- **Boutique & Promos** : meilleures réductions Steam personnalisées selon tes genres joués, jeux gratuits Epic, liste de souhaits et prochaines sorties.
+### 🎮 Games, Deals & Storefront
+- **Steam & Xbox Libraries**: automatic local scan with disk size, playtime, last played, achievements, stats, and 1-click launch.
+- **Rich Game Sheets**: Steam reviews, Metacritic scores, and estimated completion times ([IGDB](https://www.igdb.com) / HowLongToBeat).
+- **Deals & Upcoming Releases**: personalized Steam discounts tailored to your favorite genres, free Epic Games giveaways, Steam wishlist tracking, and upcoming releases.
 
-### 🎵 Musique & Lecteur Spotify plein écran
-- Contrôle instantané de la lecture Windows et du volume depuis l’accueil, l’en-tête ou l’îlot.
-- **Lecteur Spotify plein écran** : parcours tes **Playlists**, **Titres likés**, **Albums**, **Recherche** et **File d’attente** avec transitions animées et mise à jour immédiate au changement de piste.
+### 🎵 Music & Full-Screen Spotify Player
+- Instant Windows media playback and volume controls from the home view, top header, or Dynamic Island.
+- **Full-Screen Spotify Player**: browse **Playlists**, **Liked Songs**, **Albums**, **Search**, and **Queue** with smooth transitions and instant optimistic updates on track switch.
 
-### 📬 Mails, Planning, Colis & Budget
-- **Gmail (IMAP) & Outlook (Microsoft Graph)** en lecture seule : tri intelligent, résumés et actions à faire générés localement par Ollama.
-- **Planning** : tâches extraites des mails + **Google Agenda** (iCal en lecture seule), en vues par type, par jour ou par mois.
-- **Colis & Budget** : suivi automatique des livraisons, dépenses du mois et abonnements récurrents.
+### 📬 Mail, Planning, Parcels & Budget
+- **Gmail (IMAP) & Outlook (Microsoft Graph)** in read-only mode: smart categorization, local Ollama summaries, and extracted action items.
+- **Planning**: tasks extracted from emails + **Google Calendar** (read-only iCal feed) in list, daily, and monthly calendar views.
+- **Parcels & Budget**: automatic parcel delivery tracking, monthly spending breakdown, and recurring subscription detection.
 
-### 🖥️ Santé PC & Commandes système
-- Jauges temps réel **CPU, GPU (charge, VRAM, température), RAM, disques et réseau**.
-- Commandes rapides Windows : Son, Micro, Wi-Fi, Bluetooth, Mode sombre, Empêcher la veille.
-- **Ménage** : détection des jeux oubliés, gros fichiers, corbeille et fichiers temporaires (toujours avec confirmation).
+### 🖥️ PC Health & System Controls
+- Real-time **CPU, GPU (load, VRAM, temperature), RAM, disk, and network** telemetry.
+- Quick Windows toggles: Sound, Microphone, Wi-Fi, Bluetooth, Dark Mode, Keep Awake.
+- **Cleanup Utility**: finds forgotten games, large files, recycle bin clutter, and temporary files (always with explicit confirmation).
 
 ---
 
-## ⌨️ Raccourcis clavier
+## ⌨️ Keyboard Shortcuts
 
-| Raccourci | Action |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl + K` ou `Alt + Espace` | Ouvrir la palette de commandes (recherche globale, actions, jeux, mails) |
-| `Ctrl + J` | Ouvrir / fermer le tiroir **Chat IA rapide** |
-| `Alt + V` ou `Ctrl + Maj + Espace` | Lancer le **prompt vocal** |
-| `Ctrl + 1` à `Ctrl + 7` | Changer directement d’onglet |
-| `Échap` | Fermer le tiroir, la palette ou passer l’animation d’intro |
+| `Ctrl + K` or `Alt + Space` | Open the Command Palette (search games, mails, shortcuts, actions) |
+| `Ctrl + J` | Toggle the **Quick AI Chat Drawer** |
+| `Alt + V` or `Ctrl + Shift + Space` | Launch **Voice Prompt** |
+| `Ctrl + 1` – `Ctrl + 7` | Switch directly between tabs |
+| `Esc` | Close drawer, palette, modal, or skip startup animation |
 
 ---
 
-## 🚀 Installation & démarrage rapide
+## 🚀 Quick Start
 
-### Prérequis
-- **Windows 10 / 11** (64 bits)
-- **Optionnel (pour l’IA locale)** : [Ollama](https://ollama.com) installé avec un modèle local (recommandé : `ollama pull gemma4:12b`)
-- **Pour compiler depuis les sources** : [Node.js](https://nodejs.org) 22.12+, [Rust](https://rustup.rs) et les [Build Tools C++ de Microsoft](https://v2.tauri.app/start/prerequisites/)
+### Prerequisites
+- **Windows 10 / 11** (64-bit)
+- **Optional (for local AI)**: [Ollama](https://ollama.com) with a local model (recommended: `ollama pull gemma4:12b`)
+- **To build from source**: [Node.js](https://nodejs.org) 22.12+, [Rust](https://rustup.rs), and [Microsoft C++ Build Tools](https://v2.tauri.app/start/prerequisites/)
 
-### Lancer depuis les sources
+### Run from Source
 
 ```powershell
 git clone https://github.com/lakhdari7mj-art/launcher-universal.git
 cd launcher-universal
 npm ci
 
-# Lancer l'application complète Windows (Tauri + React)
+# Run the full Windows desktop app (Tauri + React)
 npm run tauri dev
 
-# Ou lancer uniquement l'aperçu web dans le navigateur (avec données de démonstration)
+# Or preview the UI in the browser with sample data
 npm run dev
 ```
 
-### Compiler une version exécutable
+### Build a Release
 
 ```powershell
-npm run tauri build    # Génère l'installateur Windows dans src-tauri/target/release/bundle/nsis
-npm run release        # Génère le binaire portable dans release/
+npm run tauri build    # Creates the Windows installer in src-tauri/target/release/bundle/nsis
+npm run release        # Creates a portable executable in release/
 ```
 
 ---
 
-## 🔌 Connexions optionnelles
+## 🔌 Optional Integrations
 
-Everdock fonctionne immédiatement sans aucun compte. Tu peux activer chaque intégration au besoin depuis l’interface :
+Everdock works out of the box with no accounts required. Connect only what you want inside the app:
 
-- **Ollama (IA locale)** : détecté automatiquement sur `http://127.0.0.1:11434`. Changement de modèle directement depuis le Chat IA.
-- **Serveurs MCP (ex. Windows-MCP)** : installe [uv](https://github.com/astral-sh/uv) puis `uv tool install windows-mcp`, et active le preset **Windows-MCP** dans **Chat IA → Skills → Serveurs MCP**.
-- **Gmail / Outlook** : Gmail via mot de passe d’application IMAP (stocké dans le Gestionnaire d’identification Windows), Outlook via Client ID Microsoft Graph.
-- **Google Agenda** : colle l’adresse secrète au format iCal (lecture seule).
-- **Spotify** : connecte ton propre Client ID Spotify (compte Premium requis pour contrôler la lecture).
-- **Météo** : alimentée par [Open-Meteo](https://open-meteo.com), sans clé API.
-- **Durée des jeux (IGDB)** : clé gratuite Twitch stockée localement dans le Gestionnaire d’identification Windows.
-
----
-
-## 🔒 Vie privée & performances
-
-- **100 % local** : tes raccourcis, notes, préférences et conversations restent sur ton PC. Tes mails ne sont jamais envoyés vers un cloud tiers — ils sont lus uniquement par ton instance locale d’Ollama.
-- **Secrets sécurisés** : mots de passe d’application et jetons stockés dans le **Gestionnaire d’identification Windows**.
-- **Affichage mail isolé** : aucun script exécuté, images distantes bloquées par défaut pour éviter le pistage.
-- **Zéro impact en jeu** : dès qu’un jeu tourne (ou que les FPS passent sous 40), Everdock coupe automatiquement toutes ses animations, met en pause les analyses IA et libère la VRAM d’Ollama.
+- **Ollama (Local AI)**: auto-detected on `http://127.0.0.1:11434`. Switch models directly from the chat bar.
+- **MCP Servers (e.g. Windows-MCP)**: install [uv](https://github.com/astral-sh/uv), run `uv tool install windows-mcp`, then enable the **Windows-MCP** preset in **AI Chat → Skills → MCP Servers**.
+- **Gmail / Outlook**: Gmail via IMAP app password (stored in Windows Credential Manager), Outlook via Microsoft Graph Client ID.
+- **Google Calendar**: paste your secret iCal URL (read-only).
+- **Spotify**: connect your own Spotify Client ID (Spotify Premium required for playback control).
+- **Weather**: powered by [Open-Meteo](https://open-meteo.com), no API key needed.
+- **Game Completion Times (IGDB)**: free Twitch API key stored locally in Windows Credential Manager.
 
 ---
 
-## 🛠️ Architecture & Tests
+## 🔒 Privacy & Performance
 
-- **Frontend** : React 19, TypeScript, Vite 8, Tailwind CSS v4, Radix UI, Motion, `@assistant-ui/react`, `prompt-kit`, `shiki`.
-- **Backend** : Tauri 2 (Rust) — Steam/Xbox, télémétrie Windows, SMTC/audio, IMAP/Graph, Ollama, MCP stdio, îlot dynamique DirectX.
+- **100% Local-First**: your shortcuts, notes, preferences, and chat history stay on your PC. Emails are never sent to third-party cloud AIs — only your local Ollama instance reads them.
+- **Secure Secret Storage**: app passwords and tokens are stored in the **Windows Credential Manager**.
+- **Sandboxed Email Rendering**: scripts are blocked and remote tracking images are hidden until you explicitly click to load them.
+- **Zero Gaming Overhead**: as soon as a game is running (or framerate drops below 40 FPS), Everdock automatically pauses all UI animations, halts background AI tasks, and unloads Ollama from VRAM.
+
+---
+
+## 🛠️ Tech Stack & Testing
+
+- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, Radix UI, Motion, `@assistant-ui/react`, `prompt-kit`, `shiki`.
+- **Backend**: Tauri 2 (Rust) — Steam/Xbox discovery, Windows telemetry, SMTC/audio, IMAP/Graph, Ollama, stdio MCP client, DirectX Dynamic Island.
 
 ```powershell
-npm test                          # Tests unitaires frontend (Vitest)
-npm run build                     # Vérification TypeScript + build production Vite
-cargo test --manifest-path src-tauri/Cargo.toml   # Tests unitaires Rust
+npm test                                          # Frontend unit tests (Vitest)
+npm run build                                     # TypeScript check + Vite production build
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust unit tests
 ```
 
 ---
 
-## 📄 Crédits & Licences
+## 📄 Credits & Open-Source Libraries
 
-- Interface chat basée sur [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT) et [prompt-kit](https://www.prompt-kit.com) (MIT).
-- Effets visuels issus de [Magic UI](https://magicui.design) (MIT) et géométrie de l’îlot inspirée d’`islandcn` (MIT).
-- Icônes de marques fournies par [Simple Icons](https://simpleicons.org) (CC0), icônes UI par [Lucide](https://lucide.dev) (ISC).
+- Chat UI built on [assistant-ui](https://github.com/assistant-ui/assistant-ui) (MIT) and [prompt-kit](https://www.prompt-kit.com) (MIT).
+- Visual effects adapted from [Magic UI](https://magicui.design) (MIT) and Dynamic Island geometry inspired by `islandcn` (MIT).
+- Brand logos by [Simple Icons](https://simpleicons.org) (CC0) and UI icons by [Lucide](https://lucide.dev) (ISC).
