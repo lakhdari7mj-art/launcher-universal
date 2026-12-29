@@ -371,6 +371,10 @@ export default function App() {
                 run={run}
                 timer={timer}
                 onOpenGame={openGame}
+                onOpenMail={(id) => {
+                  setDrawerOpen(false);
+                  showMail(id);
+                }}
                 onOpenTab={openTab}
                 onOpenSkills={() => setSkillsOpen(true)}
                 facts={chatFacts}
@@ -460,6 +464,7 @@ export default function App() {
                       run={run}
                       timer={timer}
                       onOpenGame={openGame}
+                      onOpenMail={showMail}
                       onOpenTab={openTab}
                       onOpenSkills={() => setSkillsOpen(true)}
                       facts={chatFacts}

@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CloudSun,
   Copy,
   Cpu,
@@ -27,11 +28,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
 import { ActionCards, type ActionCardContext } from "@/components/action-cards";
 import { AiTrouble } from "@/components/ai-trouble";
+import { Avatar } from "@/components/avatar";
 import { ChatContainerContent, ChatContainerRoot, ChatContainerScrollAnchor } from "@/components/prompt-kit/chat-container";
 import { Loader } from "@/components/prompt-kit/loader";
 import { Message, MessageAction, MessageActions, MessageContent } from "@/components/prompt-kit/message";
@@ -44,7 +47,9 @@ import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { confirmation, said, type Action } from "@/lib/actions";
 import type { ChatState } from "@/lib/chat";
+import { formatMailDate, normalize } from "@/lib/format";
 import type { Game } from "@/lib/library";
+import type { Mail as MailItem } from "@/lib/mails";
 import type { OllamaState } from "@/lib/ollama";
 import { perf, share } from "@/lib/pc";
 import type { Facts } from "@/lib/tools";
@@ -62,6 +67,7 @@ export type ChatHands = {
   run: (action: Action) => Promise<string>;
   timer: TimerState;
   onOpenGame: (game: Game) => void;
+  onOpenMail?: (id: string) => void;
   onOpenTab: (tab: SectionId) => void;
 };
 
@@ -92,6 +98,7 @@ export function ChatExperience({
   run,
   timer,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
   facts,
 }: ChatHands & { mode: "page" | "drawer"; facts: ChatFactsInput }) {
@@ -210,17 +217,21 @@ export function ChatExperience({
                   );
                 }
 
+                const prevPrompt = index > 0 && messages[index - 1].role === "user" ? messageText(messages[index - 1]) : "";
                 return (
                   <AssistantRow
                     key={msg.id}
                     message={msg}
+                    prevPrompt={prevPrompt}
                     isLast={isLast}
                     compact={compact}
                     chat={chat}
                     ollama={ollama}
                     run={run}
                     timer={timer}
+                    facts={facts}
                     onOpenGame={onOpenGame}
+                    onOpenMail={onOpenMail}
                     onOpenTab={onOpenTab}
                     actionCtx={{
                       games: facts.games,
@@ -788,21 +799,26 @@ function EditUserMessage({
 
 function AssistantRow({
   message,
+  prevPrompt,
   isLast,
   compact,
   chat,
   ollama,
   run,
   timer,
+  facts,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
   actionCtx,
   onStop,
   onReload,
 }: ChatHands & {
   message: ThreadMessage;
+  prevPrompt: string;
   isLast: boolean;
   compact: boolean;
+  facts: ChatFactsInput;
   actionCtx: ActionCardContext;
   onStop: () => void;
   onReload: () => void;
@@ -828,6 +844,34 @@ function AssistantRow({
   // Si toutes les actions ont renvoyé leur phrase standard, la carte dédiée suffit (pas de doublon verbeux).
   const expectedStandard = hasCards ? executedActions!.map(said).join("\n\n") : "";
   const showText = !waiting && text.length > 0 && (!hasCards || Boolean(ask) || text !== expectedStandard);
+
+  const relatedMails = useMemo(() => {
+    if (waiting || !text || !onOpenMail) return [];
+    const mails = facts.mail.inbox?.mails;
+    if (!mails?.length) return [];
+    const combined = normalize(`${prevPrompt} ${text}`);
+    const asksMail = /\b(mails?|emails?|e-mails?|messages?|boite|recus?|expediteur|non lus?)\b/.test(combined);
+    if (!asksMail) return [];
+
+    const replyNorm = normalize(text);
+    const seen = new Set<string>();
+    const hits: MailItem[] = [];
+    for (const m of mails) {
+      if (hits.length >= 3) break;
+      const fromNorm = normalize(m.from);
+      const subjNorm = normalize(m.subject);
+      const matchesFrom = fromNorm.length >= 3 && replyNorm.includes(fromNorm);
+      const matchesSubj = subjNorm.length >= 10 && replyNorm.includes(subjNorm.slice(0, 18));
+      if ((matchesFrom || matchesSubj) && !seen.has(m.id)) {
+        seen.add(m.id);
+        hits.push(m);
+      }
+    }
+    if (hits.length === 0 && /\bdern\w*\s+mails?\b/i.test(prevPrompt)) {
+      hits.push(mails[0]);
+    }
+    return hits;
+  }, [waiting, text, prevPrompt, facts.mail.inbox, onOpenMail]);
 
   const copy = () => {
     if (!text) return;
@@ -860,6 +904,45 @@ function AssistantRow({
           >
             {text}
           </MessageContent>
+        )}
+
+        {relatedMails.length > 0 && onOpenMail && (
+          <div className="flex flex-col gap-2 pt-0.5">
+            {relatedMails.map((m, i) => {
+              const summary = facts.mail.notes[m.id]?.summary ?? m.body.replace(/\s+/g, " ").trim().slice(0, 180);
+              return (
+                <motion.button
+                  key={m.id}
+                  type="button"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, delay: i * 0.05, ease: [0.23, 1, 0.32, 1] }}
+                  onClick={() => onOpenMail(m.id)}
+                  className="press group flex w-full cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.045] p-3 text-left outline-none transition-colors hover:border-[#7ab5ff]/40 hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Avatar name={m.from} className="mt-0.5 size-9 shrink-0 text-sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <strong className="flex min-w-0 items-center gap-1.5 truncate text-[13.5px] font-semibold text-white">
+                        {m.unread && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#7ab5ff]" />}
+                        <span className="truncate">{m.from}</span>
+                      </strong>
+                      <span className="shrink-0 text-[11px] text-white/50 tabular-nums">{formatMailDate(m.date)}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs font-medium text-white/88">{m.subject}</span>
+                    {summary && (
+                      <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-white/58">{summary}</span>
+                    )}
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#7ab5ff] group-hover:underline">
+                      <Mail aria-hidden className="size-3" />
+                      <span>Ouvrir le mail</span>
+                      <ChevronRight aria-hidden className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </span>
+                  </span>
+                </motion.button>
+              );
+            })}
+          </div>
         )}
 
         {ask && ask.length > 0 && (

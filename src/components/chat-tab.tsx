@@ -15,6 +15,7 @@ export function ChatTab({
   run,
   timer,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
   onOpenSkills,
   facts,
@@ -131,6 +132,7 @@ export function ChatTab({
             run={run}
             timer={timer}
             onOpenGame={onOpenGame}
+            onOpenMail={onOpenMail}
             onOpenTab={onOpenTab}
             facts={facts}
           />

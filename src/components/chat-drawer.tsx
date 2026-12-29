@@ -20,7 +20,7 @@ type DrawerProps = ChatHands & {
  * Tiroir latéral rapide du Chat IA (Ctrl+J), accessible depuis n'importe quel onglet.
  * Courbe iOS/drawer (`--ease-drawer`), sortie plus vive que l'entrée.
  */
-export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenTab, facts, onClose, onExpand, onOpenSkills }: DrawerProps) {
+export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenMail, onOpenTab, facts, onClose, onExpand, onOpenSkills }: DrawerProps) {
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const { enabledCount, totalCount } = useSkills();
 
@@ -124,6 +124,7 @@ export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenT
               run={run}
               timer={timer}
               onOpenGame={onOpenGame}
+              onOpenMail={onOpenMail}
               onOpenTab={onOpenTab}
               facts={facts}
             />
