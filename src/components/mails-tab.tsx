@@ -138,7 +138,7 @@ function Row({ mail, state, open, onPick }: { mail: Mail; state: MailState; open
 }
 
 const Heading = ({ children }: { children: React.ReactNode }) => (
-  <li className="px-3 pt-2 pb-1 wide:col-span-full">
+  <li className="px-3 pt-2 pb-1">
     <h2 className="font-sans text-sm font-medium text-foreground/75">{children}</h2>
   </li>
 );
@@ -245,11 +245,11 @@ export function MailsTab({ mail: full, world, selected, onSelect }: { mail: Mail
           <div className="flex min-w-0 flex-col gap-4 panes:min-h-0 panes:flex-1 panes:flex-row">
             <section
               aria-label="Liste des mails"
-              className="glass scroll-area max-h-[55vh] min-w-0 shrink-0 rounded-xl p-2 panes:max-h-none panes:w-[clamp(320px,30%,430px)] wide:w-auto wide:flex-[1.1]"
+              className="glass scroll-area max-h-[55vh] min-w-0 shrink-0 rounded-xl p-2 panes:max-h-none panes:w-[clamp(340px,32%,480px)] wide:w-[clamp(440px,28%,560px)]"
             >
               {/* Chaque vue arrive d'un bloc : la liste est lue souvent, elle ne doit pas faire attendre. */}
               <div key={view} className="rise flex flex-col gap-1 [--from:6px]">
-                <ul className="flex flex-col gap-1 wide:grid wide:grid-cols-[repeat(auto-fill,minmax(360px,1fr))] wide:content-start">
+                <ul className="flex flex-col gap-1">
                   <SettleList>
                     {view === "all" && urgent.length > 0 && <Heading key="todo">À traiter</Heading>}
                     {urgent.map(row)}
@@ -283,7 +283,7 @@ export function MailsTab({ mail: full, world, selected, onSelect }: { mail: Mail
               </div>
             </section>
             {open && (
-              <article ref={article} className="glass min-w-0 flex-1 overflow-hidden rounded-xl select-text wide:max-w-[1500px]">
+              <article ref={article} className="glass min-w-0 flex-1 overflow-hidden rounded-xl select-text">
                 <MailReader key={open.id} mail={open} state={state} />
               </article>
             )}
