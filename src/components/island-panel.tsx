@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { CalendarDays, Download, FolderDown, Gamepad2, Gauge, Mic, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
+import { CalendarDays, Clock, Download, FolderDown, Gamepad2, Gauge, Mic, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Board, Cell } from "@/components/ui/board";
@@ -27,7 +27,15 @@ const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 export function IslandPanel() {
   const [settings, set] = useIslandSettings();
   const [snooze, setSnooze] = useSnooze();
-  const { on, off } = settings;
+  const { on, off, clock = true } = settings;
+  // L'heure n'est pas une vue : elle accompagne toutes les autres.
+  const switches = [
+    { key: "clock", title: "Heure", detail: "À côté de chaque info, même en jeu", Icon: Clock, shown: clock, turn: () => set({ ...settings, clock: !clock }) },
+    ...INFOS.map(([info, title, detail, Icon]) => {
+      const shown = !off.includes(info);
+      return { key: info, title, detail, Icon, shown, turn: () => set({ ...settings, off: shown ? [...off, info] : off.filter((i) => i !== info) }) };
+    }),
+  ];
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!snooze) return;
@@ -69,28 +77,25 @@ export function IslandPanel() {
       </div>
       {on && (
         <Board>
-          {INFOS.map(([info, title, detail, Icon]) => {
-            const shown = !off.includes(info);
-            return (
-              <Cell key={info} size="2x½">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={shown}
-                  aria-label={title}
-                  onClick={() => set({ ...settings, off: shown ? [...off, info] : off.filter((i) => i !== info) })}
-                  className={cn("press switch-card relative flex h-full cursor-pointer items-center gap-4 rounded-2xl px-5 py-3.5 text-left", FOCUS)}
-                >
-                  <Icon aria-hidden strokeWidth={1.4} className={cn("size-6 shrink-0", !shown && "text-foreground/60")} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block leading-tight font-medium", !shown && "text-foreground/80")}>{title}</span>
-                    <span className="text-sm leading-snug text-muted-foreground">{detail}</span>
-                  </span>
-                  <SwitchMark on={shown} />
-                </button>
-              </Cell>
-            );
-          })}
+          {switches.map(({ key, title, detail, Icon, shown, turn }) => (
+            <Cell key={key} size="2x½">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shown}
+                aria-label={title}
+                onClick={turn}
+                className={cn("press switch-card relative flex h-full cursor-pointer items-center gap-4 rounded-2xl px-5 py-3.5 text-left", FOCUS)}
+              >
+                <Icon aria-hidden strokeWidth={1.4} className={cn("size-6 shrink-0", !shown && "text-foreground/60")} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block leading-tight font-medium", !shown && "text-foreground/80")}>{title}</span>
+                  <span className="text-sm leading-snug text-muted-foreground">{detail}</span>
+                </span>
+                <SwitchMark on={shown} />
+              </button>
+            </Cell>
+          ))}
         </Board>
       )}
       {on && !off.includes("game") && <FramesAccess />}

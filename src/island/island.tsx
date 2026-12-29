@@ -11,7 +11,7 @@ import type { ShapeTarget } from "@/lib/islandcn/geometry";
 import { useSpotify } from "@/lib/spotify";
 import { load, store } from "@/lib/storage";
 import { useNow } from "./bits";
-import { AlertLine, alerts, available, Bubble, mini, Pane, volumeMini, VIEWS, type Alert, type Context, type Playing } from "./views";
+import { Clock, AlertLine, alerts, available, Bubble, mini, Pane, volumeMini, VIEWS, type Alert, type Context, type Playing } from "./views";
 
 type Cover = "free" | "under" | "full";
 type Zone = { x: number; y: number; width: number; height: number; radius: number };
@@ -237,14 +237,14 @@ function useShelf(allowed: boolean) {
 function Live({ under, still, alert, onAlertEnd, ...rest }: LiveProps) {
   const { feed, timer, event, game, close } = rest;
   const [settings, save] = useIslandSettings();
-  const { off, pin = null } = settings;
+  const { off, pin = null, clock: hour = true } = settings;
   const music = useNowPlaying();
   const spotify = useSpotify();
   const { dragging, ...shelf } = useShelf(!off.includes("shelf"));
   const loads = downloads.use().value ?? [];
   const heard = mic.use().value;
   const [volume, setVolume] = useState(false);
-  const context: Context = { ...rest, ...shelf, music, spotify, volume };
+  const context: Context = { ...rest, ...shelf, music, spotify, volume, hour };
 
   // Spotify vient d'être connecté ou déconnecté dans Everdock.
   const { refresh } = spotify;
@@ -476,7 +476,7 @@ function Big({ view, views, height, context, pin, onPin, onPick, onClose }: BigP
           const { name, Icon } = VIEWS[v];
           return (
             <button key={v} type="button" style={{ "--n": i } as React.CSSProperties} aria-label={name} title={name} aria-current={v === view} onClick={() => onPick(v)}>
-              <Icon aria-hidden className="i" />
+              {v === "home" && context.hour ? <Clock /> : <Icon aria-hidden className="i" />}
             </button>
           );
         })}

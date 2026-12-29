@@ -32,6 +32,8 @@ export type Context = {
   dropping: boolean;
   /** Le volume change, ou vient de changer. */
   volume: boolean;
+  /** L'heure accompagne chaque info. */
+  hour: boolean;
   remind: (event: Feed["events"][number]) => void;
   close: () => void;
 };
@@ -103,7 +105,7 @@ const heat = (gpu: Perf["gpu"] | undefined) => gpu && [gpu.load !== null && `${M
 
 /** Ce qui est dans la pastille, à gauche et à droite de son milieu. */
 export function mini(view: View, context: Context): { leading: ReactNode; trailing: ReactNode } {
-  const { feed, music, timer, event, game, kept } = context;
+  const { feed, music, timer, event, game, kept, hour } = context;
   const parcel = feed.parcels[0];
   const deal = feed.deals?.[0];
   const tell = (Icon: LucideIcon, text: ReactNode, end: ReactNode) => ({
@@ -137,7 +139,9 @@ export function mini(view: View, context: Context): { leading: ReactNode; traili
   if (view === "download") return { leading: <DownloadLead />, trailing: <DownloadTrail /> };
   if (view === "pc") return { leading: <PcLead />, trailing: <GameTrail /> };
   if (view === "mic") return { leading: <Lead><MicIcon /></Lead>, trailing: <Trail><MicText /></Trail> };
-  return { leading: <Lead><Clock /></Lead>, trailing: feed.weather && <Weather {...feed.weather} /> };
+  // Sans l'heure, il reste la météo, ou le jour tant qu'aucune ville n'est choisie.
+  if (!hour) return feed.weather ? { leading: <Lead><Weather {...feed.weather} /></Lead>, trailing: <Trail><Day /></Trail> } : { leading: <Lead><CalendarDays aria-hidden className="i" /></Lead>, trailing: <Trail><Day /></Trail> };
+  return { leading: <Lead><Clock /></Lead>, trailing: feed.weather && <Trail hour={false}><Weather {...feed.weather} /></Trail> };
 }
 
 /** Le volume, le temps du geste. */
@@ -158,28 +162,34 @@ export const volumeMini = ({ music }: Context) => ({
 });
 
 const Lead = ({ children }: { children: ReactNode }) => <span className="lead">{children}</span>;
-/** À droite, avec un point quand une app écoute le micro. */
-function Trail({ children }: { children: ReactNode }) {
-  const [{ off }] = useIslandSettings();
+/** À droite : l'info, l'heure si elle est voulue, et un point quand une app écoute le micro. */
+function Trail({ children, hour = true }: { children: ReactNode; hour?: boolean }) {
+  const [{ off, clock: wanted = true }] = useIslandSettings();
   const { value } = mic.use();
   const heard = !off.includes("mic") && value?.on && value.user;
   return (
     <span className="trail">
       {children}
+      {hour && wanted && (
+        <span className="hour">
+          <Clock />
+        </span>
+      )}
       {heard && <i className="heard" role="img" aria-label={`${value.user} écoute ton micro`} />}
     </span>
   );
 }
 const files = (count: number) => (count > 1 ? `${count} fichiers` : "1 fichier");
 
-const Clock = () => <Roll text={clock(useNow(60_000))} />;
+export const Clock = () => <Roll text={clock(useNow(60_000))} />;
+const Day = () => new Date(useNow(60_000)).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 function Weather({ temperature, code, daylight }: NonNullable<Feed["weather"]>) {
   const { Icon } = sky(code, daylight);
   return (
-    <Trail>
+    <>
       <Icon aria-hidden className="i" />
       {Math.round(temperature)}°
-    </Trail>
+    </>
   );
 }
 const TimerLeft = ({ timer }: { timer: NonNullable<Context["timer"]> }) => <Roll text={formatLeft(remaining(timer, useNow(1000)))} />;
@@ -278,7 +288,7 @@ export function Pane({ view, context }: { view: View; context: Context }) {
   if (view === "shelf") return <ShelfPane {...context} />;
   if (view === "download") return <DownloadPane />;
   if (view === "mic") return <MicPane />;
-  return <HomePane weather={context.feed.weather} />;
+  return <HomePane weather={context.feed.weather} hour={context.hour} />;
 }
 
 const Act = ({ main, Icon, children, ...props }: React.ComponentProps<"button"> & { main?: boolean; Icon?: LucideIcon }) => (
@@ -289,17 +299,15 @@ const Act = ({ main, Icon, children, ...props }: React.ComponentProps<"button"> 
 );
 const goTo = (tab: string) => () => order({ do: "open", tab });
 
-function HomePane({ weather }: { weather: Feed["weather"] }) {
+function HomePane({ weather, hour }: { weather: Feed["weather"]; hour: boolean }) {
   const now = useNow(60_000);
   return (
     <>
       <div className="row">
-        <span className="huge">
-          <Roll text={clock(now)} />
-        </span>
+        {(hour || weather) && <span className="huge">{hour ? <Roll text={clock(now)} /> : `${Math.round(weather!.temperature)}°`}</span>}
         <div>
           <b>{formatToday(new Date(now))}</b>
-          <span className="sub">{weather ? `${Math.round(weather.temperature)}°, ${sky(weather.code, weather.daylight).label.toLowerCase()} à ${weather.city}` : "Choisis ta ville dans Everdock pour la météo"}</span>
+          <span className="sub">{weather ? `${hour ? `${Math.round(weather.temperature)}°, ${sky(weather.code, weather.daylight).label.toLowerCase()}` : sky(weather.code, weather.daylight).label} à ${weather.city}` : "Choisis ta ville dans Everdock pour la météo"}</span>
         </div>
       </div>
       <div className="acts">

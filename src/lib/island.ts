@@ -9,7 +9,7 @@ import type { TimerState } from "./timer";
 import type { WeatherState } from "./weather";
 import type { Wish } from "./wishlist";
 
-/** Ce que l'îlot a le droit de montrer. L'heure et la météo restent toujours là. */
+/** Ce que l'îlot a le droit de montrer. La météo reste toujours là. */
 export type Info = "game" | "event" | "timer" | "shelf" | "music" | "download" | "parcel" | "deal" | "mic";
 /** Les infos coupées sont notées, pas les autres : une nouvelle info se montre d'elle-même. */
 export type IslandSettings = {
@@ -17,6 +17,8 @@ export type IslandSettings = {
   off: Info[];
   /** La vue gardée dans la pastille tant qu'elle a quelque chose à montrer. */
   pin?: View | null;
+  /** L'heure, à côté de chaque info. Montrée tant qu'elle n'est pas coupée. */
+  clock?: boolean;
 };
 /** Fermé avec la croix : jusqu'à une heure donnée, ou jusqu'à la fin de la partie. */
 export type Snooze = { until: number } | { game: true } | null;

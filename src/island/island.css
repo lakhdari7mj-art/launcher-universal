@@ -50,6 +50,8 @@ button.hit:active { transform: none; }
 .lead .cov, .lead .ring { margin-left: -6px; }
 .lead .name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .trail { color: #dbe3e6; }
+.hour { padding-left: 9px; border-left: 1px solid #ffffff2b; line-height: 1.1; color: var(--ink); }
+.nav .c { font-size: 13px; font-weight: 500; letter-spacing: -0.01em; }
 .fps { display: flex; align-items: baseline; gap: 4px; }
 .fps small { font-size: 0.72em; font-weight: 400; color: var(--soft); letter-spacing: 0; }
 .huge.fps small { font-size: 15px; }
