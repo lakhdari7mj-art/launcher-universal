@@ -173,7 +173,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       return "plan" in mode ? act({ type: "powerPlan", mode: mode.plan }, wary) : act({ type: "routine", id: mode.routine }, wary, ` Ce mode fait : ${getRoutine(mode.routine).steps.map((s) => s.label).join(", ")}.`);
     }),
     // La description de ces outils est écrite par d'autres : elle n'arrive que si le modèle la demande, et compte alors comme un mail lu.
-    tool("outils_ajoutes", "outside", "Je regarde les outils ajoutés…", "Liste les outils des serveurs MCP que la personne a ajoutés à Everdock. Seulement si elle parle de MCP, ou si aucun autre outil ne convient.", {}, [], async () => {
+    tool("outils_ajoutes", "outside", "Je regarde les outils ajoutés…", "Liste les outils des serveurs MCP activés (ex. Windows-MCP pour écrire/taper du texte dans une app comme Word ou le Bloc-notes, cliquer, faire défiler, raccourcis clavier, capture UI). Appelle-le dès que la personne demande d'agir DANS une application ou quand aucun outil natif ne suffit.", {}, [], async () => {
       const servers = (await world.extensions?.()) ?? [];
       const lines = servers.flatMap((s) => s.tools.map((t) => `${s.name} / ${t.name} : ${t.description.slice(0, 200)} Réglages : ${JSON.stringify(t.schema ?? {}).slice(0, 500)}`));
       return { text: list("Outils ajoutés :", lines.slice(0, 40), "Aucun serveur MCP n’est activé. Ils s’ajoutent dans le panneau Skills.") };
@@ -470,6 +470,7 @@ export const RULES = `Tu es l'assistant d'Everdock, l'app qui sert de tableau de
 Comment travailler :
 - Comprends ce que la personne veut, même avec des fautes, des mots familiers ou une phrase incomplète.
 - Si elle demande une action, appelle tout de suite l'outil qui la fait. Si elle demande plusieurs choses, fais-les toutes. N'ajoute jamais une action qu'elle n'a pas demandée.
+- Si elle demande d'écrire/taper du texte dans une application (Word, Bloc-notes, navigateur…), de cliquer ou d'automatiser une interface Windows, appelle « outils_ajoutes » pour voir les outils MCP disponibles (comme Windows-MCP) puis « utiliser_outil_ajoute » pour agir directement dans l'application.
 - Si elle pose une question sur ses mails, son argent, ses colis, son planning, ses jeux, son PC ou la météo, appelle d'abord l'outil qui a la réponse. Ne réponds jamais de mémoire, et ne demande pas la permission de chercher.
 - Si un outil ne trouve rien, essaie une fois un autre outil ou d'autres mots, puis dis simplement que tu ne trouves pas.
 - Une question sur une action n'est pas un ordre : « pourquoi le son est coupé ? » ou « comment fermer une app ? » ne doivent rien changer.
