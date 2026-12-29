@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CloudSun,
   Copy,
   Cpu,
@@ -27,11 +28,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
 import { ActionCards, type ActionCardContext } from "@/components/action-cards";
 import { AiTrouble } from "@/components/ai-trouble";
+import { Avatar } from "@/components/avatar";
 import { ChatContainerContent, ChatContainerRoot, ChatContainerScrollAnchor } from "@/components/prompt-kit/chat-container";
 import { Loader } from "@/components/prompt-kit/loader";
 import { Message, MessageAction, MessageActions, MessageContent } from "@/components/prompt-kit/message";
@@ -44,7 +47,9 @@ import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { confirmation, said, type Action } from "@/lib/actions";
 import type { ChatState } from "@/lib/chat";
+import { formatMailDate, normalize } from "@/lib/format";
 import type { Game } from "@/lib/library";
+import type { Mail as MailItem } from "@/lib/mails";
 import type { OllamaState } from "@/lib/ollama";
 import { perf, share } from "@/lib/pc";
 import type { Facts } from "@/lib/tools";
@@ -62,6 +67,7 @@ export type ChatHands = {
   run: (action: Action) => Promise<string>;
   timer: TimerState;
   onOpenGame: (game: Game) => void;
+  onOpenMail?: (id: string) => void;
   onOpenTab: (tab: SectionId) => void;
 };
 
@@ -92,6 +98,7 @@ export function ChatExperience({
   run,
   timer,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
   facts,
 }: ChatHands & { mode: "page" | "drawer"; facts: ChatFactsInput }) {
@@ -210,17 +217,21 @@ export function ChatExperience({
                   );
                 }
 
+                const prevPrompt = index > 0 && messages[index - 1].role === "user" ? messageText(messages[index - 1]) : "";
                 return (
                   <AssistantRow
                     key={msg.id}
                     message={msg}
+                    prevPrompt={prevPrompt}
                     isLast={isLast}
                     compact={compact}
                     chat={chat}
                     ollama={ollama}
                     run={run}
                     timer={timer}
+                    facts={facts}
                     onOpenGame={onOpenGame}
+                    onOpenMail={onOpenMail}
                     onOpenTab={onOpenTab}
                     actionCtx={{
                       games: facts.games,
@@ -251,8 +262,8 @@ export function ChatExperience({
         )}
       </div>
 
-      {/* PromptInput officiel prompt-kit */}
-      <div className={cn("mx-auto w-full shrink-0", compact ? "px-3 pt-1.5 pb-3" : "max-w-[50rem] px-4 pt-2 pb-5")}>
+      {/* PromptInput minimaliste mat */}
+      <div className={cn("mx-auto w-full shrink-0", compact ? "px-3.5 pt-2 pb-3.5" : "max-w-[50rem] px-4 pt-2 pb-5")}>
         <PromptInput
           isLoading={isRunning}
           value={input}
@@ -262,13 +273,13 @@ export function ChatExperience({
           }}
           onSubmit={handleSubmit}
           maxHeight={180}
-          className="field rounded-3xl border-white/10 bg-[#0c0f17]/90 p-2 transition-[border-color,box-shadow] duration-150 focus-within:border-[#9da8ff]/50 focus-within:shadow-[0_0_0_3px_rgb(144_156_255/0.16)]"
+          className="rounded-2xl border border-white/12 bg-[#121725] p-2 shadow-[0_0_0_1px_rgb(124_196_255/0.06)] transition-[border-color,box-shadow] duration-150 focus-within:border-white/25 focus-within:shadow-[0_0_0_3px_rgb(144_156_255/0.14)]"
         >
           <PromptInputTextarea
             aria-label="Ton message"
-            placeholder="Pose une question ou donne un ordre…"
+            placeholder="Écrire un message ou appuyer sur Alt+V…"
             maxLength={4000}
-            className={cn("px-3 py-2 leading-6", compact ? "min-h-[40px] text-sm" : "min-h-[44px] text-[15px]")}
+            className={cn("px-3 py-2 leading-6 text-white placeholder:text-white/40", compact ? "min-h-[38px] text-sm" : "min-h-[44px] text-[15px]")}
           />
           <PromptInputActions className="justify-between px-1.5 pt-1">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -339,9 +350,9 @@ export function ChatExperience({
                     disabled={!input.trim()}
                     onClick={handleSubmit}
                     aria-label="Envoyer"
-                    className="size-9 rounded-full"
+                    className="size-8.5 rounded-full bg-white! bg-none! text-[#070b14]! shadow-none hover:bg-white/90!"
                   >
-                    <ArrowUp className="size-4.5!" />
+                    <ArrowUp className="size-4!" />
                   </Button>
                 </PromptInputAction>
               )}
@@ -724,16 +735,16 @@ function UserRow({
   };
 
   return (
-    <Message className="group/message flex-col items-end gap-1">
+    <Message className="group/message flex-col items-stretch gap-1">
       <MessageContent
         className={cn(
-          "rounded-2xl rounded-br-md bg-[rgb(144_156_255/0.18)] leading-relaxed whitespace-pre-wrap text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(144_156_255/0.32)] [overflow-wrap:anywhere]",
-          compact ? "max-w-[90%] px-3.5 py-2.5 text-sm" : "max-w-[80%] px-4.5 py-3 text-[15px]",
+          "w-full rounded-xl bg-white/[0.06] leading-relaxed whitespace-pre-wrap text-white/95 ring-1 ring-inset ring-white/[0.06] [overflow-wrap:anywhere]",
+          compact ? "px-3.5 py-2.5 text-[13.5px]" : "px-4 py-3 text-[15px]",
         )}
       >
         {text}
       </MessageContent>
-      <MessageActions className="gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100">
+      <MessageActions className="justify-end gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100">
         <MessageAction tooltip={copied ? "Copié" : "Copier"}>
           <Button variant="ghost" size="icon" onClick={copy} aria-label="Copier" className="size-7.5 rounded-lg">
             {copied ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
@@ -788,21 +799,26 @@ function EditUserMessage({
 
 function AssistantRow({
   message,
+  prevPrompt,
   isLast,
   compact,
   chat,
   ollama,
   run,
   timer,
+  facts,
   onOpenGame,
+  onOpenMail,
   onOpenTab,
   actionCtx,
   onStop,
   onReload,
 }: ChatHands & {
   message: ThreadMessage;
+  prevPrompt: string;
   isLast: boolean;
   compact: boolean;
+  facts: ChatFactsInput;
   actionCtx: ActionCardContext;
   onStop: () => void;
   onReload: () => void;
@@ -829,6 +845,34 @@ function AssistantRow({
   const expectedStandard = hasCards ? executedActions!.map(said).join("\n\n") : "";
   const showText = !waiting && text.length > 0 && (!hasCards || Boolean(ask) || text !== expectedStandard);
 
+  const relatedMails = useMemo(() => {
+    if (waiting || !text || !onOpenMail) return [];
+    const mails = facts.mail.inbox?.mails;
+    if (!mails?.length) return [];
+    const combined = normalize(`${prevPrompt} ${text}`);
+    const asksMail = /\b(mails?|emails?|e-mails?|messages?|boite|recus?|expediteur|non lus?)\b/.test(combined);
+    if (!asksMail) return [];
+
+    const replyNorm = normalize(text);
+    const seen = new Set<string>();
+    const hits: MailItem[] = [];
+    for (const m of mails) {
+      if (hits.length >= 3) break;
+      const fromNorm = normalize(m.from);
+      const subjNorm = normalize(m.subject);
+      const matchesFrom = fromNorm.length >= 3 && replyNorm.includes(fromNorm);
+      const matchesSubj = subjNorm.length >= 10 && replyNorm.includes(subjNorm.slice(0, 18));
+      if ((matchesFrom || matchesSubj) && !seen.has(m.id)) {
+        seen.add(m.id);
+        hits.push(m);
+      }
+    }
+    if (hits.length === 0 && /\bdern\w*\s+mails?\b/i.test(prevPrompt)) {
+      hits.push(mails[0]);
+    }
+    return hits;
+  }, [waiting, text, prevPrompt, facts.mail.inbox, onOpenMail]);
+
   const copy = () => {
     if (!text) return;
     void navigator.clipboard.writeText(text).then(
@@ -842,19 +886,8 @@ function AssistantRow({
   };
 
   return (
-    <Message className={cn("group/message items-start", compact ? "gap-2.5" : "gap-3.5")}>
-      <span
-        className={cn(
-          "relative mt-0.5 grid shrink-0 place-items-center rounded-xl bg-[rgb(144_156_255/0.14)] text-[#c3caff] ring-1 ring-inset ring-[rgb(144_156_255/0.28)]",
-          compact ? "size-7.5" : "size-8.5",
-          streaming && "ring-[rgb(144_156_255/0.6)]",
-        )}
-      >
-        <Sparkles aria-hidden strokeWidth={1.7} className={compact ? "size-3.5" : "size-4"} />
-        {streaming && <Loader variant="pulse-dot" size="sm" className="absolute -right-0.5 -bottom-0.5" />}
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+    <Message className="group/message flex-col items-stretch border-b border-white/[0.06] pb-4 last:border-b-0 last:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 pl-1">
         {waiting ? (
           <WaitingThinking key={custom.step ?? ""} step={custom.step ?? null} onStop={onStop} />
         ) : hasCards ? (
@@ -865,12 +898,51 @@ function AssistantRow({
           <MessageContent
             markdown
             className={cn(
-              "answer rounded-none bg-transparent p-0 leading-relaxed text-foreground",
-              compact ? "text-sm" : "text-[15px]",
+              "answer rounded-none bg-transparent p-0 leading-relaxed text-white/85",
+              compact ? "text-[13.5px]" : "text-[15px]",
             )}
           >
             {text}
           </MessageContent>
+        )}
+
+        {relatedMails.length > 0 && onOpenMail && (
+          <div className="flex flex-col gap-2 pt-0.5">
+            {relatedMails.map((m, i) => {
+              const summary = facts.mail.notes[m.id]?.summary ?? m.body.replace(/\s+/g, " ").trim().slice(0, 180);
+              return (
+                <motion.button
+                  key={m.id}
+                  type="button"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, delay: i * 0.05, ease: [0.23, 1, 0.32, 1] }}
+                  onClick={() => onOpenMail(m.id)}
+                  className="press group flex w-full cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.045] p-3 text-left outline-none transition-colors hover:border-[#7ab5ff]/40 hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Avatar name={m.from} className="mt-0.5 size-9 shrink-0 text-sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <strong className="flex min-w-0 items-center gap-1.5 truncate text-[13.5px] font-semibold text-white">
+                        {m.unread && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#7ab5ff]" />}
+                        <span className="truncate">{m.from}</span>
+                      </strong>
+                      <span className="shrink-0 text-[11px] text-white/50 tabular-nums">{formatMailDate(m.date)}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs font-medium text-white/88">{m.subject}</span>
+                    {summary && (
+                      <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-white/58">{summary}</span>
+                    )}
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#7ab5ff] group-hover:underline">
+                      <Mail aria-hidden className="size-3" />
+                      <span>Ouvrir le mail</span>
+                      <ChevronRight aria-hidden className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </span>
+                  </span>
+                </motion.button>
+              );
+            })}
+          </div>
         )}
 
         {ask && ask.length > 0 && (

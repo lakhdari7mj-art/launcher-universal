@@ -60,7 +60,7 @@ import { useActions } from "@/lib/use-actions";
 import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
 import { useWishlist } from "@/lib/wishlist";
-import logo from "./everdock.svg";
+import logo from "./everdock-icon.png";
 
 const showEverdock = () => void (isTauri() && invoke("show_everdock"));
 
@@ -371,6 +371,10 @@ export default function App() {
                 run={run}
                 timer={timer}
                 onOpenGame={openGame}
+                onOpenMail={(id) => {
+                  setDrawerOpen(false);
+                  showMail(id);
+                }}
                 onOpenTab={openTab}
                 onOpenSkills={() => setSkillsOpen(true)}
                 facts={chatFacts}
@@ -460,6 +464,7 @@ export default function App() {
                       run={run}
                       timer={timer}
                       onOpenGame={openGame}
+                      onOpenMail={showMail}
                       onOpenTab={openTab}
                       onOpenSkills={() => setSkillsOpen(true)}
                       facts={chatFacts}

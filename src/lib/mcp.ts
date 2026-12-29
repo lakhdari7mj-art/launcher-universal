@@ -35,7 +35,7 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     name: "Windows-MCP",
     description: "Contrôle UIA natif Windows (clics, fenêtres, navigateur)",
     command: "uvx",
-    args: ["windows-mcp"],
+    args: ["windows-mcp", "serve", "--transport", "stdio"],
   },
   {
     name: "DesktopCommanderMCP",

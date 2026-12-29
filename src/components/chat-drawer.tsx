@@ -20,7 +20,7 @@ type DrawerProps = ChatHands & {
  * Tiroir latéral rapide du Chat IA (Ctrl+J), accessible depuis n'importe quel onglet.
  * Courbe iOS/drawer (`--ease-drawer`), sortie plus vive que l'entrée.
  */
-export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenTab, facts, onClose, onExpand, onOpenSkills }: DrawerProps) {
+export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenMail, onOpenTab, facts, onClose, onExpand, onOpenSkills }: DrawerProps) {
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const { enabledCount, totalCount } = useSkills();
 
@@ -45,7 +45,7 @@ export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenT
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
             onClick={onClose}
-            className="fixed inset-x-0 top-12 bottom-0 z-40 bg-black/45 xl:bg-black/25"
+            className="fixed inset-x-0 top-12 bottom-0 z-40 bg-black/55"
           />
           <motion.aside
             key="chat-drawer-panel"
@@ -56,17 +56,14 @@ export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenT
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 24 }}
             transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
-            className="glass fixed top-14 right-4 bottom-5 z-50 flex w-[min(450px,calc(100vw-6rem))] flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#10131d]/98 shadow-[0_28px_70px_-18px_rgb(0_0_0/0.92)] [--glow:50%_115%]"
+            className="fixed top-14 right-4 bottom-5 z-50 flex w-[min(460px,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0a0e18]/[0.98] shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_32px_90px_-18px_rgb(0_0_0/0.96)] backdrop-blur-2xl"
           >
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-7.5 place-items-center rounded-lg bg-[rgb(144_156_255/0.16)] text-[#b8c0ff] ring-1 ring-inset ring-[rgb(144_156_255/0.3)]">
-                  <Sparkles aria-hidden strokeWidth={1.8} className="size-4" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold leading-tight text-foreground">Everdock IA</h2>
-                  <p className="text-[11px] text-muted-foreground">Assistant rapide · Ctrl J</p>
-                </div>
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Sparkles aria-hidden strokeWidth={1.8} className="size-4 shrink-0 text-[#9da8ff]" />
+                <h2 className="text-sm font-semibold tracking-tight text-white">Everdock IA</h2>
+                <span aria-hidden className="text-xs text-white/30">·</span>
+                <span className="truncate font-mono text-xs text-white/50">{ollama.status.activeModel}</span>
               </div>
               <div className="flex items-center gap-1">
                 <Button
@@ -127,6 +124,7 @@ export function ChatDrawer({ open, chat, ollama, run, timer, onOpenGame, onOpenT
               run={run}
               timer={timer}
               onOpenGame={onOpenGame}
+              onOpenMail={onOpenMail}
               onOpenTab={onOpenTab}
               facts={facts}
             />

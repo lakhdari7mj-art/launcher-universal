@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Glider } from "@/components/effects/glider";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SidebarMusic } from "@/components/widgets/sidebar-music";
-import logo from "@/everdock.svg";
+import logo from "@/everdock-icon.png";
 import { isLight } from "@/lib/motion";
 import type { SpotifyState } from "@/lib/spotify";
 import { SECTION_THEMES, type SectionId } from "@/lib/theme";

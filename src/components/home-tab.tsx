@@ -30,6 +30,8 @@ import { useColumns } from "@/lib/grid";
 
 /** Un écran très large : des colonnes côte à côte, en cases. Les widgets, le jeu, le point du jour, les promos. */
 const BANDS: Record<number, number[] | undefined> = { 12: [2, 8, 2], 16: [4, 8, 4], 24: [4, 12, 4, 4] };
+/** En mode Horizon, les widgets s'étalent en haut de la zone principale pour éviter tout grand vide au centre. */
+const HORIZON_BANDS: Record<number, number[] | undefined> = { 12: [8, 4], 16: [12, 4], 24: [16, 4, 4] };
 
 /** Ce qui sert tous les jours. Le détail de chaque sujet est dans sa page. */
 export function HomeTab({
@@ -72,16 +74,26 @@ export function HomeTab({
 }) {
   const widgets = useWidgets();
   const columns = useColumns();
-  const bands = BANDS[columns];
+  const horizon = mode === "horizon";
+  const bands = (horizon ? HORIZON_BANDS : BANDS)[columns];
   const { tasks, ledger, received } = mail;
   const coming = useMemo(() => ahead({ moments: agenda.moments, tasks, parcels: parcels(ledger, received) }), [agenda.moments, tasks, ledger, received]);
   const loading = mail.connected !== false && !mail.inbox;
   // Le premier est déjà en grand au-dessus.
-  const horizon = mode === "horizon";
   const played = games.filter((g) => g.lastPlayed);
-  const recent = played.filter((g) => g !== (horizon ? featuredGame : games[0])).slice(0, bands?.[1] ?? 6);
+  const recentLimit = bands ? (horizon ? bands[0] : bands[1]) : 6;
+  const recent = played.filter((g) => g !== (horizon ? featuredGame : games[0])).slice(0, recentLimit);
   const board = (
-    <WidgetsBoard columns={bands?.[0] ?? columns} hidden={widgets.hidden} spotify={spotify} weather={weather} timer={timer} ahead={bands ? null : coming} loading={loading} onOpenTab={onOpenTab} />
+    <WidgetsBoard
+      columns={bands?.[0] ?? columns}
+      hidden={widgets.hidden}
+      spotify={spotify}
+      weather={weather}
+      timer={timer}
+      ahead={bands && !horizon ? null : coming}
+      loading={loading}
+      onOpenTab={onOpenTab}
+    />
   );
   const hero = horizon ? (
     featuredGame ? (
@@ -144,23 +156,38 @@ export function HomeTab({
         </div>
       </header>
       {bands ? (
-        <div className={cn("-mt-3 columns-app min-h-0 flex-1 grid-rows-[minmax(0,1fr)] pt-3 pb-26", horizon ? "px-7" : "pr-6 pl-2")}>
-          <Band columns={bands[0]}>
-            {board}
-            <div className="min-h-0 flex-1">
-              <AheadTile list={coming} loading={loading} max={24} onOpen={onOpenTab} />
-            </div>
-          </Band>
-          <Band columns={bands[1]}>
-            <div className="min-h-0 flex-1">{hero}</div>
-            {last}
-          </Band>
-          <Band columns={bands[2]}>
-            <div className="min-h-0 flex-1">{brief}</div>
-            {bands.length === 3 && promos}
-          </Band>
-          {bands.length === 4 && <Band columns={bands[3]}>{promos}</Band>}
-        </div>
+        horizon ? (
+          <div className="-mt-3 columns-app min-h-0 flex-1 grid-rows-[minmax(0,1fr)] px-7 pt-3 pb-26">
+            <Band columns={bands[0]}>
+              {board}
+              <div className="min-h-0 flex-1">{hero}</div>
+              {last}
+            </Band>
+            <Band columns={bands[1]}>
+              <div className="min-h-0 flex-1">{brief}</div>
+              {bands.length === 2 && promos}
+            </Band>
+            {bands.length === 3 && <Band columns={bands[2]}>{promos}</Band>}
+          </div>
+        ) : (
+          <div className="-mt-3 columns-app min-h-0 flex-1 grid-rows-[minmax(0,1fr)] pt-3 pr-6 pb-26 pl-2">
+            <Band columns={bands[0]}>
+              {board}
+              <div className="min-h-0 flex-1">
+                <AheadTile list={coming} loading={loading} max={24} onOpen={onOpenTab} />
+              </div>
+            </Band>
+            <Band columns={bands[1]}>
+              <div className="min-h-0 flex-1">{hero}</div>
+              {last}
+            </Band>
+            <Band columns={bands[2]}>
+              <div className="min-h-0 flex-1">{brief}</div>
+              {bands.length === 3 && promos}
+            </Band>
+            {bands.length === 4 && <Band columns={bands[3]}>{promos}</Band>}
+          </div>
+        )
       ) : (
         <div className={cn("scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-(--gap) pt-3 pb-28 *:shrink-0", horizon ? "px-7" : "pr-6 pl-2")}>
           {board}
