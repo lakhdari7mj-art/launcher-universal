@@ -173,7 +173,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       return "plan" in mode ? act({ type: "powerPlan", mode: mode.plan }, wary) : act({ type: "routine", id: mode.routine }, wary, ` Ce mode fait : ${getRoutine(mode.routine).steps.map((s) => s.label).join(", ")}.`);
     }),
     // La description de ces outils est écrite par d'autres : elle n'arrive que si le modèle la demande, et compte alors comme un mail lu.
-    tool("outils_ajoutes", "outside", "Je regarde les outils ajoutés…", "Liste les outils des serveurs MCP activés (ex. Windows-MCP pour écrire/taper du texte dans une app comme Word ou le Bloc-notes, cliquer, faire défiler, raccourcis clavier, capture UI). Appelle-le dès que la personne demande d'agir DANS une application ou quand aucun outil natif ne suffit.", {}, [], async () => {
+    tool("outils_ajoutes", "outside", "Je regarde les outils ajoutés…", "Liste les outils des serveurs MCP que la personne a ajoutés à Everdock.", {}, [], async () => {
       const servers = (await world.extensions?.()) ?? [];
       const lines = servers.flatMap((s) => s.tools.map((t) => `${s.name} / ${t.name} : ${t.description.slice(0, 200)} Réglages : ${JSON.stringify(t.schema ?? {}).slice(0, 500)}`));
       return { text: list("Outils ajoutés :", lines.slice(0, 40), "Aucun serveur MCP n’est activé. Ils s’ajoutent dans le panneau Skills.") };
@@ -358,6 +358,54 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
   ];
 }
 
+const sanitizeToolPart = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 28) || "tool";
+
+/**
+ * Expose directement les outils de chaque serveur MCP activé comme outils natifs du modèle,
+ * avec leur vrai schéma JSON (sans indirection ni cas codé en dur).
+ */
+export function makeMcpTools(extensions: Extension[], world: World): Tool[] {
+  const out: Tool[] = [];
+  const usedNames = new Set<string>();
+  for (const server of extensions) {
+    const serverSlug = sanitizeToolPart(server.name);
+    for (const item of server.tools) {
+      let fnName = `mcp_${serverSlug}_${sanitizeToolPart(item.name)}`;
+      if (usedNames.has(fnName)) fnName = `${fnName}_${out.length}`;
+      usedNames.add(fnName);
+
+      const raw = item.schema && typeof item.schema === "object" ? (item.schema as Record<string, unknown>) : {};
+      const properties =
+        raw.properties && typeof raw.properties === "object" && !Array.isArray(raw.properties)
+          ? (raw.properties as Record<string, unknown>)
+          : {};
+      const required = Array.isArray(raw.required) ? raw.required.filter((r): r is string => typeof r === "string") : [];
+
+      out.push({
+        name: fnName,
+        kind: "act",
+        label: `${server.name} · ${item.name}…`,
+        description: `[MCP ${server.name}] ${item.description || item.name}`.slice(0, 420),
+        parameters: { type: "object", properties, required },
+        run: async (args, wary): Promise<Result> => {
+          const action: Action = { type: "mcp", server: server.id, name: server.name, tool: item.name, args };
+          const asked = confirmation(action);
+          if (asked) return { text: ASKED, ask: { action, question: asked.question } };
+          if (wary) return { text: ASKED, ask: { action, question: `Utiliser l’outil ${quote(item.name)} de ${quote(server.name)} ?` } };
+          const { text, executed } = await world.act(action);
+          return { text: `${executed ? "Fait. " : "Pas fait. "}${text}`, done: executed ?? undefined };
+        },
+      });
+    }
+  }
+  return out;
+}
+
 const ABOUT_MAILS = new Set(["lire_planning", "lire_mails", "chercher_mails", "depenses", "abonnements", "colis"]);
 /** Les outils qui ne touchent à rien, pour une simple question. */
 export const forQuestions = (tools: Tool[]) => tools.filter((t) => t.kind !== "act");
@@ -469,8 +517,8 @@ export const RULES = `Tu es l'assistant d'Everdock, l'app qui sert de tableau de
 
 Comment travailler :
 - Comprends ce que la personne veut, même avec des fautes, des mots familiers ou une phrase incomplète.
-- Si elle demande une action, appelle tout de suite l'outil qui la fait. Si elle demande plusieurs choses, fais-les toutes. N'ajoute jamais une action qu'elle n'a pas demandée.
-- Si elle demande d'écrire/taper du texte dans une application (Word, Bloc-notes, navigateur…), de cliquer ou d'automatiser une interface Windows, appelle « outils_ajoutes » pour voir les outils MCP disponibles (comme Windows-MCP) puis « utiliser_outil_ajoute » pour agir directement dans l'application.
+- Si elle demande une action, appelle tout de suite l'outil qui la fait. Si elle demande plusieurs choses, enchaîne tous les outils nécessaires jusqu'à ce que la demande soit complètement réalisée. N'ajoute jamais une action qu'elle n'a pas demandée.
+- Si des outils externes préfixés « mcp_ » sont disponibles, utilise-les directement (avec leurs paramètres) pour toute action qui dépasse les outils intégrés d'Everdock (ex. interagir avec l'interface d'une application, inspecter l'écran, saisir du texte, manipuler des fichiers).
 - Si elle pose une question sur ses mails, son argent, ses colis, son planning, ses jeux, son PC ou la météo, appelle d'abord l'outil qui a la réponse. Ne réponds jamais de mémoire, et ne demande pas la permission de chercher.
 - Si un outil ne trouve rien, essaie une fois un autre outil ou d'autres mots, puis dis simplement que tu ne trouves pas.
 - Une question sur une action n'est pas un ordre : « pourquoi le son est coupé ? » ou « comment fermer une app ? » ne doivent rien changer.

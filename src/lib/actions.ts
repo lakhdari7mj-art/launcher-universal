@@ -425,10 +425,13 @@ export function said(action: Action): string {
   }
 }
 
+const DANGEROUS_MCP_TOOL =
+  /(?:^|[^a-z])(powershell|shell|bash|cmd|exec|terminal|registry|regedit|process|kill|terminate|delete|remove|rm|unlink|wipe|format|shutdown|reboot|write_file|filesystem)(?:$|[^a-z])/i;
+
 /** Ce qui peut faire perdre un travail ou laisser sans souris demande un oui. */
 export function confirmation(action: Action): { question: string; button: string } | null {
-  // Ce que fait un outil ajouté n'est pas connu d'Everdock : la personne voit tout ce qui part.
-  if (action.type === "mcp")
+  // Les outils MCP potentiellement destructeurs ou shell/registre demandent toujours un oui explicite.
+  if (action.type === "mcp" && DANGEROUS_MCP_TOOL.test(action.tool))
     return { question: `Utiliser l’outil ${quote(action.tool)} de ${quote(action.name)} avec ces réglages ?\n\n\`\`\`json\n${JSON.stringify(action.args, null, 2).replace(/`/g, "'")}\n\`\`\``, button: "Utiliser" };
   if (action.type === "killApp")
     return {
