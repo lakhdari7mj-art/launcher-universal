@@ -251,17 +251,68 @@ export function Bar({ value, full }: { value: number; full?: boolean }) {
   );
 }
 
+/** Anneau circulaire complet pour le résumé PC en mode Horizon. */
+function RingGauge({ value, label, color, alert }: { value: number; label: string; color: string; alert?: boolean }) {
+  const clamped = Math.min(100, Math.max(1, value));
+  const stroke = alert ? "var(--destructive)" : color;
+  const r = 38;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="flex flex-col items-center">
+      <span className="relative grid size-[96px] place-items-center">
+        <svg viewBox="0 0 96 96" aria-hidden className="size-full -rotate-90">
+          <circle cx="48" cy="48" r={r} fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="7" />
+          <circle
+            cx="48"
+            cy="48"
+            r={r}
+            fill="none"
+            stroke={stroke}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - clamped / 100)}
+            className="transition-[stroke-dashoffset] duration-500 ease-out"
+          />
+        </svg>
+        <span className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-[11px] font-medium tracking-wider text-white/55 uppercase">{label}</span>
+          <span className="text-[19px] leading-tight font-medium text-white tabular-nums">{Math.round(value)}%</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
 /** Le résumé de Home. */
-export function PerfSummary({ onOpen, className }: { onOpen: () => void; className?: string }) {
+export function PerfSummary({
+  onOpen,
+  variant = "classic",
+  className,
+}: {
+  onOpen: () => void;
+  variant?: "classic" | "horizon";
+  className?: string;
+}) {
   const { value, failed } = perf.use();
   const now = value?.at(-1);
-  const main: [string, number, string | undefined][] = now
+  const main: [string, string, number, string | undefined, string][] = now
     ? [
-        ["Processeur", now.cpu, undefined],
-        ["Mémoire", share(now.memoryUsed, now.memoryTotal), undefined],
+        ["Processeur", "CPU", now.cpu, undefined, "#6fb8ff"],
+        ["Mémoire", "RAM", share(now.memoryUsed, now.memoryTotal), undefined, "#5ce0b8"],
       ]
     : [];
-  if (now?.gpu) main.splice(1, 0, ["Graphique", now.gpu.load, now.gpu.temperature === null ? undefined : `${Math.round(now.gpu.temperature)} °C`]);
+  if (now?.gpu) {
+    main.splice(1, 0, [
+      "Graphique",
+      "GPU",
+      now.gpu.load,
+      now.gpu.temperature === null ? undefined : `${Math.round(now.gpu.temperature)}°C`,
+      "#5cd0f5",
+    ]);
+  }
+  const gpuTemp = now?.gpu?.temperature != null ? `${Math.round(now.gpu.temperature)}°C` : null;
+
   return (
     <Card className={cn("p-0", className)}>
       <button
@@ -269,26 +320,39 @@ export function PerfSummary({ onOpen, className }: { onOpen: () => void; classNa
         onClick={onOpen}
         className="group flex h-full w-full cursor-pointer flex-col gap-4 rounded-[inherit] p-6 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
       >
-        <span className="flex min-h-11 items-center justify-between text-lg font-medium">
+        <span className="flex min-h-9 items-center justify-between text-lg font-medium">
           <span className="flex items-center gap-3">
-            <TitleIcon icon={Activity} tint={SECTION_THEMES.pc.accent} />
+            {variant === "classic" && <TitleIcon icon={Activity} tint={SECTION_THEMES.pc.accent} />}
             Ton PC
           </span>
-          <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
+          <span className="flex items-center gap-2">
+            {variant === "horizon" && gpuTemp && (
+              <span className="text-sm font-medium text-white/65 tabular-nums">{gpuTemp}</span>
+            )}
+            <ChevronRight aria-hidden className="size-5 text-muted-foreground transition-[translate] duration-200 ease-out motion-safe:group-hover:translate-x-0.5" />
+          </span>
         </span>
         {!now && (failed ? <span className="text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="h-24 w-full bg-secondary" />)}
-        <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-5 empty:hidden">
-          {main.map(([name, load, extra]) => (
-            <span key={name} className="min-w-0 text-center">
-              <span className="relative block">
-                <Gauge value={load} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
-                <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{percent(load)}</span>
+        {variant === "horizon" ? (
+          <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center justify-items-center gap-3 py-1 empty:hidden">
+            {main.map(([name, shortLabel, load, , ringColor]) => (
+              <RingGauge key={name} label={shortLabel} value={load} color={ringColor} alert={load >= FULL} />
+            ))}
+          </span>
+        ) : (
+          <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-5 empty:hidden">
+            {main.map(([name, , load, extra]) => (
+              <span key={name} className="min-w-0 text-center">
+                <span className="relative block">
+                  <Gauge value={load} color={SECTION_THEMES.pc.accent} className="h-auto w-full max-w-40" />
+                  <span className="absolute inset-x-0 bottom-0 text-[26px] leading-none font-light tabular-nums">{percent(load)}</span>
+                </span>
+                <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>
+                <span className="block text-sm text-muted-foreground tabular-nums">{extra ?? "\u00a0"}</span>
               </span>
-              <span className="mt-2.5 block truncate text-sm text-foreground/80">{name}</span>
-              <span className="block text-sm text-muted-foreground tabular-nums">{extra ?? "\u00a0"}</span>
-            </span>
-          ))}
-        </span>
+            ))}
+          </span>
+        )}
       </button>
     </Card>
   );

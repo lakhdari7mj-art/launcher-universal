@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { CleanupButton } from "@/components/cleanup";
 import { PcActions } from "@/components/pc-actions";
-import { Commands, type Animations } from "@/components/commands";
+import { Commands, type Animations, type InterfaceSwitch } from "@/components/commands";
 import { PerfPanel } from "@/components/perf";
 import { RoutinesBar } from "@/components/routines-bar";
 import { ShortcutsCard } from "@/components/shortcuts";
@@ -39,6 +39,7 @@ export function PcTab({
   weather,
   timer,
   animations,
+  ui,
   onRunRoutine,
 }: {
   games: Game[];
@@ -46,6 +47,7 @@ export function PcTab({
   weather: WeatherState;
   timer: TimerState;
   animations: Animations;
+  ui?: InterfaceSwitch;
   onRunRoutine?: (id: RoutineId) => void;
 }) {
   // Les widgets masqués sont notés, pas ceux affichés : un nouveau widget se montre de lui-même.
@@ -80,7 +82,7 @@ export function PcTab({
       <div className="scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-6 pt-3 pr-6 pb-8 pl-2 *:shrink-0">
         {onRunRoutine && <RoutinesBar onRun={onRunRoutine} />}
         <ShortcutsCard shortcuts={shortcuts} />
-        <Commands animations={animations} />
+        <Commands animations={animations} ui={ui} />
         <PerfPanel />
         <section className="flex flex-col gap-4.5">
           <div className="flex items-center justify-between gap-3">

@@ -1,5 +1,7 @@
 import { Gamepad2, Moon, Sparkles, Timer, Video, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 
+import type { InterfaceMode } from "@/lib/interface-mode";
 import { ROUTINES, type RoutineId } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +13,48 @@ const ICONS: Record<RoutineId, LucideIcon> = {
 };
 
 /** Barre compacte de Modes / Routines en 1 clic (Home & PC). */
-export function RoutinesBar({ onRun, className }: { onRun: (id: RoutineId) => void; className?: string }) {
+export function RoutinesBar({
+  onRun,
+  mode = "classic",
+  className,
+}: {
+  onRun: (id: RoutineId) => void;
+  mode?: InterfaceMode;
+  className?: string;
+}) {
+  const [active, setActive] = useState<RoutineId | null>(null);
+
+  if (mode === "horizon") {
+    return (
+      <section aria-label="Modes rapides" className={cn("flex flex-wrap items-center gap-2", className)}>
+        <span className="mr-1.5 text-[13px] font-medium text-white/55">Modes rapides</span>
+        {ROUTINES.map((routine) => {
+          const isSelected = active === routine.id;
+          return (
+            <button
+              key={routine.id}
+              type="button"
+              title={routine.subtitle}
+              aria-pressed={isSelected}
+              onClick={() => {
+                setActive(routine.id);
+                onRun(routine.id);
+              }}
+              className={cn(
+                "press h-8.5 cursor-pointer rounded-full px-4 text-[13.5px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-white",
+                isSelected
+                  ? "bg-white text-[#070b14] shadow-[0_6px_20px_-6px_rgb(255_255_255/0.6)]"
+                  : "bg-white/[0.07] text-white/80 ring-1 ring-inset ring-white/12 backdrop-blur-md hover:bg-white/[0.14] hover:text-white",
+              )}
+            >
+              {routine.name.replace(/^Mode\s+/i, "")}
+            </button>
+          );
+        })}
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Modes rapides" className={cn("flex flex-wrap items-center gap-2.5", className)}>
       <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">

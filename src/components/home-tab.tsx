@@ -2,15 +2,17 @@ import { Gamepad2, Mail, Sparkles } from "lucide-react";
 
 import { Brief } from "@/components/brief";
 import { DealsCard, type DealsState } from "@/components/deals";
-import { GameGrid, GameHero, type Launch } from "@/components/games";
+import { GameGrid, GameHero, HorizonGameHero, type Launch } from "@/components/games";
+import { HorizonWidgetStrip } from "@/components/horizon-strip";
 import { PerfSummary } from "@/components/perf";
 import { RoutinesBar } from "@/components/routines-bar";
-import { ShortcutsCard } from "@/components/shortcuts";
-import { Tonight } from "@/components/tonight";
+import { ShortcutsCard, ShortcutsDock } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { AgendaState } from "@/lib/agenda";
 import { formatMailDate, formatToday } from "@/lib/format";
+import type { InterfaceMode } from "@/lib/interface-mode";
 import type { Game } from "@/lib/library";
 import type { MailState } from "@/lib/mails";
 import type { RoutineId } from "@/lib/routines";
@@ -19,10 +21,14 @@ import { SECTION_THEMES } from "@/lib/theme";
 import { sky, type WeatherState } from "@/lib/weather";
 
 export function HomeTab({
+  mode = "classic",
   games,
+  featuredGame,
+  onSelectFeatured,
   launch,
   empty,
   mail,
+  agenda,
   deals,
   shortcuts,
   weather,
@@ -33,27 +39,146 @@ export function HomeTab({
   onToggleChat,
   onRunRoutine,
 }: {
+  mode?: InterfaceMode;
   games: Game[];
+  featuredGame?: Game;
+  onSelectFeatured?: (game: Game) => void;
   launch: Launch;
   empty: React.ReactNode;
   mail: MailState;
+  agenda: AgendaState;
   deals: DealsState;
   shortcuts: Shortcuts;
   weather: WeatherState;
   onOpenGame: (game: Game) => void;
   onOpenMail: (id: string) => void;
-  onOpenTab: (tab: "pc" | "mails" | "games") => void;
+  onOpenTab: (tab: "pc" | "mails" | "games" | "planning") => void;
   onOpenPalette?: () => void;
   onToggleChat?: () => void;
   onRunRoutine?: (id: RoutineId) => void;
 }) {
   const recent = games.filter((g) => g.lastPlayed).slice(0, 5);
+  const heroGame = featuredGame ?? games[0];
+  const switcherGames = recent.length > 0 ? recent : games.slice(0, 4);
   const { inbox, notes, todo, useful } = mail;
   const important = [...todo, ...useful.filter((m) => m.unread && !todo.includes(m)), ...useful.filter((m) => !m.unread && !todo.includes(m))].slice(
     0,
     3,
   );
   const now = weather.weather && sky(weather.weather.code, weather.weather.daylight);
+
+  const mailsCard = (
+    <Card className={mode === "horizon" ? "" : "flex-[1_1_460px]"}>
+      <CardHeader>
+        <CardTitle>
+          {mode === "classic" && <TitleIcon icon={Mail} tint={SECTION_THEMES.mails.accent} />}
+          Mails importants
+        </CardTitle>
+        {inbox?.gmail && (
+          <Button variant="secondary" className="h-9 px-3.5 text-sm" onClick={() => onOpenTab("mails")}>
+            Voir tous les mails
+          </Button>
+        )}
+      </CardHeader>
+      {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
+      {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
+      {inbox?.error && (
+        <p role="alert" className="text-destructive">
+          {inbox.error}
+        </p>
+      )}
+      {inbox?.gmail && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
+      <div className="-mx-2 flex flex-col gap-0.5">
+        {important.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => onOpenMail(m.id)}
+            className="press cursor-pointer rounded-xl px-3 py-2.5 text-left outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex items-baseline justify-between gap-3">
+              <strong className="flex min-w-0 items-center gap-2 truncate text-[15px] leading-tight font-medium">
+                {m.unread && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#7ab5ff]" />}
+                <span className="truncate">{m.from}</span>
+              </strong>
+              <span className="text-xs whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
+            </span>
+            <span className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{notes[m.id]?.summary ?? m.subject}</span>
+          </button>
+        ))}
+      </div>
+    </Card>
+  );
+
+  const dealsCard = (
+    <DealsCard
+      state={deals}
+      title="Promos pour toi"
+      limit={3}
+      tint={SECTION_THEMES.purchases.accent}
+      className={mode === "horizon" ? "" : "flex-[1_1_460px]"}
+      action={
+        <Button variant="secondary" className="h-9 px-3.5 text-sm" onClick={() => onOpenTab("games")}>
+          Voir toutes les promos
+        </Button>
+      }
+    />
+  );
+
+  if (mode === "horizon") {
+    return (
+      <>
+        <div className="scroll-area scroll-fade flex min-h-0 flex-1 flex-col gap-5 px-7 pt-1 pb-28">
+          {onRunRoutine && <RoutinesBar mode="horizon" onRun={onRunRoutine} className="shrink-0" />}
+
+          <HorizonWidgetStrip
+            weather={weather}
+            mail={mail}
+            agenda={agenda}
+            onOpenTab={(t) => onOpenTab(t)}
+            onOpenMail={onOpenMail}
+          />
+
+          <div className="grid shrink-0 items-end gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+            {heroGame ? (
+              <HorizonGameHero
+                game={heroGame}
+                switcherGames={switcherGames}
+                onSwitchGame={(g) => onSelectFeatured?.(g)}
+                launch={launch}
+                onDetails={onOpenGame}
+              />
+            ) : (
+              empty
+            )}
+            <Brief mail={mail} deals={deals} onOpenMail={onOpenMail} />
+          </div>
+
+          {recent.length > 0 && (
+            <section className="flex shrink-0 flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-3 text-lg">
+                  <TitleIcon icon={Gamepad2} tint={SECTION_THEMES.games.accent} />
+                  Derniers jeux joués
+                </h2>
+                <Button variant="secondary" className="h-9 rounded-full px-4 text-sm" onClick={() => onOpenTab("games")}>
+                  Tous tes jeux
+                </Button>
+              </div>
+              <GameGrid games={recent} info="last" onPick={onOpenGame} />
+            </section>
+          )}
+
+          <div className="grid shrink-0 gap-5 lg:grid-cols-2">
+            {mailsCard}
+            {dealsCard}
+          </div>
+        </div>
+
+        <ShortcutsDock shortcuts={shortcuts} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -108,7 +233,6 @@ export function HomeTab({
           <ShortcutsCard shortcuts={shortcuts} />
           <PerfSummary onOpen={() => onOpenTab("pc")} />
         </div>
-        {games.length > 1 && <Tonight games={games} launch={launch} onOpenGame={onOpenGame} />}
         {recent.length > 0 && (
           <section className="flex flex-col gap-4">
             <h2 className="flex items-center gap-3 text-lg">
@@ -119,55 +243,8 @@ export function HomeTab({
           </section>
         )}
         <div className="flex flex-wrap gap-6">
-          <Card className="flex-[1_1_460px]">
-            <CardHeader>
-              <CardTitle>
-                <TitleIcon icon={Mail} tint={SECTION_THEMES.mails.accent} />
-                Mails importants
-              </CardTitle>
-              {inbox?.gmail && (
-                <Button variant="secondary" className="h-9.5 px-3.5 text-sm" onClick={() => onOpenTab("mails")}>
-                  Voir tous les mails
-                </Button>
-              )}
-            </CardHeader>
-            {!inbox && [0, 1, 2].map((i) => <Skeleton key={i} className="h-16 bg-secondary" />)}
-            {inbox && !inbox.gmail && <p className="text-muted-foreground">Gmail n’est pas encore connecté.</p>}
-            {inbox?.error && (
-              <p role="alert" className="text-destructive">
-                {inbox.error}
-              </p>
-            )}
-            {inbox?.gmail && !inbox.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
-            <div className="-mx-2 flex flex-col gap-0.5">
-              {important.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onOpenMail(m.id)}
-                  className="press cursor-pointer rounded-xl px-3 py-2.5 text-left outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <strong className="truncate text-[16px] leading-tight font-medium">{m.from}</strong>
-                    <span className="text-xs whitespace-nowrap text-muted-foreground">{formatMailDate(m.date)}</span>
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 text-sm text-foreground/80">{notes[m.id]?.summary ?? m.subject}</span>
-                </button>
-              ))}
-            </div>
-          </Card>
-          <DealsCard
-            state={deals}
-            title="Promos pour toi"
-            limit={3}
-            tint={SECTION_THEMES.purchases.accent}
-            className="flex-[1_1_460px]"
-            action={
-              <Button variant="secondary" className="h-9.5 px-3.5 text-sm" onClick={() => onOpenTab("games")}>
-                Voir toutes les promos
-              </Button>
-            }
-          />
+          {mailsCard}
+          {dealsCard}
         </div>
       </div>
     </>

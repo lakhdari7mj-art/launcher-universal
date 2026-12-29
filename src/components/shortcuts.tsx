@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight, File, Rocket, Folder, Globe, Plus, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, File, Folder, Globe, Pencil, Plus, Rocket, Search, X } from "lucide-react";
+import { motion, useMotionValue, useSpring, useTransform, type MotionValue } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
@@ -117,6 +118,240 @@ export function ShortcutsCard({ shortcuts, className }: { shortcuts: Shortcuts; 
       )}
       <AddDialog open={adding} onOpenChange={setAdding} shortcuts={shortcuts} />
     </Card>
+  );
+}
+
+const DOCK_BASE = 48;
+const DOCK_MAX = 68;
+const DOCK_DIST = 135;
+
+/**
+ * Dock flottant en bas d'écran façon macOS : agrandissement fluide au survol de la souris
+ * (physique ressort), infobulle vitrée, ajout rapide et édition sur place.
+ */
+export function ShortcutsDock({ shortcuts, className }: { shortcuts: Shortcuts; className?: string }) {
+  const { list } = shortcuts;
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mouseX = useMotionValue(Infinity);
+
+  const attempt = (work: Promise<void>) => {
+    setError(null);
+    work.catch((e) => setError(String(e)));
+  };
+
+  const ids = list?.map((s) => s.id) ?? [];
+  const move = (i: number, by: number) => {
+    const next = [...ids];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    attempt(shortcuts.arrange(next));
+  };
+
+  if (!list) return null;
+
+  return (
+    <div className={cn("pointer-events-none fixed inset-x-0 bottom-4 z-35 flex flex-col items-center gap-2 px-4", className)}>
+      {error && (
+        <p role="alert" className="pointer-events-auto rounded-full bg-popover/95 px-3.5 py-1 text-xs text-destructive ring-1 ring-destructive/40 backdrop-blur-xl">
+          {error}
+        </p>
+      )}
+      <nav
+        aria-label="Dock de raccourcis"
+        onMouseMove={(e) => {
+          if (!document.documentElement.classList.contains("still")) {
+            mouseX.set(e.pageX);
+          }
+        }}
+        onMouseLeave={() => mouseX.set(Infinity)}
+        className="pointer-events-auto flex h-[68px] max-w-full items-end gap-2.5 rounded-[24px] bg-[#0b1120]/78 px-3.5 pb-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.16),inset_0_0_0_1px_rgb(255_255_255/0.09),0_22px_54px_-14px_rgb(0_0_0/0.88)] backdrop-blur-2xl"
+      >
+        {list.map((s, i) => (
+          <DockItem
+            key={s.id}
+            shortcut={s}
+            mouseX={mouseX}
+            editing={editing}
+            canLeft={i > 0}
+            canRight={i < list.length - 1}
+            onOpen={() => attempt(shortcuts.open(s))}
+            onRemove={() => attempt(shortcuts.arrange(ids.filter((id) => id !== s.id)))}
+            onMoveLeft={() => move(i, -1)}
+            onMoveRight={() => move(i, 1)}
+          />
+        ))}
+
+        {list.length > 0 && <span aria-hidden className="mx-0.5 mb-2.5 h-7 w-px shrink-0 bg-white/14" />}
+
+        <DockActionButton
+          mouseX={mouseX}
+          label="Ajouter un raccourci"
+          onClick={() => setAdding(true)}
+        >
+          <Plus strokeWidth={1.9} className="size-5 text-white/85" />
+        </DockActionButton>
+
+        {list.length > 0 && (
+          <DockActionButton
+            mouseX={mouseX}
+            label={editing ? "Terminer la modification" : "Réorganiser les raccourcis"}
+            active={editing}
+            onClick={() => setEditing((v) => !v)}
+          >
+            <Pencil strokeWidth={1.75} className="size-4 text-white/80" />
+          </DockActionButton>
+        )}
+      </nav>
+      <AddDialog open={adding} onOpenChange={setAdding} shortcuts={shortcuts} />
+    </div>
+  );
+}
+
+function DockItem({
+  shortcut,
+  mouseX,
+  editing,
+  canLeft,
+  canRight,
+  onOpen,
+  onRemove,
+  onMoveLeft,
+  onMoveRight,
+}: {
+  shortcut: Shortcut;
+  mouseX: MotionValue<number>;
+  editing: boolean;
+  canLeft: boolean;
+  canRight: boolean;
+  onOpen: () => void;
+  onRemove: () => void;
+  onMoveLeft: () => void;
+  onMoveRight: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const distance = useTransform(mouseX, (val) => {
+    const bounds = ref.current?.getBoundingClientRect();
+    if (!bounds) return Infinity;
+    return val - bounds.x - bounds.width / 2;
+  });
+  const targetSize = useTransform(distance, [-DOCK_DIST, 0, DOCK_DIST], [DOCK_BASE, DOCK_MAX, DOCK_BASE]);
+  const size = useSpring(targetSize, { mass: 0.14, stiffness: 280, damping: 20 });
+
+  return (
+    <motion.div
+      ref={ref}
+      style={{ width: size, height: size }}
+      className="group relative flex shrink-0 items-center justify-center"
+    >
+      {/* Infobulle vitrée au survol */}
+      {!editing && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg bg-[#0d1424]/92 px-2.5 py-1 text-xs font-medium text-white/95 opacity-0 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.8)] ring-1 ring-inset ring-white/14 backdrop-blur-xl transition-[opacity,transform] duration-150 ease-out group-hover:translate-y-0 group-hover:opacity-100"
+        >
+          {shortcut.name}
+        </span>
+      )}
+
+      <motion.button
+        type="button"
+        aria-label={shortcut.name}
+        disabled={editing}
+        whileTap={editing ? undefined : { scale: 0.9 }}
+        onClick={onOpen}
+        className={cn(
+          "relative grid size-full cursor-pointer place-items-center overflow-hidden rounded-[15px] bg-white/[0.08] shadow-[inset_0_1px_0_rgb(255_255_255/0.22),inset_0_0_0_1px_rgb(255_255_255/0.1),0_10px_24px_-10px_rgb(0_0_0/0.75)] outline-none transition-colors duration-150 hover:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
+          editing && "ring-1 ring-white/25",
+        )}
+      >
+        <Icon key={shortcut.target} load={() => shortcutIcon(shortcut)} name={shortcut.name} kind={shortcut.kind} className="size-[72%] rounded-[10px]" />
+      </motion.button>
+
+      {editing && (
+        <>
+          <button
+            type="button"
+            aria-label={`Retirer ${shortcut.name}`}
+            onClick={onRemove}
+            className="press absolute -top-2 -right-1.5 z-10 grid size-5 cursor-pointer place-items-center rounded-full bg-popover text-destructive ring-1 ring-white/25 hover:bg-destructive hover:text-white"
+          >
+            <X className="size-3" />
+          </button>
+          <div className="absolute -bottom-2 inset-x-0 z-10 flex justify-center gap-0.5">
+            {canLeft && (
+              <button
+                type="button"
+                aria-label={`Reculer ${shortcut.name}`}
+                onClick={onMoveLeft}
+                className="press grid size-4.5 cursor-pointer place-items-center rounded-full bg-popover text-white/85 ring-1 ring-white/20 hover:bg-white/20"
+              >
+                <ChevronLeft className="size-3" />
+              </button>
+            )}
+            {canRight && (
+              <button
+                type="button"
+                aria-label={`Avancer ${shortcut.name}`}
+                onClick={onMoveRight}
+                className="press grid size-4.5 cursor-pointer place-items-center rounded-full bg-popover text-white/85 ring-1 ring-white/20 hover:bg-white/20"
+              >
+                <ChevronRight className="size-3" />
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+function DockActionButton({
+  mouseX,
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  mouseX: MotionValue<number>;
+  label: string;
+  active?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const distance = useTransform(mouseX, (val) => {
+    const bounds = ref.current?.getBoundingClientRect();
+    if (!bounds) return Infinity;
+    return val - bounds.x - bounds.width / 2;
+  });
+  const targetSize = useTransform(distance, [-DOCK_DIST, 0, DOCK_DIST], [DOCK_BASE, 60, DOCK_BASE]);
+  const size = useSpring(targetSize, { mass: 0.14, stiffness: 280, damping: 20 });
+
+  return (
+    <motion.div ref={ref} style={{ width: size, height: size }} className="group relative flex shrink-0 items-center justify-center">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg bg-[#0d1424]/92 px-2.5 py-1 text-xs font-medium text-white/95 opacity-0 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.8)] ring-1 ring-inset ring-white/14 backdrop-blur-xl transition-[opacity,transform] duration-150 ease-out group-hover:translate-y-0 group-hover:opacity-100"
+      >
+        {label}
+      </span>
+      <motion.button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        whileTap={{ scale: 0.9 }}
+        onClick={onClick}
+        className={cn(
+          "grid size-full cursor-pointer place-items-center rounded-[15px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+          active
+            ? "bg-white/22 text-white ring-1 ring-inset ring-white/35"
+            : "bg-white/[0.06] text-white/80 ring-1 ring-inset ring-white/10 hover:bg-white/[0.14] hover:text-white",
+        )}
+      >
+        {children}
+      </motion.button>
+    </motion.div>
   );
 }
 
