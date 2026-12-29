@@ -219,14 +219,11 @@ export function GameGrid({
 }) {
   return (
     <div
-      className={cn(
-        "grid gap-4",
-        info === "last" ? "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] wide:grid-cols-[repeat(auto-fill,minmax(330px,1fr))]",
-      )}
+      className="columns-app"
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {games.map((game, i) => (
-          <motion.div key={game.id} layout exit={{ opacity: 0, scale: 0.94 }} transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
+          <motion.div key={game.id} layout className={info === "size" ? "wide:col-span-2" : undefined} exit={{ opacity: 0, scale: 0.94 }} transition={{ type: "spring", bounce: 0, duration: 0.4 }}>
             <div className="rise" style={{ "--i": Math.min(i, 9) } as React.CSSProperties}>
               <Tilt>
                 <button
@@ -252,7 +249,7 @@ export function GameGrid({
                   />
                   <StoreBadge store={game.store} className="absolute top-3 right-3" />
                   <span className="absolute inset-x-0 bottom-0 px-4 pb-3.5">
-                    <strong className="line-clamp-2 text-xl leading-tight font-medium">{game.name}</strong>
+                    <strong className="line-clamp-2 text-lg leading-tight font-medium">{game.name}</strong>
                     <span className="mt-0.5 flex justify-between gap-2 text-sm text-foreground/80">
                       <span className="truncate">
                         {info === "last" ? formatLastPlayed(game.lastPlayed) : game.sizeBytes === null ? "" : formatSize(game.sizeBytes)}

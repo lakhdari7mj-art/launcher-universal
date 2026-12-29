@@ -16,7 +16,7 @@ export function ProgramsWidget() {
   const [by, setBy] = useState<"memory" | "cpu">("memory");
   const top = value && [...value].sort((a, b) => b[by] - a[by]).slice(0, 8);
   return (
-    <Card>
+    <Card className="h-full min-h-0">
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={ListTree} />
@@ -34,7 +34,7 @@ export function ProgramsWidget() {
       </CardHeader>
       {!top && !failed && <Skeleton className="h-50 bg-secondary" />}
       {failed && <p className="text-destructive">La liste des programmes n’a pas pu être lue.</p>}
-      <ul className="grid gap-x-10 gap-y-3 xl:grid-cols-2">
+      <ul className="grid min-h-0 scroll-area gap-x-10 gap-y-3 @min-[560px]/tile:grid-cols-2">
         {top?.map((p) => (
           <li key={p.name} className="flex items-center gap-3">
             <ProgramIcon name={p.name} />

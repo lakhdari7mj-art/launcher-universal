@@ -1,6 +1,7 @@
 import { CalendarDays, Gamepad2, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Board, Cell } from "@/components/ui/board";
 import { Button } from "@/components/ui/button";
 import { TitleIcon } from "@/components/ui/card";
 import { SwitchMark } from "@/components/ui/switch-mark";
@@ -48,36 +49,44 @@ export function IslandPanel() {
               </Button>
             </>
           )}
-          <button type="button" role="switch" aria-checked={on} aria-label="Îlot en haut de l’écran" onClick={() => set({ ...settings, on: !on })} className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1", FOCUS)}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label="Îlot en haut de l’écran"
+            onClick={() => set({ ...settings, on: !on })}
+            className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1", FOCUS)}
+          >
             {on ? "Activé" : "Coupé"}
             <SwitchMark on={on} />
           </button>
         </div>
       </div>
       {on && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-3">
+        <Board>
           {INFOS.map(([info, title, detail, Icon]) => {
             const shown = !off.includes(info);
             return (
-              <button
-                key={info}
-                type="button"
-                role="switch"
-                aria-checked={shown}
-                aria-label={title}
-                onClick={() => set({ ...settings, off: shown ? [...off, info] : off.filter((i) => i !== info) })}
-                className={cn("press switch-card relative flex min-h-19 cursor-pointer items-center gap-4 rounded-2xl px-5 py-3.5 text-left", FOCUS)}
-              >
-                <Icon aria-hidden strokeWidth={1.4} className={cn("size-6 shrink-0", !shown && "text-foreground/60")} />
-                <span className="min-w-0 flex-1">
-                  <span className={cn("block leading-tight font-medium", !shown && "text-foreground/80")}>{title}</span>
-                  <span className="text-sm leading-snug text-muted-foreground">{detail}</span>
-                </span>
-                <SwitchMark on={shown} />
-              </button>
+              <Cell key={info} size="2x½">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={shown}
+                  aria-label={title}
+                  onClick={() => set({ ...settings, off: shown ? [...off, info] : off.filter((i) => i !== info) })}
+                  className={cn("press switch-card relative flex h-full cursor-pointer items-center gap-4 rounded-2xl px-5 py-3.5 text-left", FOCUS)}
+                >
+                  <Icon aria-hidden strokeWidth={1.4} className={cn("size-6 shrink-0", !shown && "text-foreground/60")} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block leading-tight font-medium", !shown && "text-foreground/80")}>{title}</span>
+                    <span className="text-sm leading-snug text-muted-foreground">{detail}</span>
+                  </span>
+                  <SwitchMark on={shown} />
+                </button>
+              </Cell>
             );
           })}
-        </div>
+        </Board>
       )}
     </section>
   );

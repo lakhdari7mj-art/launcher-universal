@@ -40,7 +40,7 @@ export function SubscriptionsCalendar({ state: { ledger, manual, hidden }, onOpe
   const title = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
 
   return (
-    <Card className="gap-3 rounded-2xl p-5 xl:min-h-0 xl:flex-[1.7]">
+    <Card className="gap-3 rounded-2xl p-5 xl:min-h-0 max-wide:xl:col-span-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
         <h2 className="flex flex-1 items-center gap-3 text-lg">
           <TitleIcon icon={Repeat} />

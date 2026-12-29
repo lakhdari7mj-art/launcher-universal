@@ -25,9 +25,9 @@ export function ShopTab({ deals, wishlist }: { deals: DealsState; wishlist: Wish
         <TitleIcon icon={ShoppingBag} />
         Boutique
       </h1>
-      <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 pr-6 pb-6 pl-2">
+      <div className="scroll-area flex min-h-0 flex-1 flex-col gap-(--gap) pr-6 pb-6 pl-2">
         <Finder own={deals.own} />
-        <div className="grid gap-5 lg:min-h-105 lg:flex-1 lg:basis-0 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)]">
+        <div className="grid gap-(--gap) lg:min-h-105 lg:flex-1 lg:basis-0 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)]">
           <Column icon={Tag} title="Promos">
             <DealList state={deals} />
           </Column>

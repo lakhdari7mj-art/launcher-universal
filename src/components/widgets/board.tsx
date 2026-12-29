@@ -1,6 +1,7 @@
 import { Activity, CalendarClock, CloudSun, LayoutGrid, Music, NotebookPen, Timer } from "lucide-react";
 import { useState } from "react";
 
+import { Board, Cell } from "@/components/ui/board";
 import { Button } from "@/components/ui/button";
 import { PcTile } from "@/components/perf";
 import { Menu, MenuCheck, MenuContent, MenuTrigger } from "@/components/ui/menu";
@@ -14,7 +15,7 @@ import type { SpotifyState } from "@/lib/spotify";
 import { load, store } from "@/lib/storage";
 import type { TimerState } from "@/lib/timer";
 import type { WeatherState } from "@/lib/weather";
-import { cn } from "@/lib/utils";
+import { fill } from "@/lib/grid";
 
 const WIDGETS = [
   ["weather", "Météo", CloudSun],
@@ -25,6 +26,9 @@ const WIDGETS = [
   ["notes", "Notes", NotebookPen],
 ] as const;
 type Widget = (typeof WIDGETS)[number][0];
+
+/** Une petite case, ou deux. Les autres en demandent au moins deux. */
+const SMALL: Widget[] = ["weather", "pc"];
 
 /** Peu utiles à tout le monde : à ajouter depuis le bouton « Widgets ». */
 const HIDDEN: Widget[] = ["timer", "notes"];
@@ -62,7 +66,9 @@ export function WidgetsMenu({ hidden, toggle }: ReturnType<typeof useWidgets>) {
   );
 }
 
-type Board = {
+type Props = {
+  /** Les colonnes de ce groupe. */
+  columns: number;
   hidden: Widget[];
   spotify: SpotifyState;
   weather: WeatherState;
@@ -73,8 +79,8 @@ type Board = {
   onOpenTab: (tab: "pc" | Ahead["tab"]) => void;
 };
 
-/** De petites cases de même hauteur, qui remplissent chaque ligne. À une ou deux, elles gardent leur taille. À quatre, jamais une seule sur sa ligne. */
-export function WidgetsBoard({ hidden, spotify, weather, timer, ahead, loading, onOpenTab }: Board) {
+/** De petites cases de la grille, qui remplissent chaque ligne. */
+export function WidgetsBoard({ columns, hidden, spotify, weather, timer, ahead, loading, onOpenTab }: Props) {
   const views: Record<Widget, React.ReactNode> = {
     weather: <WeatherTile state={weather} />,
     music: <MusicTile spotify={spotify} />,
@@ -85,22 +91,16 @@ export function WidgetsBoard({ hidden, spotify, weather, timer, ahead, loading, 
   };
   const shown = WIDGETS.filter(([id]) => !hidden.includes(id) && views[id]);
   if (shown.length === 0) return null;
+  const widths = fill(shown.map(([id]) => (SMALL.includes(id) ? [1, 2] : [2, 4])), columns);
   return (
-    <section aria-label="Widgets" className="@container shrink-0">
-      <div className="flex flex-wrap gap-4">
-        {shown.map(([id]) => (
-          <div
-            key={id}
-            className={cn(
-              "@container/tile grid h-46 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] basis-[250px]",
-              shown.length > 2 ? "grow" : "@min-[560px]:max-w-90 grow",
-              shown.length === 4 && "@min-[540px]:@max-[1048px]:basis-[45%]",
-            )}
-          >
+    <section aria-label="Widgets" className="shrink-0">
+      <Board columns={columns}>
+        {shown.map(([id], i) => (
+          <Cell key={id} size={`${widths[i] as 1 | 2 | 4}x1`}>
             {views[id]}
-          </div>
+          </Cell>
         ))}
-      </div>
+      </Board>
     </section>
   );
 }

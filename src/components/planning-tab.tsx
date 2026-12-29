@@ -50,7 +50,7 @@ function ByKind({ tasks, moments, ...rest }: Rest & { tasks: Task[]; moments: Mo
       </Card>
     );
   return (
-    <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(290px,1fr))] xl:min-h-0 xl:flex-1 xl:grid-cols-[repeat(auto-fit,minmax(255px,1fr))] xl:auto-rows-[minmax(0,1fr)]">
+    <div className="grid gap-(--gap) sm:grid-cols-[repeat(auto-fit,minmax(290px,1fr))] xl:min-h-0 xl:flex-1 xl:grid-cols-[repeat(auto-fit,minmax(255px,1fr))] xl:auto-rows-[minmax(0,1fr)]">
       <AnimatePresence initial={false}>
       {sections.map(({ kind, entries }) => {
         const { plural, Icon, color } = KINDS[kind];
@@ -162,7 +162,7 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
         )
       ) : (
         <>
-          <section aria-label="Les sept prochains jours" className="flex flex-col gap-3 xl:grid xl:min-h-0 xl:flex-[1.35] xl:grid-cols-7">
+          <section aria-label="Les sept prochains jours" className="flex flex-col gap-(--gap) xl:grid xl:min-h-0 xl:flex-[1.35] xl:grid-cols-7">
             {days.map(({ day, name, date, tasks }, i) => {
               const all = blend(i === 0 ? [...late, ...tasks] : tasks, moments.filter((m) => m.day === day));
               return (
@@ -183,7 +183,7 @@ export function PlanningTab({ state, agenda, onOpenMail }: Props) {
               );
             })}
           </section>
-          <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1 xl:flex-row">
+          <div className="flex flex-col gap-(--gap) xl:min-h-0 xl:flex-1 xl:flex-row">
             {showDone && done.length > 0 ? (
               <Group title="Fait" entries={blend(done, [])} empty="" {...rest} />
             ) : (

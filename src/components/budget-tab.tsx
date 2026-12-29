@@ -52,8 +52,8 @@ export function BudgetTab({ state, onOpenMail }: { state: MailState; onOpenMail:
       ) : !inbox ? (
         <Skeleton className="h-96" />
       ) : (
-        <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
-          {(wide || view === "spending") && <SpendingCard state={state} onOpen={onOpen} className="xl:min-h-0 xl:flex-[1.4]" />}
+        <div className="flex flex-col gap-(--gap) xl:grid xl:min-h-0 xl:flex-1 xl:grid-cols-3 xl:grid-rows-[minmax(0,1fr)]">
+          {(wide || view === "spending") && <SpendingCard state={state} onOpen={onOpen} className="xl:min-h-0 max-wide:xl:col-span-2" />}
           {(wide || view === "calendar") && <SubscriptionsCalendar state={state} onOpen={onOpen} />}
           <SubscriptionsList state={state} onOpen={onOpen} />
         </div>

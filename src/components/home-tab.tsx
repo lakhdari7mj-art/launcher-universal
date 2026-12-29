@@ -6,6 +6,7 @@ import { DealsCard, type DealsState } from "@/components/deals";
 import { GameGrid, GameHero, HorizonGameHero, type Launch } from "@/components/games";
 import { RoutinesBar } from "@/components/routines-bar";
 import { ShortcutsDock } from "@/components/shortcuts";
+import { Band, Board, Cell } from "@/components/ui/board";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +26,10 @@ import { SECTION_THEMES } from "@/lib/theme";
 import type { TimerState } from "@/lib/timer";
 import type { WeatherState } from "@/lib/weather";
 import { cn } from "@/lib/utils";
-import { useWide } from "@/lib/wide";
+import { useColumns } from "@/lib/grid";
+
+/** Un écran très large : des colonnes côte à côte, en cases. Les widgets, le jeu, le point du jour, les promos. */
+const BANDS: Record<number, number[] | undefined> = { 12: [2, 8, 2], 16: [4, 8, 4], 24: [4, 12, 4, 4] };
 
 /** Ce qui sert tous les jours. Le détail de chaque sujet est dans sa page. */
 export function HomeTab({
@@ -67,16 +71,17 @@ export function HomeTab({
   onRunRoutine: (id: RoutineId) => void;
 }) {
   const widgets = useWidgets();
-  const wide = useWide();
+  const columns = useColumns();
+  const bands = BANDS[columns];
   const { tasks, ledger, received } = mail;
   const coming = useMemo(() => ahead({ moments: agenda.moments, tasks, parcels: parcels(ledger, received) }), [agenda.moments, tasks, ledger, received]);
   const loading = mail.connected !== false && !mail.inbox;
   // Le premier est déjà en grand au-dessus.
   const horizon = mode === "horizon";
   const played = games.filter((g) => g.lastPlayed);
-  const recent = played.filter((g) => g !== (horizon ? featuredGame : games[0])).slice(0, wide ? 8 : 6);
+  const recent = played.filter((g) => g !== (horizon ? featuredGame : games[0])).slice(0, bands?.[1] ?? 6);
   const board = (
-    <WidgetsBoard hidden={widgets.hidden} spotify={spotify} weather={weather} timer={timer} ahead={wide ? null : coming} loading={loading} onOpenTab={onOpenTab} />
+    <WidgetsBoard columns={bands?.[0] ?? columns} hidden={widgets.hidden} spotify={spotify} weather={weather} timer={timer} ahead={bands ? null : coming} loading={loading} onOpenTab={onOpenTab} />
   );
   const hero = horizon ? (
     featuredGame ? (
@@ -94,7 +99,7 @@ export function HomeTab({
   ) : games[0] ? <GameHero compact game={games[0]} launch={launch} onDetails={onOpenGame} className="h-full" /> : (
     empty
   );
-  const brief = <Brief max={wide ? 12 : 4} mail={mail} deals={deals} onOpenMail={onOpenMail} className="lg:h-full lg:min-h-0" />;
+  const brief = <Brief max={bands ? 12 : 4} mail={mail} deals={deals} onOpenMail={onOpenMail} className="h-full min-h-0" />;
   const last = recent.length > 0 && (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
@@ -109,15 +114,15 @@ export function HomeTab({
       <GameGrid games={recent} info="last" onPick={onOpenGame} />
     </section>
   );
-  const promos = horizon && (
+  const promos = (
     <DealsCard
       state={deals}
       title="Promos pour toi"
-      limit={3}
+      limit={columns === 24 ? 10 : 3}
       tint={SECTION_THEMES.shop.accent}
       action={
         <Button variant="secondary" className="h-9 px-3.5 text-sm" onClick={() => onOpenTab("shop")}>
-          Voir toutes les promos
+          Tout voir
         </Button>
       }
     />
@@ -138,40 +143,39 @@ export function HomeTab({
           <WidgetsMenu {...widgets} />
         </div>
       </header>
-      {wide ? (
-        <div className={cn("-mt-3 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,0.8fr)] gap-5 pt-3 pb-26", horizon ? "px-7" : "pr-6 pl-2")}>
-          <div className="scroll-area flex min-h-0 flex-col gap-4 rounded-2xl *:shrink-0">
+      {bands ? (
+        <div className={cn("-mt-3 columns-app min-h-0 flex-1 grid-rows-[minmax(0,1fr)] pt-3 pb-26", horizon ? "px-7" : "pr-6 pl-2")}>
+          <Band columns={bands[0]}>
             {board}
-            <div className="min-h-72 flex-1 basis-0">
+            <div className="min-h-0 flex-1">
               <AheadTile list={coming} loading={loading} max={24} onOpen={onOpenTab} />
             </div>
-          </div>
-          <div className="flex min-h-0 flex-col gap-5">
+          </Band>
+          <Band columns={bands[1]}>
             <div className="min-h-0 flex-1">{hero}</div>
             {last}
-          </div>
-          {horizon ? (
-            <div className="flex min-h-0 flex-col gap-5">
-              <div className="min-h-0 flex-1">{brief}</div>
-              {promos}
-            </div>
-          ) : (
-            brief
-          )}
+          </Band>
+          <Band columns={bands[2]}>
+            <div className="min-h-0 flex-1">{brief}</div>
+            {bands.length === 3 && promos}
+          </Band>
+          {bands.length === 4 && <Band columns={bands[3]}>{promos}</Band>}
         </div>
       ) : (
-        <div className={cn("scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-4 pt-3 pb-28 *:shrink-0", horizon ? "px-7" : "pr-6 pl-2")}>
+        <div className={cn("scroll-area scroll-fade -mt-3 flex min-h-0 flex-1 flex-col gap-(--gap) pt-3 pb-28 *:shrink-0", horizon ? "px-7" : "pr-6 pl-2")}>
           {board}
-          <div className="grid gap-4 lg:h-[clamp(330px,40vh,460px)] lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-            {hero}
-            {brief}
-          </div>
+          <Board>
+            <Cell size="4x2">{hero}</Cell>
+            <Cell size={columns === 6 ? "2x2" : "4x2"}>{brief}</Cell>
+          </Board>
           {last}
           {horizon && (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <ImportantMails mail={mail} onOpenMail={onOpenMail} onOpenAll={() => onOpenTab("mails")} />
-              {promos}
-            </div>
+            <Board>
+              <Cell size="4x2">
+                <ImportantMails mail={mail} onOpenMail={onOpenMail} onOpenAll={() => onOpenTab("mails")} />
+              </Cell>
+              <Cell size={columns === 6 ? "2x2" : "4x2"}>{promos}</Cell>
+            </Board>
           )}
         </div>
       )}
@@ -186,7 +190,7 @@ function ImportantMails({ mail, onOpenMail, onOpenAll }: { mail: MailState; onOp
   const rest = useful.filter((m) => !todo.includes(m));
   const important = [...todo, ...rest.filter((m) => m.unread), ...rest.filter((m) => !m.unread)].slice(0, 3);
   return (
-    <Card>
+    <Card className="max-h-full min-h-0">
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={Mail} tint={SECTION_THEMES.mails.accent} />
@@ -194,7 +198,7 @@ function ImportantMails({ mail, onOpenMail, onOpenAll }: { mail: MailState; onOp
         </CardTitle>
         {mail.connected && (
           <Button variant="secondary" className="h-9 px-3.5 text-sm" onClick={onOpenAll}>
-            Voir tous les mails
+            Tout voir
           </Button>
         )}
       </CardHeader>
@@ -206,7 +210,7 @@ function ImportantMails({ mail, onOpenMail, onOpenAll }: { mail: MailState; onOp
         </p>
       )}
       {mail.connected && !inbox?.error && useful.length === 0 && <p className="text-muted-foreground">Aucun mail récent.</p>}
-      <div className="-mx-2 flex flex-col gap-0.5">
+      <div className="-mx-2 scroll-area flex min-h-0 flex-col gap-0.5">
         {important.map((m) => (
           <button
             key={m.id}

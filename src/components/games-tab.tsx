@@ -87,13 +87,13 @@ export function GamesTab({
           </div>
         )}
       </header>
-      <div className="flex min-w-0 flex-col gap-4 tall:min-h-0 tall:flex-1 wide:flex-row wide:gap-6">
-          {current ? <GameHero game={current} launch={launch} onDetails={onDetails} className="min-h-[clamp(220px,34vh,380px)] shrink-0 wide:h-full wide:w-[30%]" /> : empty}
+      <div className="flex min-w-0 flex-col gap-4 tall:min-h-0 tall:flex-1 wide:columns-app wide:grid-rows-[minmax(0,1fr)]">
+          {current ? <GameHero game={current} launch={launch} onDetails={onDetails} className="min-h-[clamp(220px,34vh,380px)] shrink-0 wide:col-span-4 wide:h-full min-[4400px]:col-span-8" /> : empty}
           {current && (
             <motion.section
               layoutScroll
               aria-label="Jeux installés"
-              className="min-w-0 tall:scroll-area tall:scroll-fade tall:-mx-2 tall:-mb-2 tall:min-h-0 tall:flex-1 tall:px-2 tall:pt-3 tall:pb-6"
+              className="min-w-0 tall:scroll-area tall:scroll-fade tall:-mx-2 tall:-mb-2 tall:min-h-0 tall:flex-1 tall:px-2 tall:pt-3 tall:pb-6 wide:col-[span_8] wide:mx-0 wide:h-full wide:px-0 wide:[--cols:8] min-[3100px]:col-[span_12] min-[3100px]:[--cols:12] min-[4400px]:col-[span_16] min-[4400px]:[--cols:16]"
             >
               {shown.length > 0 ? (
                 <GameGrid

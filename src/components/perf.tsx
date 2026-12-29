@@ -1,12 +1,14 @@
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, CircuitBoard, Cpu, HardDrive, MemoryStick, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
+import { Board, Cell } from "@/components/ui/board";
+import { CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Tile } from "@/components/widgets/tile";
 import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
 import { curve, followBehind, followsBehind, perf, share, shortName, trend, type Perf } from "@/lib/pc";
+import type { Size } from "@/lib/grid";
 import { SECTION_THEMES } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +24,7 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
   const main = curve(values, top);
   const other = second && curve(second, top);
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="h-32 w-full overflow-visible border-b border-white/12">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="min-h-24 w-full flex-1 overflow-visible border-b border-white/12">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="var(--accent-color)" stopOpacity="0.4" />
@@ -31,9 +33,7 @@ function Curve({ values, top, second }: { values: number[]; top: number; second?
       </defs>
       {main && <path d={main.area} fill={`url(#${id})`} />}
       {main && <path d={main.line} fill="none" stroke="var(--accent-strong)" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-      {other && (
-        <path d={other.line} fill="none" stroke="var(--foreground)" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-      )}
+      {other && <path d={other.line} fill="none" stroke="var(--foreground)" strokeOpacity="0.7" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
     </svg>
   );
 }
@@ -69,20 +69,22 @@ function Gauge({ value, alert, color: customColor, className }: { value: number;
 }
 
 /** Tout ce qui concerne un composant, dans une seule case. */
-function Group({ title, about, Icon, className, children }: { title: string; about?: string; Icon: LucideIcon; className?: string; children: React.ReactNode }) {
+function Group({ title, about, Icon, size, children }: { title: string; about?: string; Icon: LucideIcon; size: Size; children: React.ReactNode }) {
   return (
-    <section className={cn("tile flex min-w-0 flex-col gap-5 rounded-xl p-5", className)}>
-      <div className="flex items-center gap-3.5">
-        <Icon aria-hidden strokeWidth={1.4} className="size-6 shrink-0 text-live" />
-        <div className="min-w-0">
-          <h3 className="leading-tight">{title}</h3>
-          <p className="truncate text-sm text-muted-foreground" title={about}>
-            {about}
-          </p>
+    <Cell size={size}>
+      <section className="glass flex min-h-0 min-w-0 flex-col gap-5 rounded-2xl p-5">
+        <div className="flex items-center gap-3.5">
+          <Icon aria-hidden strokeWidth={1.4} className="size-6 shrink-0 text-live" />
+          <div className="min-w-0">
+            <h3 className="leading-tight">{title}</h3>
+            <p className="truncate text-sm text-muted-foreground" title={about}>
+              {about}
+            </p>
+          </div>
         </div>
-      </div>
-      {children}
-    </section>
+        {children}
+      </section>
+    </Cell>
   );
 }
 
@@ -113,12 +115,13 @@ function Line({ title, value, percent, alert }: { title: string; value: string; 
 /** « 3,4 Mo/s » : le nombre et son unité, à part. */
 const split = (text: string) => text.split(/\s(?=\S+$)/) as [string, string];
 
-export function PerfPanel() {
+/** `last` : une carte de plus, à la fin. */
+export function PerfPanel({ last }: { last: React.ReactNode }) {
   const { value, failed } = perf.use();
   const [behind, setBehind] = useState(followsBehind);
   const now = value?.at(-1);
   return (
-    <Card className="gap-4">
+    <section className="flex flex-col gap-3">
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={Activity} />
@@ -144,14 +147,14 @@ export function PerfPanel() {
           Windows n’a pas donné les mesures. Nouvel essai dans quelques secondes.
         </p>
       )}
-      {now && value && <Metrics now={now} all={value} />}
-    </Card>
+      {now && value && <Metrics now={now} all={value} last={last} />}
+    </section>
   );
 }
 
 const UNKNOWN = "Non disponible";
 
-function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
+function Metrics({ now, all, last }: { now: Perf; all: Perf[]; last: React.ReactNode }) {
   const memory = share(now.memoryUsed, now.memoryTotal);
   const { gpu } = now;
   const [rate, rateUnit] = split(formatRate(now.down));
@@ -159,20 +162,31 @@ function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
   const busiest = Math.max(LEAST_RATE, ...all.flatMap((p) => [p.down, p.up]));
   const loads = all.flatMap((p) => p.gpu?.load ?? []);
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-      <Group title="Processeur" about={`${shortName(now.cpuName)}, ${now.threads} fils de calcul`} Icon={Cpu} className="xl:col-span-2">
+    <Board>
+      <Group title="Processeur" about={`${shortName(now.cpuName)}, ${now.threads} fils de calcul`} Icon={Cpu} size="2x2">
         <Curve values={all.map((p) => p.cpu)} top={100} />
-        <Figure value={String(Math.round(now.cpu))} unit="%" direction={trend(all.map((p) => p.cpu), 3)} />
+        <Figure
+          value={String(Math.round(now.cpu))}
+          unit="%"
+          direction={trend(
+            all.map((p) => p.cpu),
+            3,
+          )}
+        />
       </Group>
 
-      <Group title="Carte graphique" about={gpu?.name ?? "Aucune mesure disponible"} Icon={CircuitBoard} className="xl:col-span-2">
+      <Group title="Carte graphique" about={gpu?.name ?? "Aucune mesure disponible"} Icon={CircuitBoard} size="2x2">
         {gpu && (
           <>
             <div className="flex flex-1 items-center gap-6">
               {gpu.load === null ? <p className="text-muted-foreground">Charge non disponible</p> : <Figure value={String(Math.round(gpu.load))} unit="%" direction={trend(loads, 3)} />}
               {gpu.load !== null && <Gauge value={gpu.load} className="h-24 min-w-0 flex-1" />}
             </div>
-            <Line title="Mémoire" value={gpu.memoryUsed === null ? UNKNOWN : `${formatSize(gpu.memoryUsed)} sur ${formatSize(gpu.memoryTotal)}`} percent={gpu.memoryUsed === null ? null : share(gpu.memoryUsed, gpu.memoryTotal)} />
+            <Line
+              title="Mémoire"
+              value={gpu.memoryUsed === null ? UNKNOWN : `${formatSize(gpu.memoryUsed)} sur ${formatSize(gpu.memoryTotal)}`}
+              percent={gpu.memoryUsed === null ? null : share(gpu.memoryUsed, gpu.memoryTotal)}
+            />
             <Line
               title="Température"
               value={gpu.temperature === null ? UNKNOWN : `${Math.round(gpu.temperature)} °C${gpu.temperature >= HOT ? ", elle chauffe beaucoup" : ""}`}
@@ -183,16 +197,24 @@ function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
         )}
       </Group>
 
-      <Group title="Mémoire" about={`${formatSize(now.memoryTotal)} au total`} Icon={MemoryStick} className="xl:col-span-2">
+      <Group title="Mémoire" about={`${formatSize(now.memoryTotal)} au total`} Icon={MemoryStick} size="2x2">
         <Gauge value={memory} alert={memory >= FULL} className="my-auto" />
         <div className="flex items-end justify-between gap-3">
-          <Figure value={String(Math.round(memory))} unit="%" direction={trend(all.map((p) => share(p.memoryUsed, p.memoryTotal)), 1)} alert={memory >= FULL} />
+          <Figure
+            value={String(Math.round(memory))}
+            unit="%"
+            direction={trend(
+              all.map((p) => share(p.memoryUsed, p.memoryTotal)),
+              1,
+            )}
+            alert={memory >= FULL}
+          />
           <p className="pb-0.5 text-right text-sm text-muted-foreground tabular-nums">{formatSize(now.memoryUsed)} utilisés</p>
         </div>
       </Group>
 
-      <Group title="Stockage" about={now.drives.length > 1 ? `${now.drives.length} disques` : "1 disque"} Icon={HardDrive} className="xl:col-span-3">
-        <ul className="flex flex-1 flex-col justify-evenly gap-5">
+      <Group title="Stockage" about={now.drives.length > 1 ? `${now.drives.length} disques` : "1 disque"} Icon={HardDrive} size="2x2">
+        <ul className="scroll-area flex min-h-0 flex-1 flex-col justify-evenly gap-5">
           {now.drives.map((d) => {
             const used = share(d.total - d.free, d.total);
             return (
@@ -211,7 +233,7 @@ function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
         </ul>
       </Group>
 
-      <Group title="Réseau" about="Réception en plein, envoi en pointillé" Icon={ArrowDownUp} className="md:col-span-2 xl:col-span-3">
+      <Group title="Réseau" about="Réception en plein, envoi en pointillé" Icon={ArrowDownUp} size="4x2">
         <Curve values={all.map((p) => p.down)} second={all.map((p) => p.up)} top={busiest} />
         <div className="grid grid-cols-2 gap-5">
           <div>
@@ -224,7 +246,8 @@ function Metrics({ now, all }: { now: Perf; all: Perf[] }) {
           </div>
         </div>
       </Group>
-    </div>
+      {last}
+    </Board>
   );
 }
 
@@ -245,11 +268,7 @@ export function PcTile({ onOpen }: { onOpen: () => void }) {
   const now = value?.at(-1);
   const tint = SECTION_THEMES.pc.accent;
   const main: [string, number | null][] = now
-    ? [
-        ["Processeur", now.cpu],
-        ...(now.gpu ? [["Graphique", now.gpu.load] as [string, number | null]] : []),
-        ["Mémoire", share(now.memoryUsed, now.memoryTotal)],
-      ]
+    ? [["Processeur", now.cpu], ...(now.gpu ? [["Graphique", now.gpu.load] as [string, number | null]] : []), ["Mémoire", share(now.memoryUsed, now.memoryTotal)]]
     : [];
   const heat = now?.gpu?.temperature;
   const below = now && [...(heat == null ? [] : [`Graphique à ${Math.round(heat)} °C`]), ...now.drives.map((d) => `${d.name} ${formatSize(d.free)} libres`)].join(", ");
@@ -259,7 +278,18 @@ export function PcTile({ onOpen }: { onOpen: () => void }) {
         {!now && (failed ? <span className="text-sm text-muted-foreground">Mesures indisponibles pour l’instant.</span> : <Skeleton className="w-full flex-1 bg-secondary" />)}
         {now && (
           <>
-            <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-3">
+            <span className="flex w-full flex-1 flex-col justify-evenly @min-[230px]/tile:hidden">
+              {main.map(([name, load]) => (
+                <span key={name} className="block">
+                  <span className="mb-1 flex justify-between gap-2 text-[13px] leading-tight">
+                    <span className="truncate text-foreground/80">{name}</span>
+                    <span className="tabular-nums">{load === null ? "?" : percent(load)}</span>
+                  </span>
+                  <Bar value={load ?? 0} />
+                </span>
+              ))}
+            </span>
+            <span className="grid w-full flex-1 auto-cols-fr grid-flow-col items-center gap-3 @max-[230px]/tile:hidden">
               {main.map(([name, load]) => (
                 <span key={name} className="min-w-0 text-center">
                   <span className="relative block">

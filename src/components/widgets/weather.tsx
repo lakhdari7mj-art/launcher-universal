@@ -94,7 +94,7 @@ export function WeatherTile({ state }: { state: WeatherState }) {
             </button>
             <Turn Icon={Undo2} label="Revenir au paysage" onClick={() => setFlipped(false)} className="-my-1 -mr-1 bg-white/8 hover:bg-white/15" />
           </div>
-          <dl className="grid grid-cols-[auto_auto_auto] justify-between gap-x-2 gap-y-1">
+          <dl className="grid grid-cols-[auto_auto] justify-between gap-x-2 gap-y-1 @min-[230px]/tile:grid-cols-[auto_auto_auto] @max-[230px]/tile:*:nth-[n+5]:hidden">
             <Detail Icon={Droplets} color="#7cc4ff" label="Humidité" value={weather.humidity === null ? null : `${Math.round(weather.humidity)} %`} />
             <Detail Icon={Wind} color="#8fe3d0" label="Vent" value={weather.wind === null ? null : `${Math.round(weather.wind)} km/h`} />
             <Detail Icon={Umbrella} color="#9da8ff" label="Risque de pluie" value={today?.rain == null ? null : `${today.rain} %`} />

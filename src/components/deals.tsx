@@ -13,7 +13,7 @@ export type DealsState = ReturnType<typeof useDeals>;
 
 export function DealsCard({ state, title, limit, action, tint }: { state: DealsState; title: string; limit: number; action: React.ReactNode; tint: string }) {
   return (
-    <Card>
+    <Card className="max-h-full min-h-0">
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={Tag} tint={tint} />
@@ -33,7 +33,7 @@ export function DealList({ state: { deals, failed, refresh, ownDeal, removed, un
         deals.length === 0 ? (
           <p className="text-muted-foreground">Aucune promo en ce moment.</p>
         ) : (
-          <div className="-mx-3 flex min-h-0 flex-col scroll-area wide:grid wide:grid-cols-[repeat(auto-fill,minmax(440px,1fr))] wide:content-start">
+          <div className="-mx-3 flex min-h-0 flex-col scroll-area wide:grid wide:grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] wide:content-start">
             {removed && (
               <p role="status" className="mx-3 mb-1 flex wide:col-span-full items-center justify-between gap-3 text-sm text-foreground/80">
                 <span className="truncate">Noté, tu as déjà {removed.name}.</span>
