@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Check,
   Disc3,
   ExternalLink,
   Heart,
@@ -78,6 +79,8 @@ export function Player({
   const panel = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<View>("liked");
   const [opened, setOpened] = useState<Playlist | null>(null);
+  const [navDir, setNavDir] = useState<1 | -1>(1);
+  const [trackDir, setTrackDir] = useState<1 | -1>(1);
   const [words, setWords] = useState("");
 
   const mount = useCallback(
@@ -93,13 +96,22 @@ export function Player({
   };
 
   const go = (next: View) => {
+    const oldIdx = NAV_VIEWS.findIndex(([id]) => id === view);
+    const nextIdx = NAV_VIEWS.findIndex(([id]) => id === next);
+    setNavDir(nextIdx >= oldIdx ? 1 : -1);
     setOpened(null);
     setView(next);
   };
 
   const openPlaylist = (playlist: Playlist) => {
+    setNavDir(1);
     setView("playlists");
     setOpened(playlist);
+  };
+
+  const closePlaylist = () => {
+    setNavDir(-1);
+    setOpened(null);
   };
 
   const playlists = spotify.playlists ?? [];
@@ -300,13 +312,14 @@ export function Player({
                 ) : spotify.playlists === undefined ? (
                   <Loading />
                 ) : (
-                  <AnimatePresence mode="popLayout" initial={false}>
+                  <AnimatePresence mode="popLayout" initial={false} custom={navDir}>
                     <motion.div
                       key={opened?.uri ?? view}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.2, ease: EASE }}
+                      custom={navDir}
+                      initial={{ opacity: 0, x: navDir * 22 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: navDir * -16 }}
+                      transition={{ duration: 0.24, ease: EASE }}
                       className="flex min-h-0 flex-1 flex-col gap-4"
                     >
                       {opened ? (
@@ -315,7 +328,7 @@ export function Player({
                           spotify={spotify}
                           playing={now.track?.title ?? null}
                           isPlaying={Boolean(now.track?.playing)}
-                          onBack={() => setOpened(null)}
+                          onBack={closePlaylist}
                         />
                       ) : view === "liked" ? (
                         <LikedPage
@@ -349,44 +362,64 @@ export function Player({
             </section>
           </div>
 
-          {/* Barre lecteur pleine largeur en bas */}
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/8 bg-[#0b1120]/85 px-5 py-3 backdrop-blur-2xl">
-            {/* Gauche : pochette + titre / artiste avec transition fluide */}
+          {/* Barre lecteur pleine largeur en bas avec barre de progression animée */}
+          <footer className="relative flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/8 bg-[#0b1120]/90 px-5 py-3 backdrop-blur-2xl">
+            {now.track && now.track.position !== null && now.track.length !== null && now.track.length > 0 && (
+              <LiveTrackProgress
+                key={now.track.title}
+                position={now.track.position}
+                length={now.track.length}
+                playing={now.track.playing}
+              />
+            )}
+
+            {/* Gauche : pochette + titre / artiste avec transition directionnelle */}
             <div className="flex min-w-0 flex-1 basis-52 items-center gap-3.5">
-              <div className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-white/8 ring-1 ring-white/12">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {now.cover ? (
-                    <motion.img
-                      key={now.cover}
-                      src={now.cover}
-                      alt=""
-                      draggable={false}
-                      initial={{ opacity: 0, scale: 1.06 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.28, ease: EASE }}
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <motion.span
-                      key="empty-cover"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="grid size-full place-items-center text-white/45"
-                    >
-                      <Music className="size-5" />
-                    </motion.span>
-                  )}
-                </AnimatePresence>
+              <div className="relative size-12 shrink-0">
+                {now.track?.playing && (
+                  <motion.span
+                    aria-hidden
+                    animate={{ opacity: [0.35, 0.7, 0.35], scale: [0.96, 1.06, 0.96] }}
+                    transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+                    className="pointer-events-none absolute -inset-1 rounded-2xl bg-[#1ed760]/25 blur-md"
+                  />
+                )}
+                <div className="relative size-full overflow-hidden rounded-xl bg-white/8 ring-1 ring-white/14">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {now.cover ? (
+                      <motion.img
+                        key={now.cover}
+                        src={now.cover}
+                        alt=""
+                        draggable={false}
+                        initial={{ opacity: 0, scale: 1.08 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.95 }}
+                        transition={{ duration: 0.32, ease: EASE }}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <motion.span
+                        key="empty-cover"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        className="grid size-full place-items-center text-white/45"
+                      >
+                        <Music className="size-5" />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
               <div className="min-w-0 flex-1 overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence mode="popLayout" initial={false} custom={trackDir}>
                   <motion.div
                     key={now.track ? `${now.track.title}|${now.track.artist}` : "idle"}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: EASE }}
+                    custom={trackDir}
+                    initial={{ opacity: 0, x: trackDir * 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: trackDir * -16 }}
+                    transition={{ duration: 0.22, ease: EASE }}
                     className="min-w-0"
                   >
                     <p className="truncate text-[14.5px] leading-tight font-medium text-white">
@@ -400,14 +433,18 @@ export function Player({
               </div>
             </div>
 
-            {/* Centre : commandes de transport */}
+            {/* Centre : commandes de transport avec morphing Play/Pause */}
             <div className="flex shrink-0 items-center gap-2">
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.9 }}
+                whileHover={{ scale: 1.08 }}
+                whileTap={{ scale: 0.88 }}
                 disabled={!now.track}
                 aria-label="Morceau précédent"
-                onClick={() => now.control("previous")}
+                onClick={() => {
+                  setTrackDir(-1);
+                  now.control("previous");
+                }}
                 className={cn(
                   "grid size-9 cursor-pointer place-items-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-35",
                   FOCUS,
@@ -417,27 +454,43 @@ export function Player({
               </motion.button>
               <motion.button
                 type="button"
+                whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.9 }}
                 disabled={!now.track}
                 aria-label={now.track?.playing ? "Mettre en pause" : "Lire"}
                 onClick={() => now.control("toggle")}
                 className={cn(
-                  "grid size-11 cursor-pointer place-items-center rounded-full bg-white text-[#070b14] shadow-[0_8px_24px_-6px_rgb(255_255_255/0.65)] transition-colors hover:bg-white/92 disabled:opacity-40",
+                  "relative grid size-11 cursor-pointer place-items-center overflow-hidden rounded-full bg-white text-[#070b14] shadow-[0_8px_24px_-6px_rgb(255_255_255/0.65)] transition-colors hover:bg-white/92 disabled:opacity-40",
                   FOCUS,
                 )}
               >
-                {now.track?.playing ? (
-                  <Pause className="size-5 fill-current" />
-                ) : (
-                  <Play className="size-5 translate-x-[1px] fill-current" />
-                )}
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={now.track?.playing ? "pause" : "play"}
+                    initial={{ opacity: 0, scale: 0.65, rotate: -25 }}
+                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                    exit={{ opacity: 0, scale: 0.65, rotate: 25 }}
+                    transition={{ duration: 0.16, ease: EASE }}
+                    className="grid place-items-center"
+                  >
+                    {now.track?.playing ? (
+                      <Pause className="size-5 fill-current" />
+                    ) : (
+                      <Play className="size-5 translate-x-[1px] fill-current" />
+                    )}
+                  </motion.span>
+                </AnimatePresence>
               </motion.button>
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.9 }}
+                whileHover={{ scale: 1.08 }}
+                whileTap={{ scale: 0.88 }}
                 disabled={!now.track}
                 aria-label="Morceau suivant"
-                onClick={() => now.control("next")}
+                onClick={() => {
+                  setTrackDir(1);
+                  now.control("next");
+                }}
                 className={cn(
                   "grid size-9 cursor-pointer place-items-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-35",
                   FOCUS,
@@ -472,6 +525,27 @@ export function Player({
 }
 
 const count = (n: number) => `${n} titre${n > 1 ? "s" : ""}`;
+
+/** Barre de progression fine en haut du lecteur, synchronisée en temps réel pendant la lecture. */
+function LiveTrackProgress({ position, length, playing }: { position: number; length: number; playing: boolean }) {
+  const anchor = useMemo(() => ({ position, at: Date.now() }), [position, playing]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [playing]);
+  const current = Math.min(length, anchor.position + (playing ? Math.max(0, now - anchor.at) / 1000 : 0));
+  const ratio = Math.min(1, Math.max(0, current / length));
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] overflow-hidden bg-white/8">
+      <div
+        className="h-full w-full origin-left bg-linear-to-r from-[#1ed760] via-[#5ce0b8] to-[#7cc4ff] transition-transform duration-500 ease-linear"
+        style={{ transform: `scaleX(${ratio.toFixed(4)})` }}
+      />
+    </div>
+  );
+}
 
 function LikedPage({ spotify, playing, isPlaying }: { spotify: SpotifyState; playing: string | null; isPlaying: boolean }) {
   return (
@@ -610,10 +684,16 @@ function Grid({ list, spotify, onOpen, empty }: { list: Playlist[]; spotify: Spo
   if (!list.length) return <p className="flex-1 text-muted-foreground">{empty}</p>;
   return (
     <ul className="scroll-area -mx-2 grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3 px-2 pb-5">
-      {list.map((p) => (
-        <li key={p.uri} className="group relative rounded-2xl bg-white/[0.03] p-2.5 ring-1 ring-inset ring-white/6 transition-colors hover:bg-white/[0.08]">
+      {list.map((p, i) => (
+        <motion.li
+          key={p.uri}
+          initial={{ opacity: 0, y: 12, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, delay: Math.min(i, 9) * 0.028, ease: EASE }}
+          className="group relative rounded-2xl bg-white/[0.03] p-2.5 ring-1 ring-inset ring-white/6 transition-[background-color,box-shadow] duration-200 hover:bg-white/[0.08] hover:ring-white/14"
+        >
           <button type="button" onClick={() => onOpen(p)} className={cn("w-full cursor-pointer rounded-xl text-left", FOCUS)}>
-            <span className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-white/8">
+            <span className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-white/8 [&>img]:transition-transform [&>img]:duration-300 [&>img]:ease-out group-hover:[&>img]:scale-105">
               <ListMusic aria-hidden strokeWidth={1.3} className="size-10 text-white/40" />
               <Cover image={p.image} />
             </span>
@@ -622,12 +702,13 @@ function Grid({ list, spotify, onOpen, empty }: { list: Playlist[]; spotify: Spo
           </button>
           <motion.button
             type="button"
+            whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.9 }}
             aria-label={`Lancer ${p.name}`}
             disabled={spotify.starting !== null}
             onClick={() => void spotify.start({ playlist: p.uri })}
             className={cn(
-              "absolute right-4 bottom-15 grid size-10 cursor-pointer place-items-center rounded-full bg-white text-[#070b14] opacity-0 shadow-lg transition-[opacity,transform] duration-150 translate-y-1 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100",
+              "absolute right-4 bottom-15 grid size-10 cursor-pointer place-items-center rounded-full bg-white text-[#070b14] opacity-0 shadow-lg transition-[opacity,transform] duration-200 ease-out translate-y-2 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:opacity-100",
               spotify.starting === p.uri && "translate-y-0 opacity-100!",
             )}
           >
@@ -637,7 +718,7 @@ function Grid({ list, spotify, onOpen, empty }: { list: Playlist[]; spotify: Spo
               <Play className="size-4.5 translate-x-[0.5px] fill-current" />
             )}
           </motion.button>
-        </li>
+        </motion.li>
       ))}
     </ul>
   );
@@ -808,9 +889,14 @@ function TrackList({
   children?: React.ReactNode;
 }) {
   const [note, setNote] = useState("");
+  const [queuedUri, setQueuedUri] = useState<string | null>(null);
   const add = (track: Track) =>
     addToQueue(track.uri).then(
-      () => setNote(`« ${track.name} » est dans la file d’attente.`),
+      () => {
+        setQueuedUri(track.uri);
+        setNote(`« ${track.name} » est dans la file d’attente.`);
+        window.setTimeout(() => setQueuedUri((cur) => (cur === track.uri ? null : cur)), 1600);
+      },
       (e) => setNote(String(e)),
     );
   return (
@@ -822,6 +908,7 @@ function TrackList({
         <ol className="flex flex-col gap-1">
           {tracks.map((track, i) => {
             const on = track.name === playing;
+            const justQueued = queuedUri === track.uri;
             const text = (
               <>
                 <span className="w-6 shrink-0 text-center text-xs text-white/45 tabular-nums">
@@ -836,7 +923,7 @@ function TrackList({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate text-[14.5px] leading-snug font-medium", on ? "text-[#1ed760]" : "text-white/92")}>
+                  <span className={cn("block truncate text-[14.5px] leading-snug font-medium transition-colors duration-150", on ? "text-[#1ed760]" : "text-white/92")}>
                     {track.name}
                   </span>
                   <span className="block truncate text-xs text-white/58">{track.artist}</span>
@@ -845,40 +932,54 @@ function TrackList({
               </>
             );
             return (
-              <li
+              <motion.li
                 key={`${i}-${track.uri}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, delay: Math.min(i, 10) * 0.022, ease: EASE }}
                 className={cn(
-                  "group flex items-center rounded-xl transition-colors duration-150",
-                  on
-                    ? "bg-white/[0.11] ring-1 ring-inset ring-white/12"
-                    : "hover:bg-white/[0.06]",
+                  "group relative flex items-center rounded-xl transition-colors duration-150",
+                  !on && "hover:bg-white/[0.06]",
                 )}
               >
+                {on && (
+                  <motion.span
+                    layoutId="spotify-active-track"
+                    transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.11] ring-1 ring-inset ring-white/14"
+                  />
+                )}
                 {onPlay ? (
                   <button
                     type="button"
                     disabled={starting !== null}
                     onClick={() => onPlay(i)}
-                    className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left disabled:cursor-default", FOCUS)}
+                    className={cn("relative flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left disabled:cursor-default", FOCUS)}
                   >
                     {text}
                   </button>
                 ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2">{text}</div>
+                  <div className="relative flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2">{text}</div>
                 )}
                 {onPlay && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="mr-1.5 size-8 rounded-full text-white/45 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100"
+                    className={cn(
+                      "relative mr-1.5 size-8 rounded-full transition-opacity focus-visible:opacity-100",
+                      justQueued
+                        ? "text-[#5ce0b8] opacity-100"
+                        : "text-white/45 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white",
+                    )}
                     title="Ajouter à la file d’attente"
                     aria-label={`Ajouter ${track.name} à la file d’attente`}
                     onClick={() => void add(track)}
                   >
-                    <ListPlus className="size-4!" />
+                    {justQueued ? <Check className="size-4!" /> : <ListPlus className="size-4!" />}
                   </Button>
                 )}
-              </li>
+              </motion.li>
             );
           })}
         </ol>
