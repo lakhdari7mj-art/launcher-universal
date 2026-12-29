@@ -75,8 +75,9 @@ mod win {
     }
 
     fn in_front(hwnd: isize) -> bool {
-        // SAFETY : lecture seule.
-        belongs(unsafe { GetForegroundWindow() }, hwnd)
+        // SAFETY : lecture seule. Une fenêtre réduite peut garder le clavier : on n'y verrait rien.
+        let (front, reduced) = unsafe { (GetForegroundWindow(), IsIconic(window(hwnd)).as_bool()) };
+        !reduced && belongs(front, hwnd)
     }
 
     pub fn front(hwnd: isize) -> Result<String, String> {
