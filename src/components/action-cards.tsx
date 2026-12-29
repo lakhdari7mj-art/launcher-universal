@@ -651,7 +651,7 @@ function ShortcutActionCard({ name, label, appId }: { name: string; label: strin
           }
         >
           {iconUrl ? (
-            <img src={iconUrl} alt="" draggable={false} className="size-9 rounded-lg object-contain drop-shadow-[0_4px_10px_rgb(0_0_0/0.45)]" />
+            <img src={iconUrl} alt="" draggable={false} className="size-9 object-contain drop-shadow-[0_4px_10px_rgb(0_0_0/0.45)]" />
           ) : (
             <Rocket className="size-4.5" />
           )}

@@ -366,8 +366,38 @@ const sanitizeToolPart = (text: string) =>
     .slice(0, 28) || "tool";
 
 /**
+ * Simplifie un schéma JSON Pydantic/MCP (notamment les `anyOf` avec `null`) en propriétés plates
+ * comprises fiablement par les modèles locaux Ollama.
+ */
+function flattenSchemaProperty(prop: unknown): Record<string, unknown> {
+  if (!prop || typeof prop !== "object" || Array.isArray(prop)) return { type: "string" };
+  const obj = prop as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  if (typeof obj.description === "string" && obj.description) out.description = obj.description.slice(0, 180);
+  if (Array.isArray(obj.enum)) out.enum = obj.enum;
+
+  if (typeof obj.type === "string" && obj.type !== "null") {
+    out.type = obj.type;
+    if (obj.type === "array" && obj.items && typeof obj.items === "object") out.items = obj.items;
+    return out;
+  }
+  if (Array.isArray(obj.anyOf)) {
+    const first = obj.anyOf.find((v) => v && typeof v === "object" && (v as Record<string, unknown>).type && (v as Record<string, unknown>).type !== "null") as
+      | Record<string, unknown>
+      | undefined;
+    if (first && typeof first.type === "string") {
+      out.type = first.type;
+      if (first.type === "array" && first.items && typeof first.items === "object") out.items = first.items;
+      return out;
+    }
+  }
+  out.type = "string";
+  return out;
+}
+
+/**
  * Expose directement les outils de chaque serveur MCP activé comme outils natifs du modèle,
- * avec leur vrai schéma JSON (sans indirection ni cas codé en dur).
+ * avec leur schéma JSON normalisé pour Ollama (sans indirection ni cas codé en dur).
  */
 export function makeMcpTools(extensions: Extension[], world: World): Tool[] {
   const out: Tool[] = [];
@@ -380,17 +410,18 @@ export function makeMcpTools(extensions: Extension[], world: World): Tool[] {
       usedNames.add(fnName);
 
       const raw = item.schema && typeof item.schema === "object" ? (item.schema as Record<string, unknown>) : {};
-      const properties =
+      const rawProps =
         raw.properties && typeof raw.properties === "object" && !Array.isArray(raw.properties)
           ? (raw.properties as Record<string, unknown>)
           : {};
+      const properties = Object.fromEntries(Object.entries(rawProps).map(([k, v]) => [k, flattenSchemaProperty(v)]));
       const required = Array.isArray(raw.required) ? raw.required.filter((r): r is string => typeof r === "string") : [];
 
       out.push({
         name: fnName,
         kind: "act",
         label: `${server.name} · ${item.name}…`,
-        description: `[MCP ${server.name}] ${item.description || item.name}`.slice(0, 420),
+        description: `[MCP ${server.name}] ${item.description || item.name}`.slice(0, 320),
         parameters: { type: "object", properties, required },
         run: async (args, wary): Promise<Result> => {
           const action: Action = { type: "mcp", server: server.id, name: server.name, tool: item.name, args };

@@ -127,13 +127,25 @@ const KEPT_MS = 10 * 60_000;
 let read: { key: string; at: number; list: Promise<Extension[]> } | null = null;
 const activeServers = async () => (isTauri() ? (await invoke<McpServerConfig[]>("get_mcp_servers")).filter((s) => s.enabled) : []);
 
-/** Les outils des serveurs activés. Chaque serveur est lancé pour répondre : la liste est gardée dix minutes. */
+/** Les outils des serveurs activés. Chaque serveur est lancé pour répondre : la liste réussie est gardée dix minutes. */
 export async function listExtensions(): Promise<Extension[]> {
   const servers = await activeServers();
+  if (servers.length === 0) return [];
   const key = JSON.stringify(servers);
   if (read?.key !== key || Date.now() - read.at > KEPT_MS) {
-    const probes = servers.map(async (config) => ({ id: config.id, name: config.name, tools: (await invoke<McpProbeResult>("probe_mcp_server", { config })).tools }));
-    read = { key, at: Date.now(), list: Promise.all(probes) };
+    const promise = Promise.all(
+      servers.map(async (config) => {
+        const res = await invoke<McpProbeResult>("probe_mcp_server", { config }).catch(
+          (): McpProbeResult => ({ ok: false, tools: [], error: "probe failed" }),
+        );
+        return { id: config.id, name: config.name, tools: res.ok ? res.tools : [] };
+      }),
+    );
+    read = { key, at: Date.now(), list: promise };
+    // Ne garde pas en cache un échec complet (ex. premier lancement lent ou serveur indisponible).
+    void promise.then((items) => {
+      if (items.every((item) => item.tools.length === 0) && read?.list === promise) read = null;
+    });
   }
   return read.list;
 }
