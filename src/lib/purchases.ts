@@ -202,9 +202,18 @@ function grouped(ledger: Ledger, received: Record<string, true>, now: Date): Par
       const shared = (key: "parcel" | "order") => entry[key] !== null && g.some((e) => e[key] === entry[key]);
       if (shared("parcel") || shared("order")) return true;
       const last = g[g.length - 1];
-      // Sans numéro commun, le même expéditeur dans les deux semaines, si rien ne dit le contraire.
+      // Sans numéro commun, le même marchand dans les deux semaines, si rien ne dit le contraire.
       const conflict = (["parcel", "order"] as const).some((key) => entry[key] !== null && g.some((e) => e[key] !== null));
-      return !conflict && last.delivery !== "delivered" && entry.delivery !== "ordered" && last.address.toLowerCase() === entry.address.toLowerCase() && entry.date - last.date < 14 * DAY;
+      if (conflict || last.delivery === "delivered" || entry.date - last.date >= 14 * DAY) return false;
+      const sameAddress = last.address.toLowerCase() === entry.address.toLowerCase();
+      const domain = (addr: string) => addr.toLowerCase().split("@")[1] ?? "";
+      const sameDomain = domain(last.address) !== "" && domain(last.address) === domain(entry.address);
+      const sameShop = sameDomain && !CARRIER.test(normalize(`${entry.from} ${entry.address}`)) && normalize(last.from).length >= 3 && normalize(last.from) === normalize(entry.from);
+      if (!sameAddress && !sameShop) return false;
+      if (entry.delivery !== "ordered") return true;
+      // Deux mails « Commandé » du même marchand très rapprochés ou pour le même jour de livraison (ex. confirmation + estimation).
+      const sameDay = entry.day !== null && g.some((e) => e.day === entry.day);
+      return sameDay || entry.date - last.date < 2 * DAY;
     });
     if (same) same.push(entry);
     else groups.push([entry]);
