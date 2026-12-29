@@ -1,15 +1,15 @@
-import { Check, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Truck, Undo2, type LucideIcon } from "lucide-react";
+import { Check, CircleHelp, ClipboardCheck, Copy, MapPin, Package, PackageCheck, PackageOpen, Truck, Undo2, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AiStatus } from "@/components/ai-status";
 import { Avatar } from "@/components/avatar";
 import { ConnectMail } from "@/components/connect-mail";
+import { MailDialog } from "@/components/mail-dialog";
 import { offerUndo, settled, SettleList, SettleRow, Tick, useSettle } from "@/components/effects/settle";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { openLink } from "@/lib/deals";
 import type { MailState } from "@/lib/mails";
 import { parcels, STEPS, type Delivery, type Entry, type Parcel } from "@/lib/purchases";
 import { formatDay } from "@/lib/sorting";
@@ -17,14 +17,16 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 /** Dans l'ordre des sections : ce qui demande d'agir d'abord. */
-const STATES: Record<Delivery, { label: string; title: string; Icon: LucideIcon; color: string }> = {
+type Section = Delivery | "presumed";
+const STATES: Record<Section, { label: string; title: string; Icon: LucideIcon; color: string }> = {
   pickup: { label: "À retirer", title: "À retirer", Icon: MapPin, color: "#ffe3a8" },
   arriving: { label: "En livraison", title: "En livraison", Icon: Truck, color: "#8fd3f0" },
   shipped: { label: "Expédié", title: "Expédiés", Icon: Package, color: "#b9b6ff" },
   ordered: { label: "Commandé", title: "Commandés", Icon: ClipboardCheck, color: "#f5a9d0" },
+  presumed: { label: "Sans doute reçu", title: "Sans doute reçus", Icon: CircleHelp, color: "#c9d3dc" },
   delivered: { label: "Livré", title: "Livrés", Icon: PackageCheck, color: "#9fe0b4" },
 };
-const stateOf = (parcel: Parcel): Delivery => (parcel.received ? "delivered" : parcel.state);
+const stateOf = (parcel: Parcel): Section => (parcel.presumed ? "presumed" : parcel.received ? "delivered" : parcel.state);
 const FOCUS = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring";
 
 type Open = (entry: Entry) => void;
@@ -40,10 +42,10 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
   const state = settling ? "delivered" : stateOf(parcel);
   const sure = parcel.received && !parcel.presumed;
   // « À retirer » est au même point du chemin que « En livraison ».
-  const step = STEPS.indexOf(state === "pickup" ? "arriving" : state);
-  const day = parcel.day && !parcel.received ? formatDay(parcel.day) : null;
+  const step = STEPS.indexOf(state === "pickup" ? "arriving" : state === "presumed" ? parcel.state : state);
+  const day = parcel.day && !sure ? formatDay(parcel.day) : null;
   return (
-    <SettleRow settling={settling} scene="parcel" className={cn("tile flex flex-col gap-4 rounded-xl p-4.5", parcel.received && "*:opacity-75")}>
+    <SettleRow settling={settling} scene="parcel" className={cn("tile flex flex-col gap-4 rounded-xl p-4.5", sure && "*:opacity-75")}>
       <div className="flex items-start gap-3">
         <Avatar name={parcel.name} address={parcel.address} />
         <button type="button" onClick={() => onOpen(parcel.last)} className={cn("min-w-0 flex-1 cursor-pointer rounded-sm text-left after:absolute after:inset-0 after:rounded-xl", FOCUS)}>
@@ -76,7 +78,7 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
       </div>
       <div className="mt-auto">
         <p className="flex items-baseline justify-between gap-3">
-          <span className="font-medium">{parcel.presumed ? "Sans doute livré" : STATES[state].label}</span>
+          <span className="font-medium">{STATES[state].label}</span>
           {day && <span className={cn("text-sm", day.soon ? "text-[#ffe3a8]" : "text-foreground/75")}>{day.past ? `Prévu ${day.text}` : day.text[0].toUpperCase() + day.text.slice(1)}</span>}
         </p>
         <div aria-hidden className="mt-2 flex gap-1.5">
@@ -112,8 +114,9 @@ function ParcelCard({ parcel, onOpen, onReceive }: { parcel: Parcel; onOpen: Ope
 const SCROLL = "xl:scroll-area xl:min-h-0 xl:flex-1";
 
 /** Les colis, une section par étape. Une étape vide ne prend pas de place. */
-export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail: (id: string) => void }) {
-  const onOpen: Open = (entry) => (state.inbox?.mails.some((m) => m.id === entry.id) ? onOpenMail(entry.id) : openLink(entry.link));
+export function ParcelsTab({ state }: { state: MailState }) {
+  const [open, setOpen] = useState<Entry | null>(null);
+  const onOpen: Open = setOpen;
   const packets = useMemo(() => parcels(state.ledger, state.received), [state.ledger, state.received]);
   const still = useReducedMotionConfig();
   const waiting = packets.filter((p) => !p.received).length;
@@ -138,7 +141,7 @@ export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail
           // Comme un trajet : une colonne par étape quand la place le permet.
           <div className="flex flex-col gap-4 xl:min-h-0 xl:flex-1 xl:flex-row">
             <AnimatePresence initial={false}>
-            {(Object.keys(STATES) as Delivery[]).map((step) => {
+            {(Object.keys(STATES) as Section[]).map((step) => {
               const list = packets.filter((p) => stateOf(p) === step);
               const { title, Icon, color } = STATES[step];
               return (
@@ -171,6 +174,7 @@ export function ParcelsTab({ state, onOpenMail }: { state: MailState; onOpenMail
           </p>
       )}
       <AiStatus mail={state} className="text-muted-foreground" />
+      <MailDialog entry={open} state={state} onClose={() => setOpen(null)} />
     </div>
   );
 }

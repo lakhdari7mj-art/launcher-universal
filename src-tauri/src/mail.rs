@@ -183,6 +183,20 @@ pub fn search_in(account: &Gmail, query: &str, limit: usize, bytes: usize) -> Re
     })
 }
 
+/// L'identifiant écrit dans le lien d'un mail. Il part dans une commande : rien qui puisse en ouvrir une autre.
+fn message_id(link: &str) -> Option<String> {
+    let written = format!("id={}", link.split_once("#search/rfc822msgid%3A")?.1.replace('+', "%2B").replace('&', "%26"));
+    let id = url::form_urlencoded::parse(written.as_bytes()).next()?.1.into_owned();
+    (!id.is_empty() && id.len() < 500 && id.chars().all(|c| c.is_ascii_graphic() && !"\"\\(){}".contains(c))).then_some(id)
+}
+
+/// Un seul mail avec sa mise en page, retrouvé par son lien.
+pub fn one(account: &Gmail, link: &str) -> Result<Mail, String> {
+    let id = message_id(link).ok_or("Ce mail ne peut pas être retrouvé dans Gmail")?;
+    let (mails, _) = search_in(account, &format!("rfc822msgid:{id}"), 1, MAX_BYTES)?;
+    mails.into_iter().next().ok_or("Ce mail n’est plus dans Gmail".into())
+}
+
 pub fn gmail(account: &Gmail) -> Result<Vec<Mail>, String> {
     with_session(account, |session| read_inbox(session, &account.address))
 }
@@ -287,5 +301,16 @@ mod tests {
     fn tidies_long_bodies() {
         assert_eq!(tidy("a\n\n\n\n  b \n"), "a\n\nb");
         assert!(tidy(&"é".repeat(MAX_BODY + 5)).ends_with('…'));
+    }
+
+    #[test]
+    fn finds_a_mail_again_by_its_link() {
+        let link = |id: &str| parse(format!("From: a@b.fr\r\nMessage-ID: <{id}>\r\n\r\nBonjour").as_bytes(), "x".into(), false, None, "moi@example.com").unwrap().link;
+        assert_eq!(message_id(&link("01+a=b&c%d@mail.example")).as_deref(), Some("01+a=b&c%d@mail.example"));
+        // Rien ne doit pouvoir sortir des guillemets de la recherche.
+        for bad in ["a%22%20LOGOUT", "a%0D%0Ab", "a%20in%3Aanywhere", "a%7Db", ""] {
+            assert_eq!(message_id(&format!("https://mail.google.com/mail/#search/rfc822msgid%3A{bad}")), None, "{bad}");
+        }
+        assert_eq!(message_id("https://example.com/"), None);
     }
 }

@@ -606,7 +606,7 @@ fn get_mails(mailbox: State<Mailbox>) -> Result<Inbox, String> {
     Ok(inbox)
 }
 
-const BUYING: [&str; 12] = ["facture", "commande", "recu", "paiement", "achat", "prelevement", "remboursement", "abonnement", "invoice", "receipt", "order", "payment"];
+const BUYING: [&str; 19] = ["colis", "livraison", "expedie", "expedition", "delivery", "delivered", "shipped", "facture", "commande", "recu", "paiement", "achat", "prelevement", "remboursement", "abonnement", "invoice", "receipt", "order", "payment"];
 const SUBSCRIBING: [&str; 10] = ["abonnement", "prelevement", "mensualite", "forfait", "renouvellement", "echeance", "subscription", "renewal", "membership", "resiliation"];
 /// Le texte suffit : ces mails ne sont pas affichés.
 const OLDER_BYTES: usize = 60_000;
@@ -615,7 +615,7 @@ const OLDER_BYTES: usize = 60_000;
 #[tauri::command(async)]
 fn get_older_mails(from: i64, to: i64, subscriptions: bool, archive: State<Archive>) -> Result<Vec<Mail>, String> {
     let words = if subscriptions { SUBSCRIBING.as_slice() } else { BUYING.as_slice() };
-    let limit = if subscriptions { 150 } else { 200 };
+    let limit = if subscriptions { 150 } else { 300 };
     let mut mails = Vec::new();
     if let Some(gmail) = saved_gmail() {
         let query = format!("{{{}}} after:{from} before:{to} -in:sent -in:drafts -category:promotions -category:social", words.join(" "));
@@ -633,6 +633,21 @@ fn get_older_mails(from: i64, to: i64, subscriptions: bool, archive: State<Archi
     all.extend(new);
     // L'interface n'a besoin que de l'en-tête : l'IA lit le texte d'ici.
     Ok(mails.into_iter().map(|m| Mail { body: String::new(), ..m }).collect())
+}
+
+/// Un mail en entier, pour l'afficher : celui de la boîte, sinon relu à sa source.
+#[tauri::command(async)]
+fn read_mail(id: String, link: String, mailbox: State<Mailbox>, archive: State<Archive>) -> Result<Mail, String> {
+    let find = |list: &Mutex<Vec<Mail>>| list.lock().ok()?.iter().find(|m| m.id == id).cloned();
+    if let Some(mail) = find(&mailbox.0) {
+        return Ok(mail);
+    }
+    let read = match id.strip_prefix("outlook:") {
+        Some(number) => open_outlook().and_then(|token| outlook::one(&token, number)),
+        None => saved_gmail().ok_or("Gmail n’est pas connecté".to_string()).and_then(|account| mail::one(&account, &link)),
+    };
+    // Sans réseau, le texte déjà lu pour l'IA vaut mieux que rien.
+    read.map(|mail| Mail { id: id.clone(), ..mail }).or_else(|e| find(&archive.0).ok_or(e))
 }
 
 /// « AAAA-MM-JJ », à l'heure de Londres : une recherche n'a pas besoin de mieux.
@@ -1404,6 +1419,7 @@ pub fn run() {
             disconnect_agenda,
             summarize,
             get_older_mails,
+            read_mail,
             total_mails,
             find_games,
             get_owned,

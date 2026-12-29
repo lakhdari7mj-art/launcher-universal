@@ -120,13 +120,13 @@ Pour « samedi » ou « demain », prends la date dans le calendrier donné avec
 « montant » : ce qui est payé, à payer ou remboursé en tout, livraison et taxes comprises, recopié comme dans le mail avec sa devise. Jamais le prix d'un seul article quand il y a un total, ni un numéro de client, d'adhérent ou de dossier. \
 « marchand » : le nom du magasin ou de l'organisme qui reçoit l'argent, recopié. Dans un reçu PayPal ou Klarna, c'est le vendeur payé, jamais PayPal ou Klarna. \
 « commande » : le numéro de commande, recopié, ou celui de la facture s'il n'y a pas de commande. « colis » : le numéro de suivi, recopié. \
-« date » : le jour du rendez-vous, de la livraison ou de l'événement, au format AAAA-MM-JJ. Jamais le jour où le mail a été envoyé, sauf si l'événement est ce jour-là. \
+« date » : le jour du rendez-vous, de la livraison ou de l'événement, au format AAAA-MM-JJ. Jamais le jour où le mail a été envoyé, sauf si l'événement est ce jour-là. Pour une livraison prévue entre deux jours, le dernier des deux. \
 « paiement » : ce que devient « montant » : paid s'il est payé ou sera prélevé tout seul (commande confirmée, reçu, facture prélevée), due si la personne doit encore le payer, refund s'il lui est remboursé, par exemple dans un relevé de remboursement de mutuelle, none sans montant ou pour un simple prix, une promotion, une offre ou un devis. \
 « abonnement » : vrai si la personne paie cette somme tous les mois ou tous les ans, jamais pour un remboursement ou un relevé. \
 « periode » : pour un abonnement, week, month, quarter ou year selon le rythme du paiement ; ended si le mail dit qu'il est résilié ou se termine ; none sinon. \
 « service » : le nom de cet abonnement comme dans le mail, par exemple « Netflix ». « prochain » : le jour où il sera prélevé ou renouvelé, au format AAAA-MM-JJ, seulement s'il est écrit. \
 « depense » : à quoi sert l'argent : meals pour un repas ou des courses alimentaires ; shopping pour un objet acheté en magasin ou en ligne ; games pour un jeu vidéo, une clé Steam, Xbox ou PlayStation, une extension ou de la monnaie de jeu, même acheté par PayPal ; transport pour un trajet, un voyage ou un hôtel ; bills pour le logement, l'énergie, internet, le téléphone ou une administration ; insurance pour une assurance, une mutuelle, un médecin ou une pharmacie ; leisure pour le sport, un spectacle ou une sortie ; other pour le reste. \
-« livraison » : où en est un colis que la personne attend : ordered commandé et pas encore parti, shipped expédié, arriving livré aujourd'hui ou en cours de livraison, pickup à retirer en point relais, delivered livré ou déjà remis ; none sans objet à livrer, par exemple un jeu téléchargé, et pour un repas ou des courses livrés dans la journée. \
+« livraison » : où en est un colis que la personne attend : ordered commandé et pas encore parti, shipped expédié, arriving livré aujourd'hui ou en cours de livraison, pickup à retirer en point relais, delivered livré ou déjà remis ; none sans objet à livrer, par exemple un jeu téléchargé, pour un retour, un objet que la personne vend ou un avis demandé, et pour un repas ou des courses livrés dans la journée. \
 « taches » : tout ce que la personne a à faire ou à prévoir d'après ce mail, une ligne par chose, pour son planning. Compte aussi un rendez-vous déjà fixé et un colis à recevoir ou à retirer, même si le mail ne demande rien. \
 « titre » : la tâche en huit mots au plus, en commençant par un verbe à l'infinitif et en nommant la personne ou l'organisme, sans la date, par exemple « Aller chez le dentiste ». \
 « type » : appointment pour un rendez-vous ou un événement ; payment pour une somme à payer ; parcel pour un colis à recevoir ou à retirer ; reply pour une réponse à donner ; paperwork pour un document à envoyer ou une démarche ; other pour le reste. \
@@ -221,8 +221,14 @@ fn read(answer: &Value, mail: &Mail, received: i64, sure: Option<&str>) -> Optio
     let recurring = matches!(payment, Some("paid" | "due")) && answer["abonnement"] == true;
     let text = mail.body.to_lowercase();
     let (order, parcel) = (number("commande"), number("colis"));
-    // L'IA dit s'il y a un colis. L'étape, elle, vient de ce que le mail affirme.
-    let delivery = known("livraison", &reading::STEPS).map(|guess| reading::parcel_step(guess, mail, parcel.is_some() && parcel != order));
+    // L'IA dit s'il y a un colis, et le mail doit le prouver : l'étape vient de ce qu'il affirme.
+    let bought = known("depense", &SPENDINGS);
+    let guessed = known("livraison", &reading::STEPS).is_some();
+    let delivery = reading::parcel_step(mail, parcel.is_some() && parcel != order, payment == Some("paid") && order.is_some() && bought == Some("shopping"))
+        // Un « Livré » que l'IA n'a pas relevé laisserait le colis en route pour toujours.
+        .filter(|_| category != "news" && bought != Some("meals") && (guessed || category == "deliveries" || bought == Some("shopping")))
+        // Une clé de jeu, un billet ou une assurance se commandent aussi, sans colis.
+        .filter(|step| *step != "ordered" || !(recurring || matches!(bought, Some("games" | "transport" | "bills" | "insurance"))) || reading::awaited(mail));
     // Le jour d'un prélèvement annoncé, que l'IA range parfois avec les rendez-vous.
     let next = day("prochain").or_else(|| date.clone().or_else(|| day("echeance")).filter(|d| recurring && text.contains("prélev") && reading::days(d) > Some(received)));
     // Ce qui est payé ou livré n'est plus à faire, même si l'IA l'écrit.
