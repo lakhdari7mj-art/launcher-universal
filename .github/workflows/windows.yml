@@ -33,7 +33,13 @@ jobs:
       - run: cargo test --release -- --nocapture
         if: ${{ !cancelled() }}
         working-directory: src-tauri
+      # Le vrai Windows-MCP, dans un Bloc-notes ouvert pour l'essai.
+      - run: pip install uv
+        if: ${{ !cancelled() }}
+      - run: cargo test --release writes_in_a_real_window -- --ignored --nocapture
+        if: ${{ !cancelled() }}
+        working-directory: src-tauri
       # Le magasin Steam peut refuser une machine de test : à lire, sans bloquer.
-      - run: cargo test --release -- --ignored --nocapture --test-threads=1
+      - run: cargo test --release -- --ignored --nocapture --test-threads=1 --skip writes_in_a_real_window
         working-directory: src-tauri
         continue-on-error: true

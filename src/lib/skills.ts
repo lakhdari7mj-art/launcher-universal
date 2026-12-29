@@ -165,6 +165,7 @@ export function skillPackFor(action: Action): SkillPackId {
     case "setting":
     case "routine":
     case "mcp":
+    case "screen":
       return "productivity";
     case "game":
     case "shortcut":

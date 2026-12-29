@@ -224,7 +224,7 @@ const QUESTION = /^(?:pourquoi|comment|combien|quand|quels?|quelles?|qui|que|qu'
 export function soundsLikeOrder(text: string): boolean {
   const t = tidy(text);
   if (text.length > 400 || QUESTION.test(t)) return false;
-  return /\b(?:note|previens|rappelle|reveille|plus fort|moins fort)\b/.test(t) || t.split(/[^a-z0-9]+/).some((w) => MEANING.get(known(w))?.verb);
+  return /\b(?:note|previens|rappelle|reveille|plus fort|moins fort|ecri[st]?|ecrire|ecrivez|tapes?|taper|saisi[st]?|saisir|rempli[st]?|remplir|clique[srz]?|clic|appuie[srz]?|colle[srz]?|insere[srz]?|redige[srz]?|efface[srz]?|remplace[srz]?)\b/.test(t) || t.split(/[^a-z0-9]+/).some((w) => MEANING.get(known(w))?.verb);
 }
 
 /** Vrai pour une vraie question, sans ordre à la suite : rien ne doit alors bouger sur le PC. « Tu peux couper le son ? » est un ordre. */

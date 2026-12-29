@@ -4,6 +4,7 @@ import type { Game } from "./library";
 import type { Switches } from "./pc";
 import { getRoutine, matchRoutine, type RoutineId } from "./routines";
 import type { InstalledApp, Shortcut } from "./shortcuts";
+import type { Spot } from "./screen";
 import type { AudioOutput, FoundFile, PowerPlanMode, RunningApp, SnapSide, WindowInfo } from "./skills";
 import { almost, corrected, loosely, tidy } from "./wording";
 
@@ -34,6 +35,8 @@ export type Action =
   | { type: "power"; action: "lock" | "sleep" | "restart" | "off" }
   /** Un outil d'un serveur MCP ajouté par la personne. */
   | { type: "mcp"; server: string; name: string; tool: string; args: Record<string, unknown>; result?: string }
+  /** Un geste dans la fenêtre d'une autre app. `on` : l'élément visé. `outcome` : ce que la relecture a montré. */
+  | { type: "screen"; do: "write" | "click" | "keys" | "scroll"; server: string; app: string; hwnd: number; on: Spot | null; text?: string; replace?: boolean; enter?: boolean; double?: boolean; keys?: string; up?: boolean; outcome?: "seen" | "unsure"; spots?: Spot[] }
   /** Plusieurs jeux ou apps portent ce nom : rien n'est lancé. */
   | { type: "which"; names: string[] }
   /** Packs de skills Windows natifs. */
@@ -379,6 +382,8 @@ export function said(action: Action): string {
       return action.name === "tasks" ? "J’ouvre le gestionnaire des tâches." : `J’ouvre les réglages ${SETTINGS[action.name]}.`;
     case "power":
       return { lock: "Je verrouille le PC.", sleep: "Je mets le PC en veille.", restart: "Je redémarre le PC.", off: "J’éteins le PC." }[action.action];
+    case "screen":
+      return action.do === "write" ? `Texte écrit dans ${quote(action.app)}.` : `Geste fait dans ${quote(action.app)}.`;
     case "mcp":
       return action.result ? `Réponse de ${quote(action.name)} :\n\n${action.result}` : `${quote(action.name)} a répondu.`;
     case "which":
@@ -425,6 +430,28 @@ export function said(action: Action): string {
   }
 }
 
+/** Un bouton qui envoie, paie, supprime ou ferme : son effet ne se rattrape pas toujours. */
+const RISKY_BUTTON =
+  /\b(?:envoy|send|suppr|delet|effac|erase|clear|vider|remov|retir|achet|buy\b|pay(?:er|ez|ment|pal)?\b|command|order\b|checkout|publi|post(?:er)?\b|partag|share\b|valid|confirm|submit|soumet|install|desinst|uninst|format(?:er)?\b|reinit|reset|restaur|quit|exit|ferm|close|remplac|overwrite|replace|ecras|deconn|log ?out|sign ?out|autoris|allow\b|accept|oui\b|yes\b|ok\b|appel(?:er)?\b|call\b|transfer|virement|abonn|subscri|imprim|print|ne pas enregistrer|don.?t save)/;
+/** Ces touches ne perdent rien. */
+const SAFE_KEYS = /^(?:ctrl\+(?:n|t|f|s|b|i|u|z|y|c|a|home|end)|esc|tab|shift\+tab|up|down|left|right|pageup|pagedown|home|end)$/;
+
+/** Le geste décrit avant d'avoir lieu. */
+export function screenQuestion(action: Extract<Action, { type: "screen" }>): string {
+  const [app, name] = [quote(action.app), quote(action.on?.name.slice(0, 80) ?? "")];
+  const then = action.enter ? ", puis appuyer sur Entrée" : "";
+  switch (action.do) {
+    case "write":
+      return action.replace ? (action.text ? `Effacer ce qui est écrit dans ${name} de ${app}, et mettre à la place${then} : « ${action.text} » ?` : `Effacer tout ce qui est écrit dans ${name} de ${app} ?`) : `Écrire dans ${name} de ${app}${then} : « ${action.text} » ?`;
+    case "click":
+      return `Cliquer sur ${name} dans ${app} ?`;
+    case "keys":
+      return `Appuyer sur ${action.keys} dans ${app} ?`;
+    case "scroll":
+      return `Faire défiler ${app} ?`;
+  }
+}
+
 const DANGEROUS_MCP_TOOL =
   /(?:^|[^a-z])(powershell|shell|bash|cmd|exec|terminal|registry|regedit|process|kill|terminate|delete|remove|rm|unlink|wipe|format|shutdown|reboot|write_file|filesystem)(?:$|[^a-z])/i;
 
@@ -433,6 +460,10 @@ export function confirmation(action: Action): { question: string; button: string
   // Les outils MCP potentiellement destructeurs ou shell/registre demandent toujours un oui explicite.
   if (action.type === "mcp" && DANGEROUS_MCP_TOOL.test(action.tool))
     return { question: `Utiliser l’outil ${quote(action.tool)} de ${quote(action.name)} avec ces réglages ?\n\n\`\`\`json\n${JSON.stringify(action.args, null, 2).replace(/`/g, "'")}\n\`\`\``, button: "Utiliser" };
+  if (action.type === "screen") {
+    const risky = action.do === "write" ? action.replace || action.enter : action.do === "click" ? RISKY_BUTTON.test(normalize(action.on?.name ?? "")) : action.do === "keys" && !SAFE_KEYS.test(action.keys ?? "");
+    return risky ? { question: screenQuestion(action), button: "Oui" } : null;
+  }
   if (action.type === "killApp")
     return {
       question: `Fermer ${quote(action.name)} ? Pense à enregistrer ce qui y est ouvert.`,

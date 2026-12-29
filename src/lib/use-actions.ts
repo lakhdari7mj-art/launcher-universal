@@ -11,6 +11,7 @@ import { withName, type Order } from "./playlists";
 import { callExtension, listExtensions } from "./mcp";
 import type { Reply as MailReply } from "./questions";
 import { getRoutine } from "./routines";
+import { look, operate, type Hands } from "./screen";
 import { knownApps, type Shortcuts } from "./shortcuts";
 import {
   controlWindow,
@@ -40,13 +41,24 @@ import { localDay } from "./planning";
 import { samplePerf, samplePrograms } from "./samples";
 import type { Done, Facts, FoundMail, Payment, World } from "./tools";
 
-type Hands = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; spotify: SpotifyState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void; facts: Facts };
+type Given = { games: Game[]; shortcuts: Shortcuts; timer: TimerState; spotify: SpotifyState; play: (game: Game) => Promise<void>; openTab: (tab: Tab) => void; facts: Facts };
 
 const call = async (command: string, args: Record<string, unknown>) => {
   if (isTauri()) await invoke(command, args);
 };
 
-const MAX_EXTENSION = 3000;
+/** Le moteur coupe déjà ce que le modèle ne peut pas lire. */
+const MAX_EXTENSION = 9000;
+
+const hands: Hands = {
+  front: (hwnd) => invoke<string>("front_window", { hwnd }),
+  owns: (hwnd, x, y) => invoke<boolean>("window_has_point", { hwnd, x, y }),
+  write: (hwnd, text, replace, enter) => invoke<boolean | null>("write_in_window", { hwnd, text, replace, enter }),
+  call: callExtension,
+  wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+};
+/** Le temps qu'une app met à montrer sa fenêtre. */
+const OPENING_MS = 15_000;
 
 const several = (found: RunningApp[]): Action => ({ type: "which", names: found.map((f) => f.name) });
 
@@ -75,7 +87,7 @@ const pcNow: World["pc"] = async () => {
 };
 
 /** Fait ce que la personne a demandé dans le chat, avec les mêmes commandes que les boutons de l'app. */
-export function useActions({ games, shortcuts, timer, spotify, play, openTab, facts }: Hands): {
+export function useActions({ games, shortcuts, timer, spotify, play, openTab, facts }: Given): {
   act: Act;
   run: (action: Action) => Promise<string>;
   world: World;
@@ -84,6 +96,8 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab, fa
 
   // Ce que le chat vient de faire, pour « remets-le » et « annule ».
   const last = useRef<{ action: Action; undo: Action | null } | null>(null);
+
+  const opened = useRef(0);
 
   /** Cherche ce qui est demandé, d'abord chez la personne, et le lance. */
   const playSpotify = async ({ kind, wanted }: Extract<Action, { type: "spotify" }>): Promise<Done> => {
@@ -128,6 +142,7 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab, fa
       }
       case "open":
         await call("open_app", { id: action.id });
+        opened.current = Date.now();
         break;
       case "tab":
         openTab(action.tab);
@@ -260,6 +275,8 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab, fa
         const resolved: Action = { ...action, result: (await callExtension(action.server, action.tool, action.args)).slice(0, MAX_EXTENSION) };
         return { text: said(resolved), executed: resolved };
       }
+      case "screen":
+        return operate(hands, action);
       case "audioOutput": {
         const outputs = await listAudioOutputs();
         if (!action.target) {
@@ -355,6 +372,9 @@ export function useActions({ games, shortcuts, timer, spotify, play, openTab, fa
       return reply?.status === "answered" ? (reply.amounts as Payment[]) : null;
     },
     extensions: listExtensions,
+    look: isTauri() ? (server, hwnd) => look(hands, server, hwnd) : undefined,
+    justOpened: () => Date.now() - opened.current < OPENING_MS,
+    comeBack: () => call("come_back", {}),
     act: perform,
   };
 

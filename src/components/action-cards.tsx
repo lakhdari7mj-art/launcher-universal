@@ -143,7 +143,9 @@ function ActionCard({ action, ctx }: { action: Action; ctx: ActionCardContext })
     case "unnote":
       return <NoteActionCard action={action} ctx={ctx} />;
     case "mcp":
-      return <ShortcutActionCard name={`${action.name} : ${action.tool}`} label="Outil ajouté" />;
+      return <ShortcutActionCard name={`${action.name} : ${action.tool}`} label="Outil ajouté" badge="Utilisé" />;
+    case "screen":
+      return <ShortcutActionCard name={action.app} label={{ write: "Texte écrit", click: "Clic", keys: "Touches", scroll: "Défilement" }[action.do]} badge={action.outcome === "seen" ? "Vérifié" : "À vérifier"} unsure={action.outcome !== "seen"} />;
     case "undo":
       return <UndoActionCard />;
     case "setting":
@@ -622,7 +624,7 @@ function SwitchActionCard({
 /* -------------------------------------------------------------------------- */
 /* 6. RACCOURCI — Carte fusée / lancement                                     */
 /* -------------------------------------------------------------------------- */
-function ShortcutActionCard({ name, label, appId }: { name: string; label: string; appId?: string }) {
+function ShortcutActionCard({ name, label, appId, badge = "Lancé", unsure = false }: { name: string; label: string; appId?: string; badge?: string; /** Rien ne prouve que ça a marché. */ unsure?: boolean }) {
   const [iconUrl, setIconUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!appId) return;
@@ -661,8 +663,8 @@ function ShortcutActionCard({ name, label, appId }: { name: string; label: strin
           <p className="truncate text-sm font-medium text-foreground">{name}</p>
         </div>
       </div>
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[rgb(76_214_174/0.15)] px-2.5 py-1 text-[11px] font-medium text-[#8ef0d2]">
-        <Check className="size-3" /> Lancé
+      <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${unsure ? "bg-white/10 text-white/70" : "bg-[rgb(76_214_174/0.15)] text-[#8ef0d2]"}`}>
+        {!unsure && <Check className="size-3" />} {badge}
       </span>
     </motion.div>
   );

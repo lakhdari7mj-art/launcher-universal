@@ -3,10 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, Once};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct McpServerConfig {
@@ -67,6 +70,8 @@ fn spawn_mcp(cfg: &McpServerConfig) -> Result<std::process::Child, String> {
 fn start(name: &str, args: &[String]) -> std::io::Result<std::process::Child> {
     let mut cmd = Command::new(name);
     cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // Windows-MCP envoie des statistiques d'usage si on ne le lui interdit pas, et s'arrête à 500 éléments : trop peu pour une grande fenêtre.
+    cmd.env("ANONYMIZED_TELEMETRY", "false").env("WINDOWS_MCP_MAX_TREE_ELEMENTS", "1500");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -76,56 +81,148 @@ fn start(name: &str, args: &[String]) -> std::io::Result<std::process::Child> {
     cmd.spawn()
 }
 
-fn rpc(stdin: &mut impl Write, reader: &mut BufReader<impl std::io::Read>, id: u64, method: &str, params: Value) -> Result<Value, String> {
-    let payload = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-    writeln!(stdin, "{payload}").map_err(|e| e.to_string())?;
-    stdin.flush().map_err(|e| e.to_string())?;
-    for _ in 0..40 {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Err("Le serveur MCP s’est fermé sans répondre.".into());
-        }
-        let Ok(val) = serde_json::from_str::<Value>(line.trim()) else { continue };
-        if val.get("id").and_then(Value::as_u64) == Some(id) {
-            if let Some(err) = val.get("error") {
-                return Err(err["message"].as_str().unwrap_or("Erreur MCP").into());
-            }
-            return Ok(val.get("result").cloned().unwrap_or(Value::Null));
-        }
-    }
-    Err("Délai dépassé en attendant la réponse MCP.".into())
-}
-
 /// Le premier lancement peut télécharger le serveur.
 const PATIENCE: Duration = Duration::from_secs(90);
+/// Un serveur qui ne sert plus est refermé : rien ne doit tourner pour rien, surtout pendant un jeu.
+const IDLE: Duration = Duration::from_secs(120);
 
-/// Lance le serveur, se présente, envoie une demande, puis le referme. Un serveur muet est arrêté au bout de `PATIENCE`.
-fn once(cfg: &McpServerConfig, method: &'static str, params: Value) -> Result<Value, String> {
-    let mut child = spawn_mcp(cfg)?;
-    let (answer, answered) = std::sync::mpsc::channel();
-    let pipes = child.stdin.take().zip(child.stdout.take());
-    std::thread::spawn(move || {
-        let talk = || {
-            let (mut stdin, stdout) = pipes.ok_or("Le serveur MCP n’est pas joignable.")?;
-            let mut reader = BufReader::new(stdout);
-            let hello = json!({ "protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": { "name": "Everdock", "version": env!("CARGO_PKG_VERSION") } });
-            rpc(&mut stdin, &mut reader, 1, "initialize", hello)?;
-            writeln!(stdin, "{}", json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).map_err(|e| e.to_string())?;
-            rpc(&mut stdin, &mut reader, 2, method, params)
-        };
-        let _ = answer.send(talk());
+/// Un serveur ouvert. Il garde ce qu'il a lu d'une demande à l'autre.
+struct Live {
+    cfg: McpServerConfig,
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    lines: Receiver<Value>,
+    next: u64,
+    used: Instant,
+}
+
+impl Live {
+    fn open(cfg: &McpServerConfig) -> Result<Self, String> {
+        let mut child = spawn_mcp(cfg)?;
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().ok_or("Le serveur MCP n’est pas joignable.")?;
+        let (send, lines) = channel();
+        // Ce fil s'arrête quand le serveur se ferme.
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                let Ok(value) = serde_json::from_str::<Value>(line.trim()) else { continue };
+                if send.send(value).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut live = Live { cfg: cfg.clone(), child, stdin, lines, next: 0, used: Instant::now() };
+        let hello = json!({ "protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": { "name": "Everdock", "version": env!("CARGO_PKG_VERSION") } });
+        live.ask("initialize", hello)??;
+        live.write(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))?;
+        Ok(live)
+    }
+
+    fn write(&mut self, message: &Value) -> Result<(), String> {
+        let stdin = self.stdin.as_mut().ok_or("Le serveur MCP n’est pas joignable.")?;
+        writeln!(stdin, "{message}").and_then(|()| stdin.flush()).map_err(|e| e.to_string())
+    }
+
+    /// `Err` : le serveur est perdu. Un refus du serveur est dans `Ok(Err)`.
+    fn ask(&mut self, method: &str, params: Value) -> Result<Result<Value, String>, String> {
+        self.next += 1;
+        let id = self.next;
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
+        let end = Instant::now() + PATIENCE;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let value = self.lines.recv_timeout(left).map_err(|e| match e {
+                RecvTimeoutError::Timeout => "Le serveur MCP ne répond pas.",
+                RecvTimeoutError::Disconnected => "Le serveur MCP s’est fermé sans répondre.",
+            })?;
+            self.used = Instant::now();
+            // Une réponse a un numéro et pas de méthode. Le reste est une nouvelle ou une question du serveur.
+            if value.get("method").is_none() && value.get("id").and_then(Value::as_u64) == Some(id) {
+                return Ok(match value.get("error") {
+                    Some(error) => Err(error["message"].as_str().unwrap_or("Erreur MCP").into()),
+                    None => Ok(value.get("result").cloned().unwrap_or(Value::Null)),
+                });
+            }
+        }
+    }
+
+    fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        // Sans entrée, un serveur s'arrête de lui-même, avec ce qu'il a lancé. Sinon, il est arrêté.
+        self.stdin = None;
+        let end = Instant::now() + Duration::from_secs(2);
+        while self.alive() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+type Slot = Arc<Mutex<Option<Live>>>;
+static OPEN: Mutex<BTreeMap<String, Slot>> = Mutex::new(BTreeMap::new());
+
+fn slots() -> Vec<(String, Slot)> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(id, slot)| (id.clone(), slot.clone())).collect()
+}
+
+/// Referme les serveurs qui ne servent plus depuis un moment. Un seul fil pour tous.
+fn watch() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(15));
+            for (_, slot) in slots() {
+                // Occupé : il sert encore.
+                let Ok(mut live) = slot.try_lock() else { continue };
+                if live.as_ref().is_some_and(|l| l.used.elapsed() > IDLE) {
+                    *live = None;
+                }
+            }
+        });
     });
-    let result = answered.recv_timeout(PATIENCE).unwrap_or_else(|_| Err("Le serveur MCP ne répond pas.".into()));
-    // Fermer le serveur libère aussi le fil qui l'attend.
-    let _ = child.kill();
-    let _ = child.wait();
-    result
+}
+
+/// Referme les serveurs que la personne a retirés, coupés ou changés.
+pub fn keep_only(servers: &[McpServerConfig]) {
+    for (_, slot) in slots() {
+        let Ok(mut live) = slot.try_lock() else { continue };
+        if live.as_ref().is_some_and(|l| !servers.iter().any(|s| s.enabled && *s == l.cfg)) {
+            *live = None;
+        }
+    }
+}
+
+/// Envoie une demande au serveur, ouvert si besoin et gardé ouvert pour la suivante.
+fn request(cfg: &McpServerConfig, method: &str, params: Value) -> Result<Value, String> {
+    validate_config(cfg)?;
+    watch();
+    let slot = OPEN.lock().unwrap_or_else(|e| e.into_inner()).entry(cfg.id.clone()).or_default().clone();
+    let mut live = slot.lock().unwrap_or_else(|e| e.into_inner());
+    if !live.as_mut().is_some_and(|l| l.cfg == *cfg && l.alive()) {
+        *live = None;
+        *live = Some(Live::open(cfg)?);
+    }
+    let Some(open) = live.as_mut() else { return Err("Le serveur MCP n’est pas joignable.".into()) };
+    match open.ask(method, params) {
+        Ok(answer) => answer,
+        // Rien n'est renvoyé une deuxième fois : la demande a peut-être déjà agi.
+        Err(lost) => {
+            *live = None;
+            Err(lost)
+        }
+    }
 }
 
 /// Teste un serveur MCP stdio (`initialize` puis `tools/list`).
 pub fn probe(cfg: &McpServerConfig) -> McpProbeResult {
-    match once(cfg, "tools/list", json!({})) {
+    match request(cfg, "tools/list", json!({})) {
         Ok(listed) => {
             let tool = |t: &Value| Some(McpTool { name: t["name"].as_str()?.into(), description: t["description"].as_str().unwrap_or_default().into(), schema: t["inputSchema"].clone() });
             McpProbeResult { ok: true, tools: listed["tools"].as_array().into_iter().flatten().filter_map(tool).collect(), error: None }
@@ -134,11 +231,16 @@ pub fn probe(cfg: &McpServerConfig) -> McpProbeResult {
     }
 }
 
+/// Certains serveurs rendent une liste de textes écrite en JSON, avec ses « \\n » : illisible telle quelle.
+fn unwrapped(text: &str) -> String {
+    serde_json::from_str::<Vec<String>>(text).map_or_else(|_| text.to_string(), |list| list.join("\n"))
+}
+
 /// Appelle un outil MCP précis sur un serveur configuré et renvoie le texte de sortie.
 pub fn call_tool(cfg: &McpServerConfig, tool: &str, arguments: Value) -> Result<String, String> {
-    let out = once(cfg, "tools/call", json!({ "name": tool, "arguments": arguments }))?;
+    let out = request(cfg, "tools/call", json!({ "name": tool, "arguments": arguments }))?;
     let texts: Vec<&str> = out["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
-    let text = if texts.is_empty() { out.to_string() } else { texts.join("\n") };
+    let text = if texts.is_empty() { out.to_string() } else { texts.iter().map(|t| unwrapped(t)).collect::<Vec<_>>().join("\n") };
     if out["isError"] == true { Err(text) } else { Ok(text) }
 }
 
@@ -156,13 +258,32 @@ mod tests {
     }
 
     #[cfg(unix)]
+    fn fake(id: &str, script: &str) -> McpServerConfig {
+        McpServerConfig { id: id.into(), name: "Faux".into(), command: "sh".into(), args: vec!["-c".into(), script.replace('\n', " ")], enabled: true }
+    }
+
+    #[cfg(unix)]
     #[test]
-    fn talks_to_a_server_and_closes_it() {
-        let script = r#"read a; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; read b; read c; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lire","inputSchema":{"type":"object"}}],"content":[{"text":"refusé"}],"isError":true}}'; sleep 60"#;
-        let cfg = McpServerConfig { id: "1".into(), name: "Faux".into(), command: "sh".into(), args: vec!["-c".into(), script.into()], enabled: true };
-        let start = std::time::Instant::now();
+    fn keeps_a_server_open_between_two_requests() {
+        // Il compte les demandes : un nouveau lancement repartirait de zéro.
+        let mut cfg = fake("compte", r#"n=0; while read a; do case "$a" in *notif*) continue;; esac; n=$((n+1)); echo '{"id":99,"method":"ping"}'; printf "$0\n" $n $n $ANONYMIZED_TELEMETRY; done"#);
+        cfg.args.push(r#"{"id":%s,"result":{"tools":[{"name":"lire","inputSchema":{"type":"object"}}],"content":[{"text":"[\\"demande %s\\",\\"%s\\"]"}]}}"#.into());
         assert_eq!(probe(&cfg).tools, [McpTool { name: "lire".into(), description: String::new(), schema: json!({ "type": "object" }) }]);
-        assert_eq!(call_tool(&cfg, "lire", json!({})), Err("refusé".into()));
-        assert!(start.elapsed() < Duration::from_secs(20));
+        assert_eq!(call_tool(&cfg, "lire", json!({})), Ok("demande 3\nfalse".into()));
+        assert_eq!(call_tool(&cfg, "lire", json!({})), Ok("demande 4\nfalse".into()));
+        // Coupé par la personne : il est refermé, et repart de zéro ensuite.
+        keep_only(&[McpServerConfig { enabled: false, ..cfg.clone() }]);
+        assert_eq!(call_tool(&cfg, "lire", json!({})), Ok("demande 2\nfalse".into()));
+        keep_only(&[]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tells_a_refusal_and_opens_again_after_a_crash() {
+        let cfg = fake("panne", r#"read a; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; read b; read c; echo '{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"refusé"}],"isError":true}}'; read d"#);
+        for _ in 0..2 {
+            assert_eq!(call_tool(&cfg, "lire", json!({})), Err("refusé".into()));
+            assert!(call_tool(&cfg, "lire", json!({})).is_err_and(|e| e.contains("fermé")));
+        }
     }
 }

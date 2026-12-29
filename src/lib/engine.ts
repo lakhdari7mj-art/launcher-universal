@@ -26,6 +26,10 @@ export type Tool = {
   kind: "read" | "outside" | "act";
   /** Montré pendant que l'outil travaille. */
   label: string;
+  /** Agit dans la fenêtre d'une app. Ce qu'il y lit ne bloque pas la suite dans cette fenêtre, seulement les autres actions. */
+  screen?: true;
+  /** Le même appel deux fois de suite a un sens : un clic, par exemple. */
+  repeats?: boolean;
   /** `wary` : des mots écrits par d'autres sont déjà dans la conversation, donc l'action demande un oui. */
   run: (args: Record<string, unknown>, wary: boolean) => Promise<Result>;
 };
@@ -42,6 +46,8 @@ export type Progress = { text: string; actions: Action[]; used: Used[]; step: st
 export type Outcome = Progress & { ask?: Action[]; trouble?: AiTrouble };
 
 const MAX_STEPS = 6;
+/** Remplir une fenêtre demande de la lire, de cliquer, de relire. */
+const MAX_SCREEN_STEPS = 14;
 const MAX_NUDGES = 2;
 const MAX_HISTORY = 8000;
 const MAX_RESULT = 10_000;
@@ -92,7 +98,10 @@ export function cleaned(history: Turn[]): Turn[] {
 
 export const declare = (tools: Tool[]) => tools.map(({ name, description, parameters }) => ({ type: "function", function: { name, description, parameters } }));
 
-const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé)|c['’]est (?:fait|noté|enregistré|réglé)|je (?:m['’]en |me )souviendrai|je retiens |je (?:lance|ferme|coupe|ouvre) )/i;
+const CLAIMS = /\b(?:j['’]ai (?:bien )?(?:ouvert|fermé|lancé|coupé|mis|réglé|baissé|monté|activé|désactivé|arrêté|éteint|noté|ajouté|programmé|quitté|remis|verrouillé|écrit|tapé|saisi|rempli|cliqué|inséré|effacé|remplacé)|c['’]est (?:fait|noté|enregistré|réglé)|je (?:m['’]en |me )souviendrai|je retiens |je (?:lance|ferme|coupe|ouvre) )/i;
+
+/** La réponse reconnaît que ce n'est pas fait, ou pas sûr. */
+const ADMITS = /\b(?:pas (?:pu|réussi|fait|sûr|apparu|marché|confirmé|vérifi|été)|mais|vérifie|n[’']apparaît|impossible|échou)/i;
 
 const SUMS = /\d+(?:[ \u00a0\u202f.]\d{3})*(?:[.,]\d+)?(?=\s*(?:€|euros?\b))/gi;
 /** Une somme que ni la personne ni un outil n'a donnée : le modèle l'a inventée, ou calculée de tête. */
@@ -125,14 +134,20 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
   const now: Progress = { text: "", actions: [], used: [], step: null };
   const show = () => onProgress({ ...now, actions: [...now.actions], used: [...now.used] });
   let wary = !clear && history.some(tainted);
+  /** Le texte d'une fenêtre a été lu : comme un mail, sauf pour agir dans cette même fenêtre. */
+  let looked = false;
+  let steps = MAX_STEPS;
   let nudges = 0;
+  /** Le dernier geste dans une fenêtre qui n'a pas marché, ou que rien ne prouve. */
+  let unproven: string | null = null;
+  const readings: Wire[] = [];
   /** Les réponses refusées : elles ne prouvent rien. */
   const doubted = new Set<Wire>();
 
-  for (let step = 0; step < MAX_STEPS; step++) {
+  for (let step = 0; step < steps; step++) {
     now.text = "";
     // Au dernier tour, plus d'outil : il faut répondre avec ce qui a été trouvé.
-    const reply = await send(messages, step === MAX_STEPS - 1 ? [] : declared, (piece) => {
+    const reply = await send(messages, step === steps - 1 ? [] : declared, (piece) => {
       now.text += piece;
       now.step = null;
       show();
@@ -141,11 +156,13 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     if (reply.status !== "said") return { ...now, trouble: reply };
     if (reply.calls.length === 0) {
       now.text = now.text.trim();
-      const acted = now.actions.length > 0 || now.used.some((u) => u.kind === "act");
+      const acted = !unproven && (now.actions.length > 0 || now.used.some((u) => u.kind === "act"));
       // Dire qu'une chose est faite sans l'avoir faite, ou inventer une somme, sont les pires réponses.
-      const claims = !acted && CLAIMS.test(now.text);
+      const claims = !acted && CLAIMS.test(now.text) && !(unproven && ADMITS.test(now.text));
       const guessed = !now.used.length && unfounded(now.text, messages.filter((m) => !doubted.has(m)));
-      const wrong = claims
+      const wrong = claims && unproven
+        ? `la dernière action n'est pas confirmée. L'outil a répondu : « ${unproven} » Essaie autrement, ou dis-le franchement`
+        : claims
         ? "aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas"
         : guessed
           ? "cette somme ne vient d'aucun outil. Appelle l'outil qui la connaît, puis réponds"
@@ -154,7 +171,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
             : null;
       if (!wrong) return { ...now, step: null };
       // Le modèle insiste : la personne doit le savoir. Une somme peut être un simple calcul, donc elle reste.
-      if (nudges === MAX_NUDGES) return { ...now, text: claims ? "Je n’ai rien fait : je n’ai pas compris quelle action lancer. Dis-le-moi autrement." : guessed ? `${now.text}\n\nCette somme est calculée par l’IA, sans vérification.` : now.text, step: null };
+      if (nudges === MAX_NUDGES) return { ...now, text: claims && unproven ? unproven : claims ? "Je n’ai rien fait : je n’ai pas compris quelle action lancer. Dis-le-moi autrement." : guessed ? `${now.text}\n\nCette somme est calculée par l’IA, sans vérification.` : now.text, step: null };
       nudges++;
       if (now.text) {
         const refused: Wire = { role: "assistant", content: now.text };
@@ -166,7 +183,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     }
     messages.push(calling(reply.calls, now.text));
     // Les outils d'une même étape ont été choisis avant de lire leurs résultats.
-    const before = wary;
+    const [mail, window] = [wary, looked];
     const asked: NonNullable<Result["ask"]>[] = [];
     const told: string[] = [];
     for (const call of reply.calls) {
@@ -174,19 +191,31 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       now.text = "";
       now.step = tool?.label ?? null;
       show();
+      const before = mail || (window && !tool?.screen);
+      if (tool?.screen) steps = MAX_SCREEN_STEPS;
       let result: Result;
       if (!tool) result = { text: `L'outil « ${call.name} » n'existe pas.` };
-      else if (now.used.some((u) => u.kind === "act" && u.name === call.name && JSON.stringify(u.args) === JSON.stringify(call.args))) result = { text: "Déjà fait à l'instant." };
+      else if (!tool.repeats && now.used.some((u) => /^(?:Fait|Déjà)/.test(u.result) && u.kind === "act" && u.name === call.name && JSON.stringify(u.args) === JSON.stringify(call.args))) result = { text: "Déjà fait à l'instant." };
+      // Un texte tapé mais pas relu est peut-être bien là : le retaper l'écrirait deux fois.
+      else if (!tool.repeats && now.used.some((u) => /^Pas vérifié/.test(u.result) && u.name === call.name && u.args.texte === call.args.texte)) result = { text: "Pas vérifié. Déjà tapé à l’instant, sans confirmation : je ne le retape pas." };
       else result = await tool.run(call.args, before).catch((e: unknown): Result => ({ text: `Échec : ${e instanceof Error ? e.message : e}` }));
       if (stopped()) return now;
       now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read" });
       if (result.done) now.actions.push(result.done);
-      if (tool?.kind === "outside") wary = true;
+      if (tool?.kind === "outside" && !tool.screen) wary = true;
+      if (tool?.screen) looked = true;
+      if (tool?.screen && tool.kind === "act") unproven = /^Pas /.test(result.text) ? result.text.split("\n")[0].replace(/^Pas (?:fait|vérifié)\. /, "") : null;
       // Une seule proposition après un texte lu : un oui ne doit jamais en couvrir plusieurs.
-      if (result.ask && before && asked.length) result = { text: "Une seule proposition à la fois." };
+      if (result.ask && (before || tool?.screen) && asked.length) result = { text: "Une seule proposition à la fois." };
       if (result.ask) asked.push(before ? { ...result.ask, question: `Cette proposition vient après un texte lu, pas directement de toi.\n\n${result.ask.question}` } : result.ask);
-      else if (result.done) told.push(result.text.replace(/^Fait\. /, ""));
-      messages.push({ role: "tool", tool_name: call.name, content: cut(result.text, MAX_RESULT) });
+      else if (result.done) told.push((tool?.screen ? result.text.split("\n")[0] : result.text).replace(/^(?:Fait|Pas vérifié)\. /, ""));
+      const wire: Wire = { role: "tool", tool_name: call.name, content: cut(result.text, MAX_RESULT) };
+      messages.push(wire);
+      // Une fenêtre relue remplace sa lecture d'avant : les garder toutes remplirait la mémoire du modèle.
+      if (tool?.screen && wire.content.includes("\n")) {
+        for (const old of readings) old.content = old.content.split("\n")[0];
+        readings.push(wire);
+      }
       show();
     }
     // Rien après une question : la suite dépend de la réponse.

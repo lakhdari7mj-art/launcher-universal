@@ -6,6 +6,7 @@ import { understand, type Action } from "./actions";
 import { converse } from "./converse";
 import { ASKED, declare, run, type Outcome, type Progress, type Send, type Turn, type Used } from "./engine";
 import { sampleAnswer } from "./samples";
+import { makeScreenTools, SCREEN_RULES, screenServer } from "./screen";
 import { load, store } from "./storage";
 import { asCall, citations, forQuestions, makeMcpTools, makeTools, momentOf, RULES, type World } from "./tools";
 import { onlyAsks, soundsLikeOrder } from "./wording";
@@ -88,7 +89,7 @@ export function localModel({ act, world, answers, settle, send = converse }: Lin
         const done = [];
         for (const action of ask) done.push(await world().act(action));
         const [said, actions] = [done.map((d) => d.text).join("\n\n"), done.flatMap((d) => d.executed ?? [])];
-        yield reply(said, { acted: true, actions: actions.length ? actions : undefined, used: usedFor(actions, said), outside: ask.some((a) => a.type === "mcp") });
+        yield reply(said, { acted: true, actions: actions.length ? actions : undefined, used: usedFor(actions, said), outside: ask.some((a) => a.type === "mcp" || a.type === "screen") });
         return;
       }
 
@@ -119,9 +120,10 @@ export function localModel({ act, world, answers, settle, send = converse }: Lin
           ? (async () => {
               const currentWorld = world();
               const extensions = (await currentWorld.extensions?.().catch(() => [])) ?? [];
-              const allTools = [...makeTools(currentWorld, sources), ...makeMcpTools(extensions, currentWorld)];
-              return run({
-                rules: RULES,
+              const screen = currentWorld.look ? screenServer(extensions) : null;
+              const allTools = [...makeTools(currentWorld, sources), ...(screen ? makeScreenTools(screen, currentWorld) : []), ...makeMcpTools(extensions, currentWorld)];
+              const outcome = await run({
+                rules: screen ? RULES + SCREEN_RULES : RULES,
                 moment: momentOf(currentWorld.now()),
                 history: turnsOf(messages.slice(0, -1), answers()),
                 text,
@@ -131,6 +133,9 @@ export function localModel({ act, world, answers, settle, send = converse }: Lin
                 onProgress: show,
                 stopped: () => abortSignal.aborted,
               });
+              // La fenêtre visée est passée devant : la question doit se voir.
+              if (outcome.ask?.some((a) => a.type === "screen")) await currentWorld.comeBack?.().catch(() => {});
+              return outcome;
             })()
           : pretend(show, abortSignal);
       void working

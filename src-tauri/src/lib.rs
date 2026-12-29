@@ -12,6 +12,7 @@ mod eval;
 mod finder;
 mod frames;
 mod games;
+mod hands;
 mod http;
 mod island;
 mod mail;
@@ -1185,11 +1186,43 @@ fn list_windows(window: tauri::WebviewWindow, open_windows: State<OpenWindows>) 
 
 #[tauri::command(async)]
 fn control_window(hwnd: isize, action: String, open_windows: State<OpenWindows>) -> Result<(), String> {
-    let known = open_windows.0.lock().map_err(|e| e.to_string())?.iter().any(|w| w.hwnd == hwnd);
-    if !known {
-        return Err("Fenêtre introuvable dans la liste actuelle.".into());
+    listed(hwnd, &open_windows)?;
+    if action == "focus" {
+        return hands::front(hwnd).map(drop);
     }
     skills::control_window(hwnd, &action)
+}
+
+fn listed(hwnd: isize, open_windows: &State<OpenWindows>) -> Result<(), String> {
+    let known = open_windows.0.lock().map_err(|e| e.to_string())?.iter().any(|w| w.hwnd == hwnd);
+    known.then_some(()).ok_or_else(|| "Fenêtre introuvable dans la liste actuelle.".into())
+}
+
+/// Met la fenêtre devant et rend le titre de celle qui l'est vraiment.
+#[tauri::command(async)]
+fn front_window(hwnd: isize, open_windows: State<OpenWindows>) -> Result<String, String> {
+    listed(hwnd, &open_windows)?;
+    hands::front(hwnd)
+}
+
+/// Vrai si ce point de l'écran appartient à la fenêtre, et pas à une autre posée dessus.
+#[tauri::command(async)]
+fn window_has_point(hwnd: isize, x: i32, y: i32, open_windows: State<OpenWindows>) -> Result<bool, String> {
+    listed(hwnd, &open_windows)?;
+    Ok(hands::has_point(hwnd, x, y))
+}
+
+/// Écrit à la fin du champ actif de la fenêtre, puis relit le champ.
+#[tauri::command(async)]
+fn write_in_window(hwnd: isize, text: String, replace: bool, enter: bool, open_windows: State<OpenWindows>) -> Result<Option<bool>, String> {
+    listed(hwnd, &open_windows)?;
+    hands::write(hwnd, text, replace, enter)
+}
+
+/// Rend sa place à Everdock, quand il a une question.
+#[tauri::command(async)]
+fn come_back(window: tauri::WebviewWindow) -> Result<(), String> {
+    hands::front(handle_of(&window)?).map(drop)
 }
 
 #[tauri::command(async)]
@@ -1297,7 +1330,9 @@ fn save_mcp_servers(servers: Vec<mcp::McpServerConfig>, app: tauri::AppHandle) -
     for server in &servers {
         mcp::validate_config(server)?;
     }
-    mcp::write_configs(&cache_file(&app, MCP_FILE)?, &servers)
+    mcp::write_configs(&cache_file(&app, MCP_FILE)?, &servers)?;
+    mcp::keep_only(&servers);
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -1356,6 +1391,7 @@ pub fn run() {
         // L'îlot est une fenêtre : sans ça, il garderait l'app ouverte après elle.
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                mcp::keep_only(&[]);
                 window.app_handle().exit(0);
             }
         })
@@ -1468,6 +1504,10 @@ pub fn run() {
             uninstall_game,
             list_windows,
             control_window,
+            front_window,
+            window_has_point,
+            write_in_window,
+            come_back,
             show_desktop,
             take_screenshot,
             get_clipboard,

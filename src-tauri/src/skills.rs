@@ -345,11 +345,6 @@ mod win {
         // SAFETY : `hwnd` a été validé dans la liste blanche des fenêtres énumérées.
         unsafe {
             match action {
-                "focus" => {
-                    let _ = ShowWindow(hwnd, SW_RESTORE);
-                    let _ = SetForegroundWindow(hwnd);
-                    Ok(())
-                }
                 "minimize" => {
                     let _ = ShowWindow(hwnd, SW_MINIMIZE);
                     Ok(())
