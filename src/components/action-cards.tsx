@@ -68,6 +68,7 @@ import { SwitchMark } from "@/components/ui/switch-mark";
 import type { Action, Tab } from "@/lib/actions";
 import { clearClipboardHistory, type ClipboardEntry } from "@/lib/clipboard-history";
 import { formatPlaytime, formatSize } from "@/lib/format";
+import { appIcon } from "@/lib/shortcuts";
 import type { Game } from "@/lib/library";
 import { isLight } from "@/lib/motion";
 import { sound, type Switches } from "@/lib/pc";
@@ -135,7 +136,7 @@ function ActionCard({ action, ctx }: { action: Action; ctx: ActionCardContext })
     case "shortcut":
       return <ShortcutActionCard name={action.name} label="Raccourci ouvert" />;
     case "open":
-      return <ShortcutActionCard name={action.name} label="App ouverte" />;
+      return <ShortcutActionCard name={action.name} appId={action.id} label="App ouverte" />;
     case "tab":
       return <TabActionCard tab={action.tab} ctx={ctx} />;
     case "note":
@@ -621,7 +622,17 @@ function SwitchActionCard({
 /* -------------------------------------------------------------------------- */
 /* 6. RACCOURCI — Carte fusée / lancement                                     */
 /* -------------------------------------------------------------------------- */
-function ShortcutActionCard({ name, label }: { name: string; label: string }) {
+function ShortcutActionCard({ name, label, appId }: { name: string; label: string; appId?: string }) {
+  const [iconUrl, setIconUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!appId) return;
+    let current = true;
+    void appIcon({ id: appId, name }).then((url) => current && setIconUrl(url), () => null);
+    return () => {
+      current = false;
+    };
+  }, [appId, name]);
+
   return (
     <motion.div
       {...CARD_ENTER}
@@ -630,12 +641,20 @@ function ShortcutActionCard({ name, label }: { name: string; label: string }) {
     >
       <div className="flex min-w-0 items-center gap-3">
         <motion.span
-          initial={{ x: -4, y: 4, opacity: 0.4 }}
-          animate={{ x: 0, y: 0, opacity: 1 }}
-          transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
-          className="grid size-10 shrink-0 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]"
+          initial={{ scale: 0.88, opacity: 0.4 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+          className={
+            iconUrl
+              ? "grid size-10 shrink-0 place-items-center"
+              : "grid size-10 shrink-0 place-items-center rounded-xl bg-[rgb(96_184_255/0.16)] text-[#bae4ff] ring-1 ring-inset ring-[rgb(96_184_255/0.3)]"
+          }
         >
-          <Rocket className="size-4.5" />
+          {iconUrl ? (
+            <img src={iconUrl} alt="" draggable={false} className="size-9 object-contain drop-shadow-[0_4px_10px_rgb(0_0_0/0.45)]" />
+          ) : (
+            <Rocket className="size-4.5" />
+          )}
         </motion.span>
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-wide text-[#7cc4ff] uppercase">{label}</p>

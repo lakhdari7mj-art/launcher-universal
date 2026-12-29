@@ -106,3 +106,13 @@ it("ne garde pas en route un colis annulé ou sans nouvelles", () => {
   // Livré, puis une facture : toujours livré.
   expect(open(entry("a", 3, { delivery: "delivered", order: "EX-1" }), entry("b", 1, { delivery: "shipped", order: "EX-1" }))).toEqual([]);
 });
+
+it("réunit deux mails de confirmation et d'estimation d'une même commande", () => {
+  const all = ledger(
+    entry("merci", 1, { delivery: "ordered", from: "Privé by Zalando", address: "a@zalando.fr", day: "2026-12-31" }),
+    entry("estime", 0.9, { delivery: "ordered", from: "Privé by Zalando", address: "b@zalando.fr", day: "2026-12-31" }),
+  );
+  const found = parcels(all, {}, now);
+  expect(found).toHaveLength(1);
+  expect(found[0].ids).toEqual(["merci", "estime"]);
+});
