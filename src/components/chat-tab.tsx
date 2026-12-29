@@ -123,7 +123,7 @@ export function ChatTab({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col pr-6 pb-5 pl-2">
-        <Card className="min-h-0 flex-1 gap-0 overflow-hidden p-0 [--glow:50%_115%]">
+        <Card className="min-h-0 flex-1 gap-0 overflow-hidden border border-white/10 bg-[#0a0e18]/[0.97]! bg-none! p-0">
           <ChatExperience
             mode="page"
             chat={chat}

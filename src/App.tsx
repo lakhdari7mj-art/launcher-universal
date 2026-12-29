@@ -60,7 +60,7 @@ import { useActions } from "@/lib/use-actions";
 import { cn } from "@/lib/utils";
 import { useWeather } from "@/lib/weather";
 import { useWishlist } from "@/lib/wishlist";
-import logo from "./everdock.svg";
+import logo from "./everdock-icon.png";
 
 const showEverdock = () => void (isTauri() && invoke("show_everdock"));
 

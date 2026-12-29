@@ -251,8 +251,8 @@ export function ChatExperience({
         )}
       </div>
 
-      {/* PromptInput officiel prompt-kit */}
-      <div className={cn("mx-auto w-full shrink-0", compact ? "px-3 pt-1.5 pb-3" : "max-w-[50rem] px-4 pt-2 pb-5")}>
+      {/* PromptInput minimaliste mat */}
+      <div className={cn("mx-auto w-full shrink-0", compact ? "px-3.5 pt-2 pb-3.5" : "max-w-[50rem] px-4 pt-2 pb-5")}>
         <PromptInput
           isLoading={isRunning}
           value={input}
@@ -262,13 +262,13 @@ export function ChatExperience({
           }}
           onSubmit={handleSubmit}
           maxHeight={180}
-          className="field rounded-3xl border-white/10 bg-[#0c0f17]/90 p-2 transition-[border-color,box-shadow] duration-150 focus-within:border-[#9da8ff]/50 focus-within:shadow-[0_0_0_3px_rgb(144_156_255/0.16)]"
+          className="rounded-2xl border border-white/12 bg-[#121725] p-2 shadow-[0_0_0_1px_rgb(124_196_255/0.06)] transition-[border-color,box-shadow] duration-150 focus-within:border-white/25 focus-within:shadow-[0_0_0_3px_rgb(144_156_255/0.14)]"
         >
           <PromptInputTextarea
             aria-label="Ton message"
-            placeholder="Pose une question ou donne un ordre…"
+            placeholder="Écrire un message ou appuyer sur Alt+V…"
             maxLength={4000}
-            className={cn("px-3 py-2 leading-6", compact ? "min-h-[40px] text-sm" : "min-h-[44px] text-[15px]")}
+            className={cn("px-3 py-2 leading-6 text-white placeholder:text-white/40", compact ? "min-h-[38px] text-sm" : "min-h-[44px] text-[15px]")}
           />
           <PromptInputActions className="justify-between px-1.5 pt-1">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -339,9 +339,9 @@ export function ChatExperience({
                     disabled={!input.trim()}
                     onClick={handleSubmit}
                     aria-label="Envoyer"
-                    className="size-9 rounded-full"
+                    className="size-8.5 rounded-full bg-white! bg-none! text-[#070b14]! shadow-none hover:bg-white/90!"
                   >
-                    <ArrowUp className="size-4.5!" />
+                    <ArrowUp className="size-4!" />
                   </Button>
                 </PromptInputAction>
               )}
@@ -724,16 +724,16 @@ function UserRow({
   };
 
   return (
-    <Message className="group/message flex-col items-end gap-1">
+    <Message className="group/message flex-col items-stretch gap-1">
       <MessageContent
         className={cn(
-          "rounded-2xl rounded-br-md bg-[rgb(144_156_255/0.18)] leading-relaxed whitespace-pre-wrap text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(144_156_255/0.32)] [overflow-wrap:anywhere]",
-          compact ? "max-w-[90%] px-3.5 py-2.5 text-sm" : "max-w-[80%] px-4.5 py-3 text-[15px]",
+          "w-full rounded-xl bg-white/[0.06] leading-relaxed whitespace-pre-wrap text-white/95 ring-1 ring-inset ring-white/[0.06] [overflow-wrap:anywhere]",
+          compact ? "px-3.5 py-2.5 text-[13.5px]" : "px-4 py-3 text-[15px]",
         )}
       >
         {text}
       </MessageContent>
-      <MessageActions className="gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100">
+      <MessageActions className="justify-end gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/message:opacity-100">
         <MessageAction tooltip={copied ? "Copié" : "Copier"}>
           <Button variant="ghost" size="icon" onClick={copy} aria-label="Copier" className="size-7.5 rounded-lg">
             {copied ? <Check className="size-3.5! text-[#5ce0b8]" /> : <Copy className="size-3.5!" />}
@@ -842,19 +842,8 @@ function AssistantRow({
   };
 
   return (
-    <Message className={cn("group/message items-start", compact ? "gap-2.5" : "gap-3.5")}>
-      <span
-        className={cn(
-          "relative mt-0.5 grid shrink-0 place-items-center rounded-xl bg-[rgb(144_156_255/0.14)] text-[#c3caff] ring-1 ring-inset ring-[rgb(144_156_255/0.28)]",
-          compact ? "size-7.5" : "size-8.5",
-          streaming && "ring-[rgb(144_156_255/0.6)]",
-        )}
-      >
-        <Sparkles aria-hidden strokeWidth={1.7} className={compact ? "size-3.5" : "size-4"} />
-        {streaming && <Loader variant="pulse-dot" size="sm" className="absolute -right-0.5 -bottom-0.5" />}
-      </span>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+    <Message className="group/message flex-col items-stretch border-b border-white/[0.06] pb-4 last:border-b-0 last:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 pl-1">
         {waiting ? (
           <WaitingThinking key={custom.step ?? ""} step={custom.step ?? null} onStop={onStop} />
         ) : hasCards ? (
@@ -865,8 +854,8 @@ function AssistantRow({
           <MessageContent
             markdown
             className={cn(
-              "answer rounded-none bg-transparent p-0 leading-relaxed text-foreground",
-              compact ? "text-sm" : "text-[15px]",
+              "answer rounded-none bg-transparent p-0 leading-relaxed text-white/85",
+              compact ? "text-[13.5px]" : "text-[15px]",
             )}
           >
             {text}

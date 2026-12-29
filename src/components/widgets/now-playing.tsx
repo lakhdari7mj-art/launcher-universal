@@ -7,30 +7,45 @@ import { sound, switches, type Sound } from "@/lib/pc";
 import { sampleCover } from "@/lib/samples";
 import { cn } from "@/lib/utils";
 
-/** La pochette, relue seulement quand le titre change. */
+/** La pochette, relue dès que le titre change (sans flash noir ni attente fixe de 600 ms). */
 function useCover(track: Sound["track"]) {
   const [cover, setCover] = useState<string | null>(isTauri() ? null : sampleCover);
+  const lastSize = useRef<number>(-1);
+  const activeUrl = useRef<string | null>(null);
   const key = track && `${track.artist}|${track.title}`;
   useEffect(() => {
-    if (!key || !isTauri()) return;
-    let url: string | null = null;
+    if (!key) {
+      if (isTauri()) {
+        if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
+        activeUrl.current = null;
+        lastSize.current = -1;
+        setCover(null);
+      }
+      return;
+    }
+    if (!isTauri()) return;
     let current = true;
     const read = () =>
       invoke<ArrayBuffer>("get_cover").then(
         (bytes) => {
           if (!current || bytes.byteLength === 0) return;
-          url = URL.createObjectURL(new Blob([bytes]));
-          setCover(url);
+          if (bytes.byteLength === lastSize.current && activeUrl.current) return;
+          lastSize.current = bytes.byteLength;
+          const nextUrl = URL.createObjectURL(new Blob([bytes]));
+          if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
+          activeUrl.current = nextUrl;
+          setCover(nextUrl);
         },
         () => null,
       );
-    // Le lecteur annonce souvent le titre un peu avant la pochette.
-    const timer = window.setTimeout(() => void read(), 600);
+    // Lecture immédiate + 2 rattrapages rapides si Windows SMTC livre la pochette après le titre.
+    void read();
+    const t1 = window.setTimeout(() => void read(), 260);
+    const t2 = window.setTimeout(() => void read(), 720);
     return () => {
       current = false;
-      window.clearTimeout(timer);
-      if (url) URL.revokeObjectURL(url);
-      setCover(null);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
   }, [key]);
   return cover;
@@ -41,10 +56,26 @@ export function useNowPlaying() {
   const { value } = sound.use();
   const cover = useCover(value?.track ?? null);
   const sending = useRef(0);
+  const burst = useRef<number[]>([]);
+
+  useEffect(
+    () => () => {
+      for (const id of burst.current) window.clearTimeout(id);
+    },
+    [],
+  );
+
+  const scheduleBurstRefresh = () => {
+    for (const id of burst.current) window.clearTimeout(id);
+    void sound.refresh();
+    burst.current = [160, 450, 900].map((ms) => window.setTimeout(() => void sound.refresh(), ms));
+  };
 
   const control = (action: "toggle" | "next" | "previous") => {
     if (action === "toggle") sound.set((s) => ({ ...s, track: s.track && { ...s.track, playing: !s.track.playing } }));
-    if (isTauri()) void invoke("control_media", { action }).then(() => sound.refresh(), () => sound.refresh());
+    if (isTauri()) {
+      void invoke("control_media", { action }).then(scheduleBurstRefresh, scheduleBurstRefresh);
+    }
   };
   const setVolume = (volume: number) => {
     sound.set((s) => ({ ...s, volume, muted: false }));

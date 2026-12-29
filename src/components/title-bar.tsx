@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Mic, Minus, Search, Sparkles, Square, Timer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import logo from "@/everdock.svg";
+import logo from "@/everdock-icon.png";
 import { isLight } from "@/lib/motion";
 import { formatLeft, type TimerState } from "@/lib/timer";
 import { cn } from "@/lib/utils";

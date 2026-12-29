@@ -62,9 +62,16 @@ export function useSpotify() {
     }
   }, []);
   /** Rend l'explication si Spotify refuse, `null` si la musique est partie. */
-  const start = useCallback(async (order: Order): Promise<string | null> => {
+  const start = useCallback(async (order: Order, preview?: { title: string; artist: string }): Promise<string | null> => {
     setStarting(orderKey(order));
     setError(null);
+    if (preview) {
+      // Mise à jour optimiste immédiate pour supprimer la sensation de latence au clic.
+      sound.set((s) => ({
+        ...s,
+        track: { title: preview.title, artist: preview.artist, playing: true, position: 0, length: null },
+      }));
+    }
     try {
       if (isTauri()) await invoke("play_spotify", { order: { ...order, tracks: order.tracks?.slice(0, MAX_FOLLOWING) ?? [] } });
       const { playlist } = order;
@@ -74,10 +81,13 @@ export function useSpotify() {
           store("spotify-recent", next);
           return next;
         });
-      // Windows annonce le nouveau morceau avec un peu de retard.
-      window.setTimeout(() => sound.refresh(), 1200);
+      // Rafraîchissement en rafale courte pour capter le changement dès que Windows SMTC bascule.
+      window.setTimeout(() => void sound.refresh(), 200);
+      window.setTimeout(() => void sound.refresh(), 550);
+      window.setTimeout(() => void sound.refresh(), 1100);
       return null;
     } catch (e) {
+      void sound.refresh();
       setError(String(e));
       return String(e);
     } finally {
