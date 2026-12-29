@@ -144,7 +144,7 @@ export function HorizonGameHero({
                 variant="secondary"
                 size="lg"
                 onClick={() => onDetails(game)}
-                className="h-12 rounded-full bg-white/12 px-6 text-[15px] font-medium text-white/95 ring-1 ring-inset ring-white/18 backdrop-blur-md hover:bg-white/20"
+                className="h-12 rounded-full bg-white/12 px-6 text-[15px] font-medium text-white/95 ring-1 ring-inset ring-white/18 hover:bg-white/20"
               >
                 Voir la fiche
               </Button>
@@ -182,7 +182,7 @@ export function HorizonGameHero({
         </div>
 
         {/* Colonne droite : fiche infos pertinentes en verre fumé */}
-        <aside className="hidden w-76 shrink-0 flex-col gap-3 rounded-2xl bg-[#070b14]/72 p-4 ring-1 ring-inset ring-white/14 backdrop-blur-xl xl:flex">
+        <aside className="hidden w-76 shrink-0 flex-col gap-3 rounded-2xl bg-[#070b14]/84 p-4 ring-1 ring-inset ring-white/14 xl:flex">
           <div className="grid grid-cols-2 gap-2.5">
             <HeroStat icon={Clock} label="Temps joué" value={playtime ?? "Nouveau"} />
             <HeroStat

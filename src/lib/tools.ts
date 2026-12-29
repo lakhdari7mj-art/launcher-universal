@@ -427,6 +427,7 @@ export function makeMcpTools(extensions: Extension[], world: World): Tool[] {
       out.push({
         name: fnName,
         kind: "act",
+        brings: true,
         label: `${server.name} · ${item.name}…`,
         description: `[MCP ${server.name}] ${item.description || item.name}`.slice(0, 320),
         parameters: { type: "object", properties, required },

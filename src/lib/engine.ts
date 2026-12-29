@@ -30,6 +30,8 @@ export type Tool = {
   screen?: true;
   /** Le même appel deux fois de suite a un sens : un clic, par exemple. */
   repeats?: boolean;
+  /** Une action dont la réponse est écrite par d'autres, comme un outil ajouté : la suite demande un oui, comme après un mail lu. */
+  brings?: true;
   /** `wary` : des mots écrits par d'autres sont déjà dans la conversation, donc l'action demande un oui. */
   run: (args: Record<string, unknown>, wary: boolean) => Promise<Result>;
 };
@@ -39,7 +41,7 @@ export type Reply = { status: "said"; calls: Call[] } | AiTrouble;
 /** Envoie la conversation au modèle. `say` reçoit chaque bout de texte. */
 export type Send = (messages: Wire[], tools: unknown[], say: (piece: string) => void) => Promise<Reply>;
 
-export type Used = Call & { result: string; kind: Tool["kind"] };
+export type Used = Call & { result: string; kind: Tool["kind"]; /** Voir `Tool`. */ brings?: true };
 export type Turn = { role: "user"; text: string } | { role: "assistant"; text: string; used: Used[]; /** La réponse reprend des mots écrits par d'autres, sans outil pour le dire. */ outside?: boolean };
 export type Progress = { text: string; actions: Action[]; used: Used[]; step: string | null };
 /** `ask` : les actions qui attendent un oui. */
@@ -83,7 +85,7 @@ export function remember(turns: Turn[]): Wire[] {
   return first < 0 ? [] : all.slice(first);
 }
 
-const tainted = (turn: Turn) => turn.role === "assistant" && (turn.outside === true || turn.used.some((u) => u.kind === "outside"));
+const tainted = (turn: Turn) => turn.role === "assistant" && (turn.outside === true || turn.used.some((u) => u.kind === "outside" || u.brings));
 
 /**
  * La conversation sans un mot venu d'ailleurs : ce que la personne a écrit, et les actions faites.
@@ -92,7 +94,7 @@ const tainted = (turn: Turn) => turn.role === "assistant" && (turn.outside === t
 export function cleaned(history: Turn[]): Turn[] {
   const from = history.findIndex(tainted);
   // D'une action, il ne reste que l'outil et ce qu'il visait. Un texte libre a pu être recopié d'un mail.
-  const bare = (used: Used[]) => used.filter((u) => u.kind === "act" && /^Fait/.test(u.result)).map((u) => ({ ...u, args: Object.fromEntries(Object.entries(u.args).filter(([key]) => key !== "texte")), result: "Fait." }));
+  const bare = (used: Used[]) => used.filter((u) => u.kind === "act" && /^Fait/.test(u.result)).map((u) => ({ ...u, args: u.brings ? {} : Object.fromEntries(Object.entries(u.args).filter(([key]) => key !== "texte")), result: "Fait." }));
   return from < 0 ? history : history.map((turn, i) => (i < from || turn.role === "user" ? turn : { ...turn, text: "", outside: false, used: bare(turn.used) }));
 }
 
@@ -200,9 +202,9 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       else if (!tool.repeats && now.used.some((u) => /^Pas vérifié/.test(u.result) && u.name === call.name && u.args.texte === call.args.texte)) result = { text: "Pas vérifié. Déjà tapé à l’instant, sans confirmation : je ne le retape pas." };
       else result = await tool.run(call.args, before).catch((e: unknown): Result => ({ text: `Échec : ${e instanceof Error ? e.message : e}` }));
       if (stopped()) return now;
-      now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read" });
+      now.used.push({ ...call, result: result.text, kind: tool?.kind ?? "read", ...(tool?.brings && { brings: true as const }) });
       if (result.done) now.actions.push(result.done);
-      if (tool?.kind === "outside" && !tool.screen) wary = true;
+      if ((tool?.kind === "outside" && !tool.screen) || tool?.brings) wary = true;
       if (tool?.screen) looked = true;
       if (tool?.screen && tool.kind === "act") unproven = /^Pas /.test(result.text) ? result.text.split("\n")[0].replace(/^Pas (?:fait|vérifié)\. /, "") : null;
       // Une seule proposition après un texte lu : un oui ne doit jamais en couvrir plusieurs.
