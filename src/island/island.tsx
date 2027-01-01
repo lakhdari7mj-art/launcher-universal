@@ -275,7 +275,8 @@ function Live({ under, still, alert, onAlertEnd, ...rest }: LiveProps) {
   const showsDrop = shelf.dropping;
   const big = open || showsDrop || dragging;
   const view = showsDrop ? "shelf" : views.includes(chosen) ? chosen : "home";
-  const shape: Shape = big ? "big" : alert ? "alert" : under ? "line" : "mini";
+  // Épinglé, l'îlot reste entier même quand une fenêtre passe dessous.
+  const shape: Shape = big ? "big" : alert ? "alert" : under && !pin ? "line" : "mini";
 
   // Le panneau peut grandir, mais ne rétrécit pas tant qu'il est ouvert : la rangée d'icônes glisserait sous la souris.
   const [tall, setTall] = useState(false);
@@ -485,8 +486,8 @@ function Big({ view, views, height, context, pin, onPin, onPick, onClose }: BigP
           className="pin"
           style={{ "--n": views.length } as React.CSSProperties}
           aria-pressed={pin === view}
-          aria-label="Garder cette vue dans l’îlot"
-          title={pin === view ? "Ne plus garder cette vue" : "Garder cette vue dans l’îlot"}
+          aria-label="Garder l’îlot affiché"
+          title={pin === view ? "Ne plus garder l’îlot affiché" : "Garder l’îlot affiché, sur cette vue"}
           onClick={() => onPin(view)}
         >
           <Pin aria-hidden className="i" />

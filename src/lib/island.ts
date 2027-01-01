@@ -15,7 +15,7 @@ export type Info = "game" | "event" | "timer" | "shelf" | "music" | "download" |
 export type IslandSettings = {
   on: boolean;
   off: Info[];
-  /** La vue gardée dans la pastille tant qu'elle a quelque chose à montrer. */
+  /** La vue gardée dans la pastille tant qu'elle a quelque chose à montrer. L'îlot ne se réduit alors plus en trait. */
   pin?: View | null;
   /** L'heure, à côté de chaque info. Montrée tant qu'elle n'est pas coupée. */
   clock?: boolean;
