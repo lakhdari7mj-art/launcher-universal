@@ -114,6 +114,13 @@ const unfounded = (text: string, messages: Wire[]) => {
   return (text.match(SUMS) ?? []).some((sum) => !given.includes(digits(sum)));
 };
 
+/** Après un geste dans une fenêtre, un nombre que rien n'a donné : le modèle annonce un résultat qu'il n'a pas lu. Les numéros des éléments ne comptent pas. */
+const unread = (text: string, messages: Wire[]) => {
+  const given = messages.filter((m) => m.role !== "system").map((m) => `${m.content.replace(/^\d+\. /gm, "")} ${(m.tool_calls ?? []).map((c) => JSON.stringify(c.function.arguments.texte ?? "")).join(" ")}`).join(" ");
+  const known = new Set(given.match(/\d+(?:[.,]\d+)?/g) ?? []);
+  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).some((n) => !known.has(n));
+};
+
 export type Request = {
   rules: string;
   /** L'instant présent. Placé avec la dernière demande : le début ne bouge pas, et le modèle le relit d'un coup. */
@@ -163,10 +170,13 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       // Dire qu'une chose est faite sans l'avoir faite, ou inventer une somme, sont les pires réponses.
       const claims = !acted && CLAIMS.test(now.text) && !(unproven && ADMITS.test(now.text));
       const guessed = !now.used.length && unfounded(now.text, messages.filter((m) => !doubted.has(m)));
+      const unseen = looked && now.actions.some((a) => a.type === "screen") && unread(now.text, messages.filter((m) => !doubted.has(m)));
       const wrong = claims && unproven
         ? `la dernière action n'est pas confirmée. L'outil a répondu : « ${unproven} » Essaie autrement, ou dis-le franchement`
         : claims
         ? "aucun outil n'a été appelé, donc rien n'a été fait. Appelle l'outil qui convient, ou dis simplement que tu ne peux pas"
+        : unseen
+          ? "ce nombre n'a été lu nulle part. Dis ce que tu as fait, et dis que tu n'as pas pu lire le résultat"
         : guessed
           ? "cette somme ne vient d'aucun outil. Appelle l'outil qui la connaît, puis réponds"
           : !now.text && !now.actions.length
@@ -174,7 +184,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
             : null;
       if (!wrong) return { ...now, step: null };
       // Le modèle insiste : la personne doit le savoir. Une somme peut être un simple calcul, donc elle reste.
-      if (nudges === MAX_NUDGES) return { ...now, text: claims && unproven ? unproven : claims ? "Je n’ai rien fait : je n’ai pas compris quelle action lancer. Dis-le-moi autrement." : guessed ? `${now.text}\n\nCette somme est calculée par l’IA, sans vérification.` : now.text, step: null };
+      if (nudges === MAX_NUDGES) return { ...now, text: claims && unproven ? unproven : claims ? "Je n’ai rien fait : je n’ai pas compris quelle action lancer. Dis-le-moi autrement." : unseen ? "J’ai fait les gestes dans la fenêtre, mais je n’ai pas pu lire le résultat. Regarde-le directement." : guessed ? `${now.text}\n\nCette somme est calculée par l’IA, sans vérification.` : now.text, step: null };
       nudges++;
       if (now.text) {
         const refused: Wire = { role: "assistant", content: now.text };

@@ -144,3 +144,12 @@ test("fait un seul geste à la fois", async () => {
   await play([() => ({ calls: [{ name: "lire_fenetre", args: { nom: "Calculatrice" } }] }), (last) => ({ calls: [click(last, "Un"), click(last, "Deux"), click(last, "Plus")] })]);
   expect(screen.did).toEqual(["clic Calculatrice / Un"]);
 });
+
+test("n’annonce pas un résultat qui n’a pas été lu", async () => {
+  const start = (then: string[]) => {
+    const { number, play } = desk();
+    return play([() => ({ calls: [{ name: "lire_fenetre", args: { nom: "Calculatrice" } }] }), (last) => ({ calls: [{ name: "cliquer", args: { numero: number(last, "Trois") } }] }), ...then.map((text) => () => ({ text }))]);
+  };
+  expect((await start(["Le résultat est 4.", "C’est 4.", "Le résultat est 4."])).text).toContain("je n’ai pas pu lire le résultat");
+  expect((await start(["J’ai cliqué sur Trois."])).text).toBe("J’ai cliqué sur Trois.");
+});
