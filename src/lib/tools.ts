@@ -155,7 +155,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       const target = { target: found.name, hwnd: found.hwnd };
       return move ? act({ type: "windowAction", action: move, ...target }, wary) : side ? act({ type: "windowSnap", side, ...target }, wary) : { text: "Cette action n’existe pas." };
     }),
-    tool("bureau", "act", "Je m’en occupe…", "Montre le bureau en réduisant toutes les fenêtres, ou ouvre l’outil de capture d’écran.", { action: one(["montrer_bureau", "capture_ecran"], "Ce qu’il faut faire.") }, ["action"], async ({ action }, wary) => act({ type: action === "capture_ecran" ? "screenshot" : "desktop" }, wary)),
+    tool("bureau", "act", "Je m’en occupe…", "Montre le bureau en réduisant toutes les fenêtres, ou ouvre l’outil de capture d’écran : une image, pas une vidéo.", { action: one(["montrer_bureau", "capture_ecran"], "Ce qu’il faut faire.") }, ["action"], async ({ action }, wary) => act({ type: action === "capture_ecran" ? "screenshot" : "desktop" }, wary)),
     tool("presse_papiers", "outside", "Je regarde le presse-papiers…", "Lit le presse-papiers, le vide, ou y copie un texte.", { action: one(["lire", "vider", "copier"], "Ce qu’il faut faire."), texte: { type: "string", description: "Le texte à copier." } }, ["action"], async ({ action, texte }, wary) => {
       if (action === "vider") return act({ type: "clipboardClear" }, wary);
       if (action === "copier") return word(texte) ? act({ type: "clipboardWrite", text: word(texte) }, wary) : { text: "Il manque le texte à copier." };
@@ -271,7 +271,7 @@ export function makeTools(world: World, sources: Source[] = []): Tool[] {
       const gone = got.missing ? `\n${got.missing} n’a pas répondu : il manque peut-être des mails.` : "";
       return { text: lines.length ? `${got.found} mails trouvés, les ${lines.length} plus proches :\n\n${lines.join("\n\n")}${gone}` : `Aucun mail trouvé avec ces mots. Essaie une fois avec d’autres mots, puis dis que tu ne trouves pas.${gone}` };
     }),
-    tool("depenses", "outside", "Je fais le compte…", "Le total exact dépensé, avec chaque paiement, calculé par l’app. À utiliser pour toute question sur l’argent dépensé ou un achat payé.", { periode: PERIODE, categorie: one(["toutes", ...SPENDINGS.map((s) => SPENDING_NAMES[s])], "La catégorie demandée."), marchand: { type: "string", description: "Seulement ce marchand. Vide pour tous." } }, [], async ({ periode, categorie, marchand }) => {
+    tool("depenses", "outside", "Je fais le compte…", "Le total exact dépensé, avec chaque paiement, calculé par l’app. À utiliser pour toute question sur l’argent dépensé ou un achat payé. Un dossier, un papier à fournir ou un contrat se cherche dans les mails.", { periode: PERIODE, categorie: one(["toutes", ...SPENDINGS.map((s) => SPENDING_NAMES[s])], "La catégorie demandée."), marchand: { type: "string", description: "Seulement ce marchand. Vide pour tous." } }, [], async ({ periode, categorie, marchand }) => {
       const now = world.now();
       const { mail } = world.facts();
       const missing = noMail();

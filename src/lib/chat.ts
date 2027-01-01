@@ -6,7 +6,7 @@ import { understand, type Action } from "./actions";
 import { converse } from "./converse";
 import { ASKED, declare, run, type Outcome, type Progress, type Send, type Turn, type Used } from "./engine";
 import { sampleAnswer } from "./samples";
-import { makeScreenTools, SCREEN_RULES, screenServer } from "./screen";
+import { makeScreenTools, SCREEN_RULES, screenServer, writesInApp } from "./screen";
 import { load, store } from "./storage";
 import { asCall, citations, forQuestions, makeMcpTools, makeTools, momentOf, RULES, type World } from "./tools";
 import { onlyAsks, soundsLikeOrder } from "./wording";
@@ -121,7 +121,8 @@ export function localModel({ act, world, answers, settle, send = converse }: Lin
               const currentWorld = world();
               const extensions = (await currentWorld.extensions?.().catch(() => [])) ?? [];
               const screen = currentWorld.look ? screenServer(extensions) : null;
-              const allTools = [...makeTools(currentWorld, sources), ...(screen ? makeScreenTools(screen, currentWorld) : []), ...makeMcpTools(extensions, currentWorld)];
+              const inApp = screen !== null && writesInApp(text, [...(await currentWorld.windows().catch(() => [])), ...(await currentWorld.apps().catch(() => []))]);
+              const allTools = [...makeTools(currentWorld, sources).filter((t) => !inApp || t.name !== "noter"), ...(screen ? makeScreenTools(screen, currentWorld, text) : []), ...makeMcpTools(extensions, currentWorld)];
               const outcome = await run({
                 rules: screen ? RULES + SCREEN_RULES : RULES,
                 moment: momentOf(currentWorld.now()),

@@ -49,8 +49,9 @@ export type Outcome = Progress & { ask?: Action[]; trouble?: AiTrouble };
 
 const MAX_STEPS = 6;
 /** Remplir une fenêtre demande de la lire, de cliquer, de relire. */
-const MAX_SCREEN_STEPS = 14;
+const MAX_SCREEN_STEPS = 20;
 const MAX_NUDGES = 2;
+const LATER = "Pas encore fait : un seul geste à la fois. Choisis maintenant le geste qui vient juste après celui qui est fait, dans l'ordre de la demande.";
 const MAX_HISTORY = 8000;
 const MAX_RESULT = 10_000;
 /** Le résultat d'un outil déjà utilisé : la réponse qui l'a suivi en dit l'essentiel. */
@@ -188,6 +189,7 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
     const [mail, window] = [wary, looked];
     const asked: NonNullable<Result["ask"]>[] = [];
     const told: string[] = [];
+    let moved = false;
     for (const call of reply.calls) {
       const tool = tools.find((t) => t.name === call.name);
       now.text = "";
@@ -198,6 +200,8 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       let result: Result;
       if (!tool) result = { text: `L'outil « ${call.name} » n'existe pas.` };
       else if (!tool.repeats && now.used.some((u) => /^(?:Fait|Déjà)/.test(u.result) && u.kind === "act" && u.name === call.name && JSON.stringify(u.args) === JSON.stringify(call.args))) result = { text: "Déjà fait à l'instant." };
+      // Chaque geste change la fenêtre, et le modèle en demande plusieurs d'avance dans le désordre : il choisit le suivant après avoir vu l'effet du premier.
+      else if (tool.screen && tool.kind === "act" && moved) result = { text: LATER };
       // Un texte tapé mais pas relu est peut-être bien là : le retaper l'écrirait deux fois.
       else if (!tool.repeats && now.used.some((u) => /^Pas vérifié/.test(u.result) && u.name === call.name && u.args.texte === call.args.texte)) result = { text: "Pas vérifié. Déjà tapé à l’instant, sans confirmation : je ne le retape pas." };
       else result = await tool.run(call.args, before).catch((e: unknown): Result => ({ text: `Échec : ${e instanceof Error ? e.message : e}` }));
@@ -206,7 +210,8 @@ export async function run({ rules, moment, history, text, tools, send, clear = f
       if (result.done) now.actions.push(result.done);
       if ((tool?.kind === "outside" && !tool.screen) || tool?.brings) wary = true;
       if (tool?.screen) looked = true;
-      if (tool?.screen && tool.kind === "act") unproven = /^Pas /.test(result.text) ? result.text.split("\n")[0].replace(/^Pas (?:fait|vérifié)\. /, "") : null;
+      if (tool?.screen && tool.kind === "act") moved = true;
+      if (tool?.screen && tool.kind === "act" && result.text !== LATER) unproven = /^Pas /.test(result.text) ? result.text.split("\n")[0].replace(/^Pas (?:fait|vérifié)\. /, "") : null;
       // Une seule proposition après un texte lu : un oui ne doit jamais en couvrir plusieurs.
       if (result.ask && (before || tool?.screen) && asked.length) result = { text: "Une seule proposition à la fois." };
       if (result.ask) asked.push(before ? { ...result.ask, question: `Cette proposition vient après un texte lu, pas directement de toi.\n\n${result.ask.question}` } : result.ask);

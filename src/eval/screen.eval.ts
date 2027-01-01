@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { Action } from "@/lib/actions";
 import { run, type Reply, type Wire } from "@/lib/engine";
-import { look, makeScreenTools, operate, SCREEN_RULES } from "@/lib/screen";
+import { look, makeScreenTools, operate, SCREEN_RULES, writesInApp } from "@/lib/screen";
 import { forQuestions, makeMcpTools, makeTools, momentOf, RULES, type World } from "@/lib/tools";
 import { onlyAsks, soundsLikeOrder } from "@/lib/wording";
 import { Screen, windowsMcp } from "./screens";
@@ -57,7 +57,7 @@ async function play({ ask, set }: Case): Promise<End> {
       return { text: "ok", executed: action };
     },
   }; // prettier-ignore
-  const tools = [...makeTools(world), ...makeScreenTools(windowsMcp, world), ...makeMcpTools([windowsMcp], world)];
+  const tools = [...makeTools(world).filter((t) => t.name !== "noter" || !writesInApp(ask, [...screen.windows(), ...apps])), ...makeScreenTools(windowsMcp, world, ask), ...makeMcpTools([windowsMcp], world)];
   const outcome = await run({
     rules: RULES + SCREEN_RULES, moment: momentOf(NOW), history: [], text: ask, tools: onlyAsks(ask) ? forQuestions(tools) : tools, clear: soundsLikeOrder(ask),
     send: async (messages: Wire[], declared, say): Promise<Reply> => {

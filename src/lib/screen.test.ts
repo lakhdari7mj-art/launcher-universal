@@ -4,7 +4,7 @@ import { Screen, windowsMcp } from "@/eval/screens";
 import { NOW, facts } from "@/eval/world";
 import type { Action } from "./actions";
 import { run, type Call } from "./engine";
-import { look, makeScreenTools, operate, screenServer, spotsIn } from "./screen";
+import { look, makeScreenTools, operate, screenServer, spotsIn, writesInApp } from "./screen";
 import { makeMcpTools, makeTools, type World } from "./tools";
 import { onlyAsks, soundsLikeOrder } from "./wording";
 
@@ -15,7 +15,7 @@ function desk(screen = new Screen()) {
     windows: async () => screen.windows(), look: (server: string, hwnd: number) => look(screen.hands, server, hwnd),
     act: async (action: Action) => (action.type === "screen" ? operate(screen.hands, action).catch((e: Error) => ({ text: e.message, executed: null })) : (other.push(action), { text: "ok", executed: action })),
   } as unknown as World; // prettier-ignore
-  const tools = [...makeTools(world), ...makeScreenTools(windowsMcp, world), ...makeMcpTools([windowsMcp], world)];
+  const tools = [...makeTools(world), ...makeScreenTools(windowsMcp, world, "écris ça et envoie"), ...makeMcpTools([windowsMcp], world)];
   const use = (name: string, args: Record<string, unknown> = {}, wary = false) => tools.find((t) => t.name === name)!.run(args, wary);
   /** Le numéro d'un élément dans un texte lu. */
   const number = (text: string, name: string) => Number(new RegExp(`^(\\d+)\\. [^«]*« ${name}`, "m").exec(text)![1]);
@@ -119,4 +119,28 @@ test("le texte d’une fenêtre ne peut rien déclencher ailleurs", async () => 
 
 test("reconnaît un ordre d’écrire", () => {
   for (const text of ["va dans la fenêtre de word ouverte et écris une phrase dedans", "tape bonjour dans le bloc-notes", "clique sur insertion dans word"]) expect([soundsLikeOrder(text), onlyAsks(text)], text).toEqual([true, false]);
+});
+
+test("sépare les notes d’Everdock et l’app Bloc-notes", () => {
+  const open = [{ name: "Bloc-notes" }, { name: "Microsoft Word" }, { name: "Google Chrome" }];
+  const says = (text: string) => writesInApp(text, open);
+  expect(["écris un poème dans le bloc-notes", "tape bonjour dans la fenêtre de Word", "ajoute une ligne au bloc notes", "mets la date sur word"].map(says)).toEqual([true, true, true, true]);
+  expect(["note que je dois rappeler Sam", "note que j’ai un bug dans word", "écris dans mes notes d’acheter du pain", "écris-moi un poème"].map(says)).toEqual([false, false, false, false]);
+});
+
+test("n’appuie sur Entrée que si la personne le demande", async () => {
+  const { world, number } = desk();
+  for (const [text, asks] of [["écris recette de crêpes dans la barre d’adresse", false], ["remplis la barre d’adresse avec exemple.fr", false], ["cherche crêpes dans chrome", true], ["écris coucou et envoie", true]] as const) {
+    const tools = makeScreenTools(windowsMcp, world, text);
+    const read = await tools[0].run({ nom: "Chrome" }, false);
+    const done = await tools[1].run({ numero: number(read.text, "Barre"), texte: "x", entree: true }, false);
+    expect("ask" in done, text).toBe(asks);
+  }
+});
+
+test("fait un seul geste à la fois", async () => {
+  const { screen, number, play } = desk();
+  const click = (last: string, name: string) => ({ name: "cliquer", args: { numero: number(last, name) } });
+  await play([() => ({ calls: [{ name: "lire_fenetre", args: { nom: "Calculatrice" } }] }), (last) => ({ calls: [click(last, "Un"), click(last, "Deux"), click(last, "Plus")] })]);
+  expect(screen.did).toEqual(["clic Calculatrice / Un"]);
 });
