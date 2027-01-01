@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/Tauri%202-Rust-F74C00?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/React%2019-TypeScript-3178C6?style=flat-square&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20MCP-7cc4ff?style=flat-square&logoColor=white" alt="Ollama + MCP" />
-    <img src="https://img.shields.io/badge/Version-0.38.1-5ce0b8?style=flat-square" alt="Version 0.36.0" />
+    <img src="https://img.shields.io/badge/Version-0.39.0-5ce0b8?style=flat-square" alt="Version 0.36.0" />
   </p>
 </div>
 

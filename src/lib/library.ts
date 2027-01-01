@@ -2,7 +2,8 @@ import { subjectOf } from "./focus";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { sampleDetails, sampleLibrary } from "./samples";
+import { logoBox } from "./logo";
+import { sampleDetails, sampleLibrary, sampleLogo } from "./samples";
 import { getStats } from "./stats";
 import { load, store } from "./storage";
 
@@ -147,6 +148,53 @@ export function gameImage(id: string, hero: boolean): Promise<string | null> {
     images.set(key, image);
   }
   return image;
+}
+
+export type Logo = { url: string; width: number; height: number };
+const logos = new Map<string, Promise<Logo | null>>();
+/** Largeur utile du dessin, pour un écran très fin. */
+const LOGO_WIDTH = 900;
+
+/** Le nom dessiné du jeu. Rien s'il n'y en a pas, ou s'il est trop sombre pour se lire sur le fond. */
+export function gameLogo(id: string): Promise<Logo | null> {
+  let logo = logos.get(id);
+  if (!logo) {
+    logo = (async () => {
+      const source = isTauri() ? URL.createObjectURL(new Blob([await invoke<ArrayBuffer>("get_logo", { id })], { type: "image/png" })) : sampleLogo(id);
+      if (!source) return null;
+      try {
+        return await trimmed(source);
+      } finally {
+        if (isTauri()) URL.revokeObjectURL(source);
+      }
+    })().catch(() => {
+      // Sans internet, il sera redemandé au prochain passage sur ce jeu.
+      logos.delete(id);
+      return null;
+    });
+    logos.set(id, logo);
+  }
+  return logo;
+}
+
+/** Retire le vide autour du logo : sans cela, sa taille à l'écran dépendrait de ses marges. */
+async function trimmed(url: string): Promise<Logo | null> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const scale = Math.min(1, LOGO_WIDTH / image.naturalWidth);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const box = logoBox(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width);
+  if (!box) return null;
+  const cut = document.createElement("canvas");
+  [cut.width, cut.height] = [box.width, box.height];
+  cut.getContext("2d")!.drawImage(canvas, -box.x, -box.y);
+  const blob = await new Promise<Blob | null>((done) => cut.toBlob(done, "image/webp", 0.95));
+  return blob && { url: URL.createObjectURL(blob), width: box.width, height: box.height };
 }
 
 const thumbs = new Map<string, Promise<string | null>>();

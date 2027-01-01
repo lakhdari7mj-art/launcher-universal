@@ -68,6 +68,7 @@ fn read_game(folder: &Path) -> Option<Game> {
         header: splash.clone().or_else(|| image("Square480x480Logo")),
         hero: splash,
         cover: None,
+        logo: None,
     })
 }
 

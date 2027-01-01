@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn mixes_steam_and_xbox_favourites() {
-        let game = |id: &str, playtime| Game { id: id.into(), name: id.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: playtime, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None };
+        let game = |id: &str, playtime| Game { id: id.into(), name: id.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: playtime, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None, logo: None };
         let games = [game("steam:1", Some(5)), game("steam:2", Some(50)), game("xbox:A", None), game("xbox:B", None)];
         let list = favourites(&games, |g| (g.id == "xbox:B").then_some(9));
         assert_eq!(list.iter().map(|f| f.0).collect::<Vec<_>>(), [2, 1, 9]);

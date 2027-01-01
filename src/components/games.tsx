@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { StoreBadge, StoreIcon } from "@/components/store-icon";
 import { TimeBadge } from "@/components/game-times";
 import { GameArt, HeroArt } from "@/components/game-art";
+import { GameTitle } from "@/components/game-title";
 import { Crossfade } from "@/components/effects/crossfade";
 import { Drift } from "@/components/effects/drift";
 import { Tilt } from "@/components/effects/tilt";
@@ -124,9 +125,7 @@ export function HorizonGameHero({
           <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-3.5">
             <div className="min-w-0">
               <p className="text-xs font-semibold tracking-[0.14em] text-white/70 uppercase">{metaParts.join(" · ")}</p>
-              <h2 className="mt-1 text-[clamp(32px,3.6vw,50px)] leading-[1.04] font-light tracking-[-0.025em] text-white text-balance break-words">
-                {game.name}
-              </h2>
+              <GameTitle game={game} className="mt-1 text-[clamp(32px,3.6vw,50px)] text-white" />
               <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14.5px] text-white/80">
                 <span className="inline-flex items-center gap-1.5">
                   <StoreIcon store={game.store} />
@@ -286,7 +285,7 @@ export function GameHero({
       <div key={game.id} className="rise flex min-w-0 flex-col items-start gap-5">
         <div className="min-w-0">
           <p className="text-foreground/85">{formatLastPlayed(game.lastPlayed)}</p>
-          <h2 className={cn("leading-[1.04] font-light tracking-[-0.025em] text-balance break-words", compact ? "text-[clamp(30px,2.7vw,60px)]" : "text-[clamp(36px,4.2vw,56px)]")}>{game.name}</h2>
+          <GameTitle game={game} className={compact ? "text-[clamp(30px,2.7vw,60px)]" : "text-[clamp(36px,4.2vw,56px)]"} />
           <p className="mt-2 flex items-center gap-2 text-foreground/85">
             <StoreIcon store={game.store} />
             {game.store}

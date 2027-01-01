@@ -301,3 +301,9 @@ export const samplePlaylists: Playlist[] = ["Route de nuit", "Concentration", "S
 export const sampleTracks: Track[] = [["Marée basse", "Orchestre Exemple"], ["Grand large", "Lina Test"], ["Les lampadaires", "Karim et les autres"], ["Minuit moins une", "Trio Fictif"], ["Pluie d'été sur les toits de la vieille ville", "Lina Test"], ["Contre-jour", "Studio Démo"], ["Dernier métro", "Trio Fictif"], ["Retour", "Orchestre Exemple"], ["Neige", "Studio Démo"], ["Sans titre", "Karim et les autres"]].map(([name, artist], i) => ({
   uri: `spotify:track:${i}`, name, artist, seconds: 154 + i * 23, image: shot(["#27406b", "#a6563f", "#3a7f78", "#6a4a8a"][i % 4], "#142238"),
 }));
+
+/** Un seul des jeux d'exemple a un logo : les autres montrent leur nom écrit. */
+export const sampleLogo = (id: string) =>
+  id === sampleLibrary.games[0].id
+    ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420"><g fill="#f4e3c0" font-family="Georgia, serif" text-anchor="middle"><text x="450" y="215" font-size="150" font-weight="700" letter-spacing="14">BRUME</text><text x="450" y="300" font-size="66" letter-spacing="40">HAUTE</text></g><path d="M170 250h110M620 250h110" stroke="#f4e3c0" stroke-width="5"/></svg>')}`
+    : null;

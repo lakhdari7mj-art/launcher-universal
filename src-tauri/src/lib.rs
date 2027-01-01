@@ -15,6 +15,7 @@ mod games;
 mod hands;
 mod http;
 mod island;
+mod logos;
 mod mail;
 mod mcp;
 mod media;
@@ -125,6 +126,13 @@ fn get_image(id: String, hero: bool, found: State<Found>) -> Result<Response, St
     let file = if hero { game.hero.or(game.header) } else { game.header.or(game.hero) };
     let file = file.ok_or("Aucune image")?;
     std::fs::read(file).map(Response::new).map_err(|e| e.to_string())
+}
+
+/// Le nom du jeu dessiné par son studio, s'il existe.
+#[tauri::command(async)]
+fn get_logo(id: String, app: tauri::AppHandle, found: State<Found>) -> Result<Response, String> {
+    let game = found.game(&id)?;
+    logos::find(&game, &cache_file(&app, "fiches.json")?, &cache_file(&app, "logos")?, now())?.map(Response::new).ok_or_else(|| "Aucun logo".into())
 }
 
 /// Steam note la taille de ses jeux, pas Xbox : il faut la mesurer.
@@ -1418,6 +1426,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_library,
             get_image,
+            get_logo,
             get_game_cover,
             get_size,
             launch_game,

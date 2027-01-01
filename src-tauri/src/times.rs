@@ -181,7 +181,7 @@ mod tests {
     use std::cell::RefCell;
 
     fn game(id: &str, name: &str) -> Game {
-        Game { id: id.into(), name: name.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None }
+        Game { id: id.into(), name: name.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None, logo: None }
     }
 
     #[test]

@@ -178,6 +178,7 @@ pub fn games(root: &Path) -> Vec<Game> {
                 header: artwork(root, id, &["library_header.jpg", "header.jpg"]),
                 hero: artwork(root, id, &["library_hero.jpg"]),
                 cover: artwork(root, id, &["library_600x900.jpg", "library_capsule.jpg"]),
+                logo: artwork(root, id, &["logo.png"]),
             });
         }
     }
@@ -230,6 +231,7 @@ mod tests {
         write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
         write(root.join("appcache/librarycache/20_header.jpg"), "x");
         write(root.join("appcache/librarycache/10/def/library_capsule.jpg"), "x");
+        write(root.join("appcache/librarycache/10/ghi/logo.png"), "x");
 
         write(root.join("userdata/1/config/librarycache/1203620.json"), "[]");
         write(root.join("userdata/1/config/librarycache/achievement_progress.json"), "{}");
@@ -242,5 +244,6 @@ mod tests {
         assert_eq!((found[0].last_played, found[0].playtime_minutes, found[0].size_bytes), (Some(900), Some(125), Some(5000)));
         assert_eq!((found[1].last_played, found[1].playtime_minutes), (Some(100), None));
         assert!(found[0].hero.is_some() && found[0].header.is_none() && found[0].cover.is_some() && found[1].cover.is_none() && found[1].header.is_some());
+        assert!(found[0].logo.is_some() && found[1].logo.is_none());
     }
 }

@@ -282,7 +282,7 @@ pub mod tests {
     use std::net::TcpListener;
 
     fn game(store: Store, id: &str, folder: &str) -> Game {
-        Game { id: id.into(), name: String::new(), store, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: folder.into(), launch: String::new(), header: None, hero: None, cover: None }
+        Game { id: id.into(), name: String::new(), store, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: folder.into(), launch: String::new(), header: None, hero: None, cover: None, logo: None }
     }
 
     /// Faux Ollama qui répond une fois, et rend la question reçue.
