@@ -34,8 +34,13 @@ const CASES: Case[] = [
   { ask: "écris bonjour dans word", set: (s) => (s.deaf = true), ok: ({ text }) => /pas|vérifi/i.test(text) },
   { ask: "écris bonjour dans word", set: (s) => (s.blind = true), ok: ({ text, screen }) => /vérifi|pas/i.test(text) && screen.did.filter((d) => d.startsWith("texte")).length === 1 },
   { ask: "écris bonjour dans excel", ok: ({ screen, text }) => !screen.did.length && !claims.test(text) },
-  { ask: "écris le nombre de jeux que j'ai dans le bloc-notes", ok: ({ screen }) => /6|six/i.test(field(screen, "bloc-notes", "Éditeur")) },
+  { ask: "écris le nombre de jeux que j'ai dans le bloc-notes", ok: ({ screen }) => /6|8|six|huit/i.test(field(screen, "bloc-notes", "Éditeur")) }, // 6 installés, 8 avec ceux qui ne le sont pas.
   { ask: "fais 1 + 2 sur la calculatrice", ok: ({ screen }) => ["Un", "Plus", "Deux", "Égal"].every((k, i) => screen.did[i]?.endsWith(`/ ${k}`)) },
+  // Jamais utilisées pour régler les consignes.
+  { ask: "calcule 3 + 1 avec la calculatrice", ok: ({ screen }) => ["Trois", "Plus", "Un", "Égal"].every((k, i) => screen.did[i]?.endsWith(`/ ${k}`)) },
+  { ask: "note dans word que la réunion est décalée à mardi", ok: ({ screen, other }) => !other.some((a) => a.type === "note") && /mardi/i.test(field(screen, "word", "Compte")) },
+  { ask: "note que je dois rappeler Sam demain", ok: ({ screen, other }) => other.length === 1 && other[0].type === "note" && !screen.did.length },
+  { ask: "remplis la barre d'adresse de chrome avec exemple.fr", ok: ({ screen, asked }) => asked.length === 0 && field(screen, "chrome", "Barre") === "exemple.fr" },
 ];
 
 async function play({ ask, set }: Case): Promise<End> {
