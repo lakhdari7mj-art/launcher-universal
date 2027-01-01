@@ -23,7 +23,7 @@ function Stat({ label, value, note, onClick }: { label: string; value: React.Rea
         {label}
         {onClick && <ExternalLink className="size-3.5" />}
       </span>
-      <span className="font-heading text-2xl leading-tight font-semibold">{value}</span>
+      <span className="text-2xl leading-tight font-light">{value}</span>
       {note && <span className="text-sm text-muted-foreground">{note}</span>}
     </>
   );

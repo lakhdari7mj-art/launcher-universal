@@ -1,13 +1,17 @@
 import { CalendarDays, Check, Copy, Euro, ExternalLink, Hash, Package, Sparkles, Undo2, type LucideIcon } from "lucide-react";
+import { useReducedMotionConfig } from "motion/react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
+import { BoxIcon } from "@/components/box-icon";
 import { BorderBeam } from "@/components/effects/border-beam";
+import { Scene, sceneOf } from "@/components/effects/scene";
 import { MailBody } from "@/components/mail-body";
 import { CategoryMenu } from "@/components/mail-category";
 import { Button } from "@/components/ui/button";
 import { openLink } from "@/lib/deals";
 import { formatFullDate } from "@/lib/format";
+import { mailSite } from "@/lib/mail-html";
 import type { Mail, MailState } from "@/lib/mails";
 import { formatDay, formatDeadline } from "@/lib/sorting";
 import { cn } from "@/lib/utils";
@@ -73,6 +77,9 @@ function capital(text: string) {
 /** Ce que l'IA a compris : le résumé, ce qu'il faut faire et les infos utiles. */
 function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail; state: MailState }) {
   const note = notes[mail.id];
+  // La scène ne passe que si la personne vient de cliquer, pas en rouvrant un mail déjà traité.
+  const [justDone, setJustDone] = useState(false);
+  const still = useReducedMotionConfig();
   if (!note)
     return (
       <section className="relative shrink-0 rounded-xl bg-primary/12 px-5 py-4">
@@ -86,16 +93,16 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
   const isDone = done[mail.id];
   const facts = note.amount || note.order || note.parcel || note.date;
   return (
-    <section className="flex shrink-0 flex-col gap-4 rounded-xl bg-primary/12 px-5 py-4 shadow-[inset_0_0_0_1px_rgb(170_214_255/0.14)]">
+    <section className="relative flex shrink-0 flex-col gap-4 rounded-xl bg-primary/12 px-5 py-4 shadow-[inset_0_0_0_1px_rgb(170_214_255/0.14)]">
       <p className="flex gap-2.5 text-lg leading-snug">
         <Sparkles aria-label="Résumé par l’IA" className="mt-1 size-4.5 shrink-0 text-ring" />
         {note.summary}
       </p>
       {note.action && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/10 pt-4">
+        <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-white/10 pt-4">
           <div className="min-w-0 flex-1 basis-64">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <strong className={cn("font-heading text-xl leading-tight font-semibold", isDone && "text-foreground/60 line-through")}>
+              <strong className={cn("text-xl leading-tight font-medium", isDone && "text-foreground/60 line-through")}>
                 {note.action}
               </strong>
               {note.deadline && !isDone && <Deadline day={note.deadline} />}
@@ -104,14 +111,19 @@ function Essentials({ mail, state: { notes, done, ai, markDone } }: { mail: Mail
           </div>
           <Button
             variant={isDone ? "ghost" : "default"}
-            title="Coché dans l’app seulement, rien ne change dans Gmail"
-            onClick={() => markDone(mail.id, !isDone)}
+            title="Coché dans l’app seulement, rien ne change dans ta boîte mail"
+            onClick={() => {
+              setJustDone(!isDone);
+              markDone(mail.id, !isDone);
+            }}
           >
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Remettre à traiter" : "C’est fait"}
           </Button>
+          {justDone && isDone && !still && <Scene kind={sceneOf(mail, note)} leaves={false} />}
         </div>
       )}
+      {justDone && isDone && <span aria-hidden className="settle-glow" />}
       {facts && (
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5">
           {note.amount && <Fact Icon={Euro} label="Montant" value={note.amount} />}
@@ -128,21 +140,23 @@ export function MailReader({ mail, state }: { mail: Mail; state: MailState }) {
   return (
     <div className="flex h-full flex-col [--from:6px] *:rise [&>:nth-child(2)]:[--i:1.5]">
       <header className="flex flex-col gap-4 border-b px-5 pt-5 pb-4 sm:px-7">
-        <h2 className="line-clamp-2 text-[26px] tracking-[-0.01em] break-words">{mail.subject}</h2>
+        <h2 className="line-clamp-2 text-[22px] break-words">{mail.subject}</h2>
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-          <Avatar name={mail.from} className="size-12 text-xl" />
+          <Avatar name={mail.from} address={mail.address} className="size-12 text-xl" />
           <div className="min-w-0 flex-1 basis-60">
             <p className="truncate font-semibold">
               {mail.from}
               {mail.address && mail.address !== mail.from && <span className="ml-2 text-sm font-normal text-muted-foreground">{mail.address}</span>}
             </p>
-            <p className="text-sm text-muted-foreground">{formatFullDate(mail.date)}</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <BoxIcon box={mailSite(mail.link)} /> {formatFullDate(mail.date)}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <CategoryMenu mail={mail} state={state} />
             <Button variant="secondary" onClick={() => openLink(mail.link)}>
               <ExternalLink />
-              Ouvrir dans Gmail
+              Ouvrir dans {mailSite(mail.link)}
             </Button>
           </div>
         </div>

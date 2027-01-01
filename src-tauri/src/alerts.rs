@@ -9,6 +9,7 @@ pub const CHECK: &str = "--verifier-souhaits";
 pub const CHECK_EVERY: i64 = 6 * 3600;
 /// Au-delà, une seule notification résume le tout.
 const MAX_TOASTS: usize = 3;
+/// Le premier nom de l'app, gardé : une tâche déjà créée doit pouvoir être retirée.
 const TASK: &str = "Desktop Launcher - souhaits";
 const STORE: &str = "https://store.steampowered.com/wishlist/";
 
@@ -57,12 +58,21 @@ pub fn confirm(folder: &Path) -> Result<(), String> {
     show(&[toast("Alertes activées", "Tu seras prévenu ici quand un jeu de ta liste sera au bon prix.", STORE)], folder)
 }
 
+/// Fin du minuteur. Rien à ouvrir au clic.
+pub fn time_up(minutes: u32, folder: &Path) -> Result<(), String> {
+    let text = if minutes > 1 { format!("Tes {minutes} minutes sont passées.") } else { "Ta minute est passée.".into() };
+    let toast = format!(
+        r#"<toast><visual><binding template="ToastGeneric"><text>Minuteur terminé</text><text>{text}</text></binding></visual><audio src="ms-winsoundevent:Notification.Reminder"/></toast>"#
+    );
+    show(&[toast], folder)
+}
+
 /// Tâche sans droits d'administrateur, en priorité basse, seulement avec une connexion.
 fn task(exe: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Vérifie les prix de la liste de souhaits Steam, puis se ferme. Se désactive dans Desktop Launcher.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Vérifie les prix de la liste de souhaits Steam, puis se ferme. Se désactive dans Everdock.</Description></RegistrationInfo>
   <Triggers><TimeTrigger><Repetition><Interval>PT2H</Interval></Repetition><StartBoundary>2026-01-01T00:17:00</StartBoundary></TimeTrigger></Triggers>
   <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
@@ -127,7 +137,7 @@ fn show(toasts: &[String], folder: &Path) -> Result<(), String> {
     let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .create_subkey(format!("Software\\Classes\\AppUserModelId\\{APP}"))
         .map_err(|e| e.to_string())?;
-    key.set_value("DisplayName", &"Desktop Launcher").and_then(|_| key.set_value("IconUri", &icon.as_os_str())).map_err(|e| e.to_string())?;
+    key.set_value("DisplayName", &"Everdock").and_then(|_| key.set_value("IconUri", &icon.as_os_str())).map_err(|e| e.to_string())?;
 
     let send = || -> windows::core::Result<()> {
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP))?;
@@ -174,7 +184,7 @@ mod tests {
         assert_eq!(texts.len(), 2);
         assert!(texts[0].contains("Ours &amp; &lt;Lune&gt;") && texts[0].contains("14,99 € sur Steam (-50 %). Tu attendais 15,00 €."));
         assert_eq!(messages(&[&a, &b, &b, &b]).len(), 1);
-        for text in messages(&[&a]).iter().chain([&task("C:\\R&D\\Desktop Launcher.exe")]) {
+        for text in messages(&[&a]).iter().chain([&task("C:\\R&D\\Everdock.exe")]) {
             roxmltree::Document::parse(text).unwrap();
         }
     }
@@ -184,7 +194,7 @@ mod tests {
     #[ignore = "crée puis retire une vraie tâche Windows"]
     fn schedules_and_notifies() {
         let folder = tempfile::tempdir().unwrap();
-        schedule("C:\\Dossier d'essai\\Desktop Launcher.exe", folder.path()).unwrap();
+        schedule("C:\\Dossier d'essai\\Everdock.exe", folder.path()).unwrap();
         schtasks(&["/Query", "/TN", TASK]).unwrap();
         unschedule().unwrap();
         assert!(schtasks(&["/Query", "/TN", TASK]).is_err());

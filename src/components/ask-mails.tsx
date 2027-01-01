@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { openLink } from "@/lib/deals";
 import { formatMailDate, formatPrice } from "@/lib/format";
+import { mailSite } from "@/lib/mail-html";
 import { askMails, total, type Answer, type Reply, type Source } from "@/lib/questions";
+import type { World } from "@/lib/tools";
 
 const EXAMPLES = ["Combien j’ai dépensé en jeux ce mois-ci ?", "Où en est mon colis ?"];
 
 /** Une question sur les mails. La réponse vient de l'IA du PC, avec les mails utilisés. */
-export function AskMails() {
+export function AskMails({ world }: { world: World }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -20,7 +22,7 @@ export function AskMails() {
   const ask = async (text: string) => {
     if (busy || !text.trim()) return;
     setBusy(true);
-    setReply(await askMails(text));
+    setReply(await askMails(text, world));
     setBusy(false);
   };
   return (
@@ -84,7 +86,7 @@ export function AskMails() {
       <div aria-live="polite" className={busy ? "opacity-50 transition-opacity duration-200" : "transition-opacity duration-200"}>
         {reply && (
           <div className="scroll-area max-h-[34vh] px-2 pt-4 pb-2 select-text">
-            {reply.status === "answered" ? <Result key={reply.words.join() + reply.found} answer={reply} /> : <AiTrouble trouble={reply} />}
+            {reply.status === "answered" ? <Result key={JSON.stringify([reply.words, reply.found, reply.note, reply.text])} answer={reply} /> : <AiTrouble trouble={reply} />}
           </div>
         )}
       </div>
@@ -104,7 +106,7 @@ function Result({ answer }: { answer: Answer }) {
       {answer.text ? (
         <p className="max-w-[75ch] text-lg">{answer.text}</p>
       ) : answer.amounts.length > 0 ? (
-        <p className="font-heading text-2xl font-semibold tabular-nums">{formatPrice(total(answer.amounts, kept), "EUR")}</p>
+        <p className="text-2xl font-light tabular-nums">{formatPrice(total(answer.amounts, kept), "EUR")}</p>
       ) : (
         <p>{answer.found === 0 ? "Aucun mail trouvé." : "Aucun paiement en euros trouvé dans ces mails."}</p>
       )}
@@ -133,10 +135,15 @@ function Result({ answer }: { answer: Answer }) {
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        {answer.read < answer.found
-          ? `${answer.read} mails lus sur ${answer.found} trouvés, les plus récents d’abord. `
-          : `Mails lus : ${answer.read}. `}
-        Mots cherchés : {answer.words.join(", ")}. L’IA peut se tromper : vérifie les mails.
+        {answer.missing && `${answer.missing} n’a pas répondu : il manque peut-être des mails. `}
+        {answer.note ?? (
+          <>
+            {answer.read < answer.found
+              ? `${answer.read} mails lus sur ${answer.found} trouvés, les plus proches de ta question. `
+              : `Mails lus : ${answer.read}. `}
+            Mots cherchés : {answer.words.join(", ")}. L’IA peut se tromper : vérifie les mails.
+          </>
+        )}
       </p>
     </div>
   );
@@ -147,7 +154,7 @@ function SourceLink({ source, subject = false }: { source: Source; subject?: boo
     <Button
       variant="secondary"
       className="h-9 max-w-full shrink px-3 text-sm"
-      title={`${source.subject}, ouvrir dans Gmail`}
+      title={`${source.subject}, ouvrir dans ${mailSite(source.link)}`}
       onClick={() => openLink(source.link)}
     >
       <span className="truncate">{subject ? `${source.from} : ${source.subject}` : source.from}</span>

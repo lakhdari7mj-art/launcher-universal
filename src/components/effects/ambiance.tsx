@@ -1,22 +1,13 @@
-import { useEffect } from "react";
-
-import { Crossfade } from "@/components/effects/crossfade";
-import { Particles } from "@/components/effects/particles";
-import { Sky } from "@/components/effects/sky";
+import { Silk } from "@/components/effects/silk";
 import type { Game } from "@/lib/library";
 import { useLook } from "@/lib/look";
 
-/** Le fond de l'app prend les couleurs du jeu affiché. */
-export function Ambiance({ game }: { game?: Game }) {
+/** Un fond bleu nuit et deux voiles de lumière, dans la couleur de l'onglet avec un reflet de celle du jeu. */
+export function Ambiance({ game, tint = "#3898e8" }: { game?: Game; tint?: string }) {
   const look = useLook(game?.id);
-  // Les panneaux portent la même image floue : ils sont opaques, donc les particules passent derrière.
-  useEffect(() => {
-    if (look) document.documentElement.style.setProperty("--look", look.background);
-  }, [look]);
   return (
     <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden bg-background">
-      <Crossfade id={look?.background ?? ""}>{look && <Sky look={look} />}</Crossfade>
-      {look && <Particles colors={look.lights} />}
+      <Silk tint={tint} reflection={look?.lights[0] ?? tint} />
     </div>
   );
 }

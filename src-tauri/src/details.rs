@@ -77,7 +77,7 @@ pub fn plain(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-fn same_game(name: &str, results: &Value) -> Option<u64> {
+pub fn same_game(name: &str, results: &Value) -> Option<u64> {
     let wanted = plain(name);
     results["items"].as_array()?.iter().find(|i| i["name"].as_str().is_some_and(|n| plain(n) == wanted))?["id"].as_u64()
 }
@@ -152,7 +152,7 @@ mod tests {
     use crate::games::Store;
 
     fn game(id: &str, name: &str) -> Game {
-        Game { id: id.into(), name: name.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None }
+        Game { id: id.into(), name: name.into(), store: Store::Steam, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: Default::default(), launch: String::new(), header: None, hero: None, cover: None, logo: None }
     }
 
     #[test]

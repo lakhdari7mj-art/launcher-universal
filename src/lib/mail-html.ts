@@ -66,3 +66,6 @@ a { color: #0b57d0; }
   head.insertAdjacentHTML("beforeend", "<style>html, body { height: auto !important; min-height: 0 !important; } html { overflow-y: hidden !important; } body { overflow: visible !important; }</style>");
   return { document: `<!doctype html>${page.outerHTML}`, blocked: blocked && !images };
 }
+
+/** Le site où un mail s'ouvre. */
+export const mailSite = (link: string): "Gmail" | "Outlook" => (link.startsWith("https://outlook.") ? "Outlook" : "Gmail");

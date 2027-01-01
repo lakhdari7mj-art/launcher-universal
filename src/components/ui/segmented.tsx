@@ -20,7 +20,7 @@ export function Segmented<T extends string>({
     <ToggleGroup type="single" aria-label={label} value={value} onValueChange={(v) => v && onChange(v as T)}>
       {options.map(([option, text]) => (
         <ToggleGroupItem key={option} value={option}>
-          {option === value && <Glider group={id} radius={10} className="control-on" />}
+          {option === value && <Glider group={id} radius={14} className="control-on" />}
           <span className="relative flex items-center gap-2">{text}</span>
         </ToggleGroupItem>
       ))}

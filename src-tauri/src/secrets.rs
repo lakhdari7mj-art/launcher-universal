@@ -8,6 +8,7 @@ mod vault {
     const PART: usize = 2400;
 
     fn entry(name: &str, part: usize) -> Result<Entry, String> {
+        // Le premier nom de l'app, gardé : le mot de passe Gmail et la clé Twitch sont rangés là.
         Entry::new("Desktop Launcher", &format!("{name}-{part}")).map_err(|e| e.to_string())
     }
 

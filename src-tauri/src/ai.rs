@@ -3,29 +3,85 @@
 use crate::games::{Game, Store};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub const OLLAMA: &str = "http://127.0.0.1:11434";
-const MODEL: &str = "gemma4:12b";
+const DEFAULT_MODEL: &str = "gemma4:12b";
+/// Mots que le modèle garde en tête, consignes et réponse comprises. La même valeur partout : en changer recharge le modèle.
+const CONTEXT: u32 = 16384;
 
-/// Un jeu proposé, et pourquoi.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Pick {
-    pub id: String,
-    pub reason: String,
+static ACTIVE_MODEL: OnceLock<RwLock<String>> = OnceLock::new();
+
+pub fn current_model() -> String {
+    ACTIVE_MODEL
+        .get_or_init(|| RwLock::new(DEFAULT_MODEL.into()))
+        .read()
+        .map(|m| m.clone())
+        .unwrap_or_else(|_| DEFAULT_MODEL.into())
+}
+
+pub fn set_model(model: &str) -> Result<String, String> {
+    let clean = model.trim();
+    if clean.is_empty() || clean.len() > 120 || clean.chars().any(|c| c.is_whitespace()) {
+        return Err("Nom de modèle invalide.".into());
+    }
+    let lock = ACTIVE_MODEL.get_or_init(|| RwLock::new(DEFAULT_MODEL.into()));
+    *lock.write().map_err(|e| e.to_string())? = clean.into();
+    Ok(clean.into())
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OllamaStatus {
+    pub online: bool,
+    pub active_model: String,
+    pub installed: Vec<String>,
+    pub loaded: Vec<String>,
+}
+
+/// Vérifie rapidement si Ollama répond, les modèles installés et ceux en VRAM.
+pub fn status(server: &str) -> OllamaStatus {
+    let active_model = current_model();
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_millis(800))
+        .timeout(Duration::from_millis(1800))
+        .build();
+    let Ok(tags) = agent.get(&format!("{server}/api/tags")).call().and_then(|r| r.into_json::<Value>().map_err(Into::into)) else {
+        return OllamaStatus { online: false, active_model, installed: Vec::new(), loaded: Vec::new() };
+    };
+    let installed: Vec<String> = tags["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["name"].as_str().map(str::to_string))
+        .collect();
+    let loaded: Vec<String> = agent
+        .get(&format!("{server}/api/ps"))
+        .call()
+        .ok()
+        .and_then(|r| r.into_json::<Value>().ok())
+        .and_then(|v| v["models"].as_array().cloned())
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["name"].as_str().map(str::to_string))
+        .collect();
+    OllamaStatus { online: true, active_model, installed, loaded }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum Outcome {
     Done(crate::notes::Note),
-    Picked { picks: Vec<Pick> },
+    Found { games: Vec<crate::finder::Suggestion> },
     Answered(crate::questions::Answer),
+    /// L'IA a fini son tour. `calls` : les outils qu'elle demande.
+    Said { calls: Vec<crate::chat::Call> },
     /// Un jeu tourne : on ne touche pas à la carte graphique.
     Playing,
     OllamaClosed,
-    ModelMissing { model: &'static str },
+    ModelMissing { model: String },
     Failed { reason: String },
 }
 
@@ -79,17 +135,81 @@ pub fn playing(games: &[Game]) -> bool {
     system.processes().values().filter_map(|p| p.exe()).any(|exe| games.iter().any(|g| belongs(&exe.to_string_lossy(), g)))
 }
 
+/// Steam donne le numéro du jeu en cours, zéro sans jeu.
+#[cfg(windows)]
+fn steam_says() -> u32 {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    RegKey::predef(HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").and_then(|k| k.get_value("RunningAppID")).unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+fn steam_says() -> u32 {
+    0
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Current {
+    pub name: Option<String>,
+    pub since: Option<u64>,
+    /// Ses programmes, pour compter ses images.
+    pub programs: Vec<u32>,
+}
+
+/// Le nom du jeu en cours et l'heure de son lancement, s'ils sont connus. Une vidéo en plein écran n'est pas un jeu.
+pub fn current(games: &[Game]) -> Option<Current> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::Always));
+    let first = |games: &[&Game]| {
+        let running = system.processes().values().filter_map(|p| {
+            let exe = p.exe()?.to_string_lossy().into_owned();
+            games.iter().find(|g| belongs(&exe, g)).map(|g| (g.name.clone(), p.start_time(), p.pid().as_u32()))
+        });
+        let mut running: Vec<_> = running.collect();
+        running.sort_by_key(|(_, since, _)| *since);
+        let (name, since, _) = running.first()?.clone();
+        let programs = running.iter().filter(|(n, ..)| *n == name).map(|(.., id)| *id).collect();
+        Some(Current { name: Some(name), since: Some(since).filter(|s| *s > 0), programs })
+    };
+    let steam = steam_says();
+    if steam != 0 {
+        let game = games.iter().find(|g| g.id == format!("steam:{steam}"));
+        return Some(game.and_then(|g| first(&[g])).unwrap_or_else(|| Current { name: game.map(|g| g.name.clone()), ..Default::default() }));
+    }
+    first(&games.iter().collect::<Vec<_>>())
+}
+
 /// Une question à l'IA, avec la forme exacte de la réponse attendue.
 pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question: &str) -> Value {
+    let mut request = talk(temperature, length, vec![json!({ "role": "system", "content": rules }), json!({ "role": "user", "content": question })]);
+    request["stream"] = json!(false);
+    request["format"] = format;
+    request
+}
+
+/// Une conversation, dont la réponse arrive ligne par ligne.
+pub fn talk(temperature: f64, length: u32, messages: Vec<Value>) -> Value {
     json!({
-        "model": MODEL,
-        "stream": false,
+        "model": current_model(),
+        "stream": true,
         "think": false,
-        // Entre deux questions seulement. `release` vide la mémoire à la fin.
-        "keep_alive": "1m",
-        "options": { "temperature": temperature, "num_ctx": 8192, "num_predict": length },
-        "format": format,
-        "messages": [{ "role": "system", "content": rules }, { "role": "user", "content": question }]
+        // Un filet de sécurité : `release` ou `rest` vident la mémoire avant.
+        "keep_alive": if kept() { "5m" } else { "1m" },
+        "options": { "temperature": temperature, "num_ctx": CONTEXT, "num_predict": length },
+        "messages": messages
+    })
+}
+
+/// Envoie la demande, ou dit ce qui manque.
+pub fn send(agent: &ureq::Agent, server: &str, request: Value) -> Result<ureq::Response, Outcome> {
+    let model = request["model"].as_str().map(str::to_string).unwrap_or_else(current_model);
+    agent.post(&format!("{server}/api/chat")).send_json(request).map_err(|error| match error {
+        ureq::Error::Status(404, _) => Outcome::ModelMissing { model },
+        ureq::Error::Status(code, response) => {
+            let text = response.into_json::<Value>().ok().and_then(|j| j["error"].as_str().map(str::to_string));
+            Outcome::Failed { reason: text.unwrap_or(format!("erreur {code}")) }
+        }
+        ureq::Error::Transport(e) if e.kind() == ureq::ErrorKind::ConnectionFailed => Outcome::OllamaClosed,
+        e => Outcome::Failed { reason: e.to_string() },
     })
 }
 
@@ -97,42 +217,76 @@ pub fn chat(temperature: f64, length: u32, format: Value, rules: &str, question:
 pub fn ask(server: &str, question: Value) -> Result<Value, Outcome> {
     // Le premier appel charge le modèle depuis le disque, ce qui peut être long.
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(180)).build();
-    Err(match agent.post(&format!("{server}/api/chat")).send_json(question) {
-        Ok(response) => match response.into_json::<Value>() {
-            Ok(json) => match json["message"]["content"].as_str().and_then(|text| serde_json::from_str(text).ok()) {
-                Some(answer) => return Ok(answer),
-                None => Outcome::Failed { reason: "réponse illisible".into() },
-            },
-            Err(e) => Outcome::Failed { reason: e.to_string() },
-        },
-        Err(ureq::Error::Status(404, _)) => Outcome::ModelMissing { model: MODEL },
-        Err(ureq::Error::Status(code, response)) => {
-            let text = response.into_json::<Value>().ok().and_then(|j| j["error"].as_str().map(str::to_string));
-            Outcome::Failed { reason: text.unwrap_or(format!("erreur {code}")) }
-        }
-        Err(ureq::Error::Transport(e)) if e.kind() == ureq::ErrorKind::ConnectionFailed => Outcome::OllamaClosed,
-        Err(e) => Outcome::Failed { reason: e.to_string() },
-    })
+    let json = send(&agent, server, question)?.into_json::<Value>().map_err(|e| Outcome::Failed { reason: e.to_string() })?;
+    let text = json["message"]["content"].as_str().unwrap_or_default();
+    let reason = if json["done_reason"] == "length" { "réponse trop longue" } else { "réponse illisible" };
+    object(text).ok_or(Outcome::Failed { reason: reason.into() })
 }
 
-/// Libère tout de suite la mémoire de la carte graphique.
+/// La fiche demandée, même entourée de texte : certaines versions d'Ollama n'imposent pas la forme de la réponse.
+fn object(text: &str) -> Option<Value> {
+    let (start, end) = (text.find('{')?, text.rfind('}')?);
+    serde_json::from_str(text.get(start..=end)?).ok()
+}
+
+/// Le modèle reste prêt ce temps-là après la dernière question du chat : le charger prend une dizaine de secondes.
+const KEEP: Duration = Duration::from_secs(5 * 60);
+const WATCH: Duration = Duration::from_secs(4);
+
+/// Jusqu'à quand le chat garde le modèle.
+static KEPT: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn kept() -> bool {
+    KEPT.lock().is_ok_and(|until| until.is_some_and(|t| t > Instant::now()))
+}
+
+/// Le chat s'en sert. Tant que le modèle est gardé, un jeu qui démarre le chasse, même si l'app est derrière.
+pub fn keep(playing: impl Fn() -> bool + Send + 'static) {
+    let Ok(mut until) = KEPT.lock() else { return };
+    let watched = until.replace(Instant::now() + KEEP).is_some();
+    drop(until);
+    if watched {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        std::thread::sleep(WATCH);
+        if KEPT.lock().map_or(true, |until| until.is_none()) {
+            return;
+        }
+        if playing() || !kept() {
+            return release();
+        }
+    });
+}
+
+/// Un travail est fini : la mémoire est rendue, sauf si le chat est ouvert.
+pub fn rest() {
+    if !kept() {
+        release();
+    }
+}
+
+/// Libère tout de suite la mémoire de la carte graphique, chat ou pas : un jeu en a besoin.
 pub fn release() {
+    if let Ok(mut until) = KEPT.lock() {
+        *until = None;
+    }
     let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout(Duration::from_secs(30)).build();
-    let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": MODEL, "keep_alive": 0 }));
+    let _ = agent.post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": current_model(), "keep_alive": 0 }));
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 
     fn game(store: Store, id: &str, folder: &str) -> Game {
-        Game { id: id.into(), name: String::new(), store, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: folder.into(), launch: String::new(), header: None, hero: None }
+        Game { id: id.into(), name: String::new(), store, size_bytes: None, last_played: None, playtime_minutes: None, drive: String::new(), folder: folder.into(), launch: String::new(), header: None, hero: None, cover: None, logo: None }
     }
 
     /// Faux Ollama qui répond une fois, et rend la question reçue.
-    fn serve(status: &'static str, answer: String) -> (String, std::thread::JoinHandle<Value>) {
+    pub fn serve(status: &'static str, answer: String) -> (String, std::thread::JoinHandle<Value>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let thread = std::thread::spawn(move || {
@@ -166,13 +320,20 @@ mod tests {
         let (url, thread) = serve("200 OK", json!({ "message": { "content": "{\"resume\":\"Bref\"}" } }).to_string());
         assert_eq!(ask(&url, question()), Ok(json!({ "resume": "Bref" })));
         let sent = thread.join().unwrap();
-        assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(MODEL), Some(false), Some(false)));
+        let expected = current_model();
+        assert_eq!((sent["model"].as_str(), sent["think"].as_bool(), sent["stream"].as_bool()), (Some(expected.as_str()), Some(false), Some(false)));
+    }
+
+    #[test]
+    fn finds_the_answer_in_the_text() {
+        assert_eq!(object("```json\n{\"a\":{\"b\":1}}\n```"), Some(json!({ "a": { "b": 1 } })));
+        assert_eq!((object("} rien {"), object("{\"a\":")), (None, None));
     }
 
     #[test]
     fn explains_what_is_missing() {
         let (url, _thread) = serve("404 Not Found", "{\"error\":\"model not found\"}".into());
-        assert_eq!(ask(&url, question()), Err(Outcome::ModelMissing { model: MODEL }));
+        assert_eq!(ask(&url, question()), Err(Outcome::ModelMissing { model: current_model() }));
         let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         assert_eq!(ask(&format!("http://{free}"), question()), Err(Outcome::OllamaClosed));
     }

@@ -1,1 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><clipPath id="c"><rect x="32" y="32" width="960" height="960" rx="210"/></clipPath></defs><g clip-path="url(#c)"><rect width="1024" height="1024" fill="#f2a48c"/><circle cx="690" cy="350" r="170" fill="#fff0d6"/><path d="M0 700L250 400L480 640L720 450L1024 720V1024H0Z" fill="#a7586a"/><path d="M280 760V420L340 330L400 420V560H480V370L545 260L610 370V760Z" fill="#4b2745"/><path d="M0 760C260 640 480 790 700 730S920 700 1024 720V1024H0Z" fill="#0d2b30"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="64" x2="904" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b2131"/>
+      <stop offset="52%" stop-color="#111521"/>
+      <stop offset="100%" stop-color="#0b0e16"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="56%" cy="56%" r="54%">
+      <stop offset="0%" stop-color="#7cc4ff" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#9da8ff" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0b0e16" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="512" y1="48" x2="512" y2="976" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="35%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="e-grad" x1="230" y1="220" x2="780" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#abaef8"/>
+      <stop offset="46%" stop-color="#7cc4ff"/>
+      <stop offset="100%" stop-color="#5ce0b8"/>
+    </linearGradient>
+    <linearGradient id="pill-grad" x1="415" y1="440" x2="770" y2="584" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8bb8ff"/>
+      <stop offset="55%" stop-color="#6ed5e8"/>
+      <stop offset="100%" stop-color="#5ce0b8"/>
+    </linearGradient>
+    <filter id="e-shadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#04070d" flood-opacity="0.58"/>
+    </filter>
+    <filter id="spark-glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Squircle anthracite raffiné -->
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#bg)"/>
+  <rect x="48" y="48" width="928" height="928" rx="224" fill="url(#ambient)"/>
+  <rect x="52" y="52" width="920" height="920" rx="220" stroke="url(#rim)" stroke-width="8"/>
+
+  <!-- Monogramme E Dock Lumineux -->
+  <g filter="url(#e-shadow)">
+    <path
+      d="M712 276H438C326.44 276 236 366.44 236 478V546C236 657.56 326.44 748 438 748H712"
+      stroke="url(#e-grad)"
+      stroke-width="118"
+      stroke-linecap="round"
+    />
+    <rect x="424" y="452" width="340" height="120" rx="60" fill="url(#pill-grad)"/>
+    <!-- Reflet spéculaire subtil en haut de la barre -->
+    <rect x="444" y="460" width="300" height="22" rx="11" fill="#ffffff" fill-opacity="0.22"/>
+    <!-- Point IA lumineux -->
+    <circle cx="702" cy="512" r="28" fill="#f7fffe" filter="url(#spark-glow)"/>
+  </g>
+</svg>

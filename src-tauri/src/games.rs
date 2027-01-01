@@ -28,6 +28,12 @@ pub struct Game {
     pub header: Option<PathBuf>,
     #[serde(skip)]
     pub hero: Option<PathBuf>,
+    /// Image en hauteur, composée pour une carte.
+    #[serde(skip)]
+    pub cover: Option<PathBuf>,
+    /// Le nom du jeu dessiné, sur fond transparent.
+    #[serde(skip)]
+    pub logo: Option<PathBuf>,
 }
 
 pub fn drive_of(path: &Path) -> String {

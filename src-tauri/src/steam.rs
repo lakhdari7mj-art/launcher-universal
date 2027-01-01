@@ -68,6 +68,15 @@ pub fn play_history(root: &Path) -> HashMap<u64, Played> {
         .unwrap_or_default()
 }
 
+/// Les jeux de la bibliothèque, installés ou non : ceux déjà lancés, et ceux dont Steam garde la fiche ou les images.
+pub fn library(root: &Path) -> HashSet<u64> {
+    let named = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| e.path().file_stem()?.to_str()?.parse::<u64>().ok()).collect::<Vec<_>>();
+    let mut ids: HashSet<u64> = play_history(root).into_keys().collect();
+    ids.extend(named(root.join("appcache/librarycache")));
+    ids.extend(account(root).map(|user| named(user.join("config/librarycache"))).unwrap_or_default());
+    ids
+}
+
 pub fn achievements(root: &Path) -> Vec<Achievements> {
     let file = account(root).map(|user| user.join("config/librarycache/achievement_progress.json"));
     let json = file.and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -93,6 +102,48 @@ fn artwork(root: &Path, app_id: u64, names: &[&str]) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Un téléchargement ou une mise à jour en cours. Steam ne note l'avancée que par moments.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Download {
+    pub id: u64,
+    pub name: String,
+    pub done: u64,
+    pub total: u64,
+}
+
+const PAUSED: u64 = 512;
+
+fn download(manifest: &Value) -> Option<Download> {
+    let state = manifest.get("AppState")?;
+    let (done, total) = (state.number("BytesDownloaded")?, state.number("BytesToDownload")?);
+    let flags = state.number("StateFlags")?;
+    // Installé et à jour, ou en pause.
+    if flags == FULLY_INSTALLED || flags & PAUSED != 0 || total == 0 || done >= total {
+        return None;
+    }
+    Some(Download { id: state.number("appid")?, name: state.text("name")?.to_string(), done, total })
+}
+
+/// Steam note aussi, dans Windows, les jeux qu'il met à jour en ce moment.
+#[cfg(windows)]
+fn updating(id: u64) -> bool {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!("Software\\Valve\\Steam\\Apps\\{id}"));
+    key.and_then(|k| k.get_value::<u32, _>("Updating")).map_or(true, |v| v != 0)
+}
+
+#[cfg(not(windows))]
+fn updating(_: u64) -> bool {
+    true
+}
+
+pub fn downloads(root: &Path) -> Vec<Download> {
+    let folders = library_folders(root).into_iter().flat_map(|l| fs::read_dir(l.join("steamapps")).into_iter().flatten().flatten());
+    let manifests = folders.map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "acf"));
+    let mut seen = HashSet::new();
+    manifests.filter_map(|p| download(&read(&p)?)).filter(|d| !NOT_GAMES.contains(&d.id) && updating(d.id) && seen.insert(d.id)).collect()
 }
 
 pub fn games(root: &Path) -> Vec<Game> {
@@ -126,6 +177,8 @@ pub fn games(root: &Path) -> Vec<Game> {
                 launch: format!("steam://rungameid/{id}"),
                 header: artwork(root, id, &["library_header.jpg", "header.jpg"]),
                 hero: artwork(root, id, &["library_hero.jpg"]),
+                cover: artwork(root, id, &["library_600x900.jpg", "library_capsule.jpg"]),
+                logo: artwork(root, id, &["logo.png"]),
             });
         }
     }
@@ -135,6 +188,15 @@ pub fn games(root: &Path) -> Vec<Game> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_a_download_but_not_a_pause() {
+        let manifest = |flags: u64, done: u64| vdf::parse(&format!("\"AppState\" {{ \"appid\" \"10\" \"name\" \"Exemple\" \"StateFlags\" \"{flags}\" \"BytesToDownload\" \"200\" \"BytesDownloaded\" \"{done}\" }}"));
+        assert_eq!(download(&manifest(1026, 50)), Some(Download { id: 10, name: "Exemple".into(), done: 50, total: 200 }));
+        assert_eq!(download(&manifest(1026 | PAUSED, 50)), None);
+        assert_eq!(download(&manifest(4, 0)), None);
+        assert_eq!(download(&manifest(1026, 200)), None);
+    }
 
     fn write(path: PathBuf, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -168,6 +230,12 @@ mod tests {
         );
         write(root.join("appcache/librarycache/10/abc/library_hero.jpg"), "x");
         write(root.join("appcache/librarycache/20_header.jpg"), "x");
+        write(root.join("appcache/librarycache/10/def/library_capsule.jpg"), "x");
+        write(root.join("appcache/librarycache/10/ghi/logo.png"), "x");
+
+        write(root.join("userdata/1/config/librarycache/1203620.json"), "[]");
+        write(root.join("userdata/1/config/librarycache/achievement_progress.json"), "{}");
+        assert_eq!(library(root), HashSet::from([10, 1203620]));
 
         assert_eq!(steam_id(root), Some(76561197960265729));
         let mut found = games(root);
@@ -175,6 +243,7 @@ mod tests {
         assert_eq!(found.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Beta"]);
         assert_eq!((found[0].last_played, found[0].playtime_minutes, found[0].size_bytes), (Some(900), Some(125), Some(5000)));
         assert_eq!((found[1].last_played, found[1].playtime_minutes), (Some(100), None));
-        assert!(found[0].hero.is_some() && found[0].header.is_none() && found[1].header.is_some());
+        assert!(found[0].hero.is_some() && found[0].header.is_none() && found[0].cover.is_some() && found[1].cover.is_none() && found[1].header.is_some());
+        assert!(found[0].logo.is_some() && found[1].logo.is_none());
     }
 }

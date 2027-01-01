@@ -1,9 +1,12 @@
+import { subjectOf } from "./focus";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
-import { sampleDetails, sampleLibrary } from "./samples";
+import { logoBox } from "./logo";
+import { sampleDetails, sampleLibrary, sampleLogo } from "./samples";
 import { getStats } from "./stats";
 import { load, store } from "./storage";
+import { useFresh } from "./fresh";
 
 export type Store = "Steam" | "Xbox";
 
@@ -40,7 +43,9 @@ export type Details = {
   url: string;
 };
 
+/** Au retour sur la fenêtre : on vient peut-être de jouer ou d'installer un jeu. */
 const REFRESH_AFTER_MS = 60_000;
+const REFRESH_BESIDE_MS = 5 * 60_000;
 const SIZE_VALID_MS = 7 * 24 * 3600_000;
 
 type Launches = Record<string, number>;
@@ -55,6 +60,13 @@ export function mergeGames(games: Game[], launches: Launches, sizes: Sizes): Gam
       sizeBytes: g.sizeBytes ?? sizes[g.id]?.bytes ?? null,
     }))
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0) || a.name.localeCompare(b.name, "fr"));
+}
+
+const FORGOTTEN_DAYS = 60;
+
+/** Les jeux installés qui ne servent plus, les plus gros d'abord. Une date inconnue compte aussi, l'écran le dit. */
+export function forgotten(games: Game[], now = Date.now() / 1000): Game[] {
+  return games.filter((g) => now - (g.lastPlayed ?? 0) > FORGOTTEN_DAYS * 86_400).sort((a, b) => (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0));
 }
 
 export function useLibrary() {
@@ -95,15 +107,7 @@ export function useLibrary() {
     }
   }, []);
 
-  // Pas de minuterie : on ne relit qu'au retour sur la fenêtre.
-  useEffect(() => {
-    void refresh();
-    const onFocus = () => {
-      if (Date.now() - lastRead.current > REFRESH_AFTER_MS) void refresh();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  useFresh(refresh, REFRESH_BESIDE_MS, lastRead, { onFocus: REFRESH_AFTER_MS });
 
   const launch = useCallback(async (game: Game) => {
     if (isTauri()) await invoke("launch_game", { id: game.id });
@@ -141,6 +145,53 @@ export function gameImage(id: string, hero: boolean): Promise<string | null> {
   return image;
 }
 
+export type Logo = { url: string; width: number; height: number };
+const logos = new Map<string, Promise<Logo | null>>();
+/** Largeur utile du dessin, pour un écran très fin. */
+const LOGO_WIDTH = 900;
+
+/** Le nom dessiné du jeu. Rien s'il n'y en a pas, ou s'il est trop sombre pour se lire sur le fond. */
+export function gameLogo(id: string): Promise<Logo | null> {
+  let logo = logos.get(id);
+  if (!logo) {
+    logo = (async () => {
+      const source = isTauri() ? URL.createObjectURL(new Blob([await invoke<ArrayBuffer>("get_logo", { id })], { type: "image/png" })) : sampleLogo(id);
+      if (!source) return null;
+      try {
+        return await trimmed(source);
+      } finally {
+        if (isTauri()) URL.revokeObjectURL(source);
+      }
+    })().catch(() => {
+      // Sans internet, il sera redemandé au prochain passage sur ce jeu.
+      logos.delete(id);
+      return null;
+    });
+    logos.set(id, logo);
+  }
+  return logo;
+}
+
+/** Retire le vide autour du logo : sans cela, sa taille à l'écran dépendrait de ses marges. */
+async function trimmed(url: string): Promise<Logo | null> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const scale = Math.min(1, LOGO_WIDTH / image.naturalWidth);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const box = logoBox(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width);
+  if (!box) return null;
+  const cut = document.createElement("canvas");
+  [cut.width, cut.height] = [box.width, box.height];
+  cut.getContext("2d")!.drawImage(canvas, -box.x, -box.y);
+  const blob = await new Promise<Blob | null>((done) => cut.toBlob(done, "image/webp", 0.95));
+  return blob && { url: URL.createObjectURL(blob), width: box.width, height: box.height };
+}
+
 const thumbs = new Map<string, Promise<string | null>>();
 
 /** La grande image réduite une fois pour toutes : une longue liste de jeux reste légère en mémoire. */
@@ -168,6 +219,78 @@ export function gameThumb(id: string): Promise<string | null> {
     thumbs.set(id, thumb);
   }
   return thumb;
+}
+
+const covers = new Map<string, Promise<string | null>>();
+
+/** L'image en hauteur. À défaut, l'image large est montrée entière, au centre, sur un fond tiré d'elle-même. */
+export function gameCover(id: string): Promise<string | null> {
+  if (!isTauri()) return Promise.resolve(null);
+  let cover = covers.get(id);
+  if (!cover) {
+    cover = invoke<ArrayBuffer>("get_game_cover", { id })
+      .then((bytes) => URL.createObjectURL(new Blob([bytes])))
+      .catch(async () => {
+        const url = await gameImage(id, false);
+        return url && centred(url).catch(() => null);
+      });
+    covers.set(id, cover);
+  }
+  return cover;
+}
+
+export type Portrait = { url: string; focus: number };
+const portraits = new Map<string, Promise<Portrait | null>>();
+
+const heightOf = async (url: string) => {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image.naturalHeight;
+};
+
+/** Pour un cadre plus haut que large : la plus nette de la jaquette et de l'image large. Steam ne garde souvent qu'une jaquette de 300 x 450. */
+export function gamePortrait(id: string): Promise<Portrait | null> {
+  if (!isTauri()) return Promise.resolve(null);
+  let portrait = portraits.get(id);
+  if (!portrait) {
+    portrait = (async () => {
+      const cover = await invoke<ArrayBuffer>("get_game_cover", { id }).then((bytes) => URL.createObjectURL(new Blob([bytes])), () => null);
+      const wide = await gameImage(id, true);
+      const [tall, broad] = await Promise.all([cover, wide].map((url) => (url ? heightOf(url).catch(() => 0) : 0)));
+      if (wide && broad > tall) return { url: wide, focus: await subjectOf(wide).catch(() => 0.5) };
+      return cover && tall ? { url: cover, focus: 0.5 } : null;
+    })();
+    portraits.set(id, portrait);
+  }
+  return portrait;
+}
+
+export async function centred(url: string): Promise<string | null> {
+  const [width, height] = [450, 600];
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d")!;
+  const draw = (scale: number) =>
+    context.drawImage(
+      image,
+      (width - image.naturalWidth * scale) / 2,
+      (height - image.naturalHeight * scale) / 2,
+      image.naturalWidth * scale,
+      image.naturalHeight * scale,
+    );
+  const [fit, fill] = [Math.min(width / image.naturalWidth, height / image.naturalHeight), Math.max(width / image.naturalWidth, height / image.naturalHeight)];
+  // Flouté une seule fois, ici : à l'écran ce n'est qu'une image.
+  context.filter = "blur(24px) brightness(0.7)";
+  draw(fill * 1.15);
+  context.filter = "none";
+  draw(fit);
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.88));
+  return blob && URL.createObjectURL(blob);
 }
 
 const details = new Map<string, Promise<Details | null>>();

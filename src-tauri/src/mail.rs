@@ -7,13 +7,13 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-const MAX_MAILS: usize = 40;
+pub const MAX_MAILS: usize = 40;
 const MAX_ADS: usize = 25;
 const MAX_BODY: usize = 12_000;
 /// Assez pour le texte et les images incluses, sans télécharger les grosses pièces jointes.
 const MAX_BYTES: usize = 500_000;
 /// Pour une question, le texte suffit.
-const SEARCH_BYTES: usize = 120_000;
+pub const SEARCH_BYTES: usize = 120_000;
 /// Les pubs sont mises à part : leur texte et leur mise en page suffisent.
 const AD_BYTES: usize = 200_000;
 const RECENT: &str = "X-GM-RAW \"in:inbox -category:promotions -category:social newer_than:14d\"";
@@ -102,7 +102,7 @@ pub fn web_link(link: &str) -> Option<String> {
     safe.then(|| url.into())
 }
 
-fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &str) -> Option<Mail> {
+pub fn parse(raw: &[u8], id: String, unread: bool, received: Option<i64>, address: &str) -> Option<Mail> {
     let message = MessageParser::default().parse(raw)?;
     let sender = message.from().and_then(|a| a.first());
     let from = sender.and_then(|s| s.name().or(s.address())).unwrap_or("Expéditeur inconnu").to_string();
@@ -171,12 +171,30 @@ fn all_mail<T: Read + Write>(session: &mut imap::Session<T>) -> imap::error::Res
     Ok(all.map_or("INBOX".into(), |f| f.name().to_string()))
 }
 
-/// `query` : une recherche Gmail sans guillemet ni accent.
 pub fn search(account: &Gmail, query: &str, limit: usize) -> Result<(Vec<Mail>, usize), String> {
+    search_in(account, query, limit, SEARCH_BYTES)
+}
+
+/// `query` : une recherche Gmail sans guillemet ni accent.
+pub fn search_in(account: &Gmail, query: &str, limit: usize, bytes: usize) -> Result<(Vec<Mail>, usize), String> {
     with_session(account, |session| {
         let folder = all_mail(session)?;
-        read_folder(session, &folder, &format!("X-GM-RAW \"{query}\""), limit, SEARCH_BYTES, &account.address)
+        read_folder(session, &folder, &format!("X-GM-RAW \"{query}\""), limit, bytes, &account.address)
     })
+}
+
+/// L'identifiant écrit dans le lien d'un mail. Il part dans une commande : rien qui puisse en ouvrir une autre.
+fn message_id(link: &str) -> Option<String> {
+    let written = format!("id={}", link.split_once("#search/rfc822msgid%3A")?.1.replace('+', "%2B").replace('&', "%26"));
+    let id = url::form_urlencoded::parse(written.as_bytes()).next()?.1.into_owned();
+    (!id.is_empty() && id.len() < 500 && id.chars().all(|c| c.is_ascii_graphic() && !"\"\\(){}".contains(c))).then_some(id)
+}
+
+/// Un seul mail avec sa mise en page, retrouvé par son lien.
+pub fn one(account: &Gmail, link: &str) -> Result<Mail, String> {
+    let id = message_id(link).ok_or("Ce mail ne peut pas être retrouvé dans Gmail")?;
+    let (mails, _) = search_in(account, &format!("rfc822msgid:{id}"), 1, MAX_BYTES)?;
+    mails.into_iter().next().ok_or("Ce mail n’est plus dans Gmail".into())
 }
 
 pub fn gmail(account: &Gmail) -> Result<Vec<Mail>, String> {
@@ -283,5 +301,16 @@ mod tests {
     fn tidies_long_bodies() {
         assert_eq!(tidy("a\n\n\n\n  b \n"), "a\n\nb");
         assert!(tidy(&"é".repeat(MAX_BODY + 5)).ends_with('…'));
+    }
+
+    #[test]
+    fn finds_a_mail_again_by_its_link() {
+        let link = |id: &str| parse(format!("From: a@b.fr\r\nMessage-ID: <{id}>\r\n\r\nBonjour").as_bytes(), "x".into(), false, None, "moi@example.com").unwrap().link;
+        assert_eq!(message_id(&link("01+a=b&c%d@mail.example")).as_deref(), Some("01+a=b&c%d@mail.example"));
+        // Rien ne doit pouvoir sortir des guillemets de la recherche.
+        for bad in ["a%22%20LOGOUT", "a%0D%0Ab", "a%20in%3Aanywhere", "a%7Db", ""] {
+            assert_eq!(message_id(&format!("https://mail.google.com/mail/#search/rfc822msgid%3A{bad}")), None, "{bad}");
+        }
+        assert_eq!(message_id("https://example.com/"), None);
     }
 }

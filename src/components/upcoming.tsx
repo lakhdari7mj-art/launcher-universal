@@ -63,14 +63,14 @@ function Row({ release }: { release: Release }) {
       <span className="w-11 shrink-0 text-center">
         {day ? (
           <>
-            <strong className="block font-heading text-2xl leading-none font-semibold tabular-nums">{day.getDate()}</strong>
+            <strong className="block text-2xl leading-none font-light tabular-nums">{day.getDate()}</strong>
             <span className="text-[13px] text-muted-foreground">{day.toLocaleDateString("fr-FR", { weekday: "short" })}</span>
           </>
         ) : (
           <span className="block text-[13px] leading-tight text-muted-foreground">{release.date ? "Dans le mois" : "À définir"}</span>
         )}
       </span>
-      <span className="h-13 w-22 shrink-0 overflow-hidden rounded-[10px] bg-secondary">
+      <span className="h-13 w-22 shrink-0 overflow-hidden rounded-md bg-secondary">
         {release.image && (
           <img
             src={release.image}
@@ -84,7 +84,7 @@ function Row({ release }: { release: Release }) {
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 font-heading text-lg leading-tight font-semibold">{release.name}</span>
+        <span className="line-clamp-2 text-lg leading-tight font-medium">{release.name}</span>
         {release.wished ? (
           <span className="flex items-center gap-1.5 text-[15px] text-muted-foreground">
             <Heart aria-hidden className="size-3.5 fill-current text-primary" />

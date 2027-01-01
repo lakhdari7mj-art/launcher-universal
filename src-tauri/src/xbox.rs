@@ -67,6 +67,8 @@ fn read_game(folder: &Path) -> Option<Game> {
         launch: format!("shell:AppsFolder\\{package}_{}!{app}", publisher_id(&publisher)),
         header: splash.clone().or_else(|| image("Square480x480Logo")),
         hero: splash,
+        cover: None,
+        logo: None,
     })
 }
 

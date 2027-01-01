@@ -59,7 +59,7 @@ export function GameTimes({ game }: { game: Game }) {
             {lines.map(([label, minutes]) => (
               <div key={label}>
                 <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="font-heading text-[28px] leading-tight font-semibold">
+                <dd className="text-[28px] leading-tight font-light">
                   {minutes ? formatLength(minutes) : <span className="font-sans text-base font-normal text-muted-foreground">Pas de chiffre</span>}
                 </dd>
               </div>

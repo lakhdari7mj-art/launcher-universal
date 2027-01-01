@@ -11,7 +11,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("flex flex-col gap-1.5", className)}
+      className={cn("flex w-full flex-col gap-1", className)}
       {...props}
     />
   );
@@ -22,7 +22,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "press relative flex h-15 w-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] text-xs font-medium text-foreground/65 outline-none data-[state=inactive]:hover:bg-white/8 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5.5",
+        "group/nav press relative flex h-11 w-full short:h-9 cursor-pointer items-center justify-center rounded-xl text-foreground/55 outline-none hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:text-foreground [&>*]:relative [&_svg]:size-5",
         className,
       )}
       {...props}
@@ -34,7 +34,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("mx-auto flex h-full w-full max-w-[2000px] flex-col gap-5 outline-none data-[state=inactive]:hidden *:rise [&>:nth-child(2)]:[--i:1] [&>:nth-child(3)]:[--i:2] [&>:nth-child(n+4)]:[--i:3]", className)}
+      className={cn("rise flex h-full w-full flex-col gap-5 outline-none data-[state=inactive]:hidden", className)}
       {...props}
     />
   );

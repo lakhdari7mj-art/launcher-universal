@@ -48,7 +48,7 @@ export function WishlistPanel({ state: { list, failed, refresh, setTarget, setAl
   return (
     <>
       <Alerts on={list.alerts} onChange={setAlerts} />
-      <ul className="-mx-3 flex min-h-0 flex-col scroll-area">
+      <ul className="-mx-3 flex min-h-0 flex-col scroll-area wide:grid wide:grid-cols-[repeat(auto-fill,minmax(440px,1fr))] wide:content-start">
         {list.wishes.map((wish, i) => (
           <li key={wish.id} style={{ "--i": Math.min(i, 8) } as React.CSSProperties} className="rise mx-1">
             <Row wish={wish} open={editing === wish.id} onToggle={() => setEditing(editing === wish.id ? null : wish.id)} />
@@ -129,7 +129,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
         }}
         className="flex min-w-0 flex-1 items-center gap-3.5 rounded-md px-2 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <span className="h-14 w-20 shrink-0 overflow-hidden rounded-[10px] bg-secondary">
+        <span className="h-14 w-20 shrink-0 overflow-hidden rounded-md bg-secondary">
           {wish.image ? (
             <img
               src={wish.image}
@@ -145,7 +145,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-heading text-lg leading-tight font-semibold">{wish.name}</span>
+          <span className="block truncate text-lg leading-tight font-medium">{wish.name}</span>
           <span className="block truncate text-[15px] text-muted-foreground">
             {wish.target !== null
               ? `Alerte à ${formatPrice(wish.target, wish.currency)}`
@@ -158,7 +158,7 @@ function Row({ wish, open, onToggle }: { wish: Wish; open: boolean; onToggle: ()
           {wish.percent > 0 && (
             <strong
               className={cn(
-                "inline-block rounded-md px-2 py-0.5 font-heading text-[15px] font-bold",
+                "inline-block rounded-md px-2 py-0.5 text-[15px] font-semibold",
                 wish.wantedPrice ? "bg-linear-to-br from-[#cfe6ff] to-primary text-primary-foreground" : "bg-foreground/15",
               )}
             >

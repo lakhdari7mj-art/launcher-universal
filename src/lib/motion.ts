@@ -7,6 +7,8 @@ const SYSTEM = window.matchMedia("(prefers-reduced-motion: reduce)");
 /** Vrai quand les animations du fond tournent. */
 export const Running = createContext(false);
 
+export { isLight } from "./light";
+
 const GAME_CHECK_MS = 30_000;
 const SPEED_CHECK_MS = 20_000;
 const SLOW_FPS = 40;
@@ -61,13 +63,15 @@ export function useAwake(ready: boolean) {
     const update = async () => {
       window.clearTimeout(timer);
       const mine = ++turn;
-      if (document.hidden || !document.hasFocus()) return setFocused(false);
+      const front = !document.hidden && document.hasFocus();
+      if (!front) setFocused(false);
+      if (document.hidden) return;
       const game = isTauri() && (await invoke<boolean>("game_running").catch(() => false));
       if (mine !== turn) return;
       setPlaying(game);
-      setFocused(true);
-      // Fenêtre au premier plan pendant un jeu : on attend sa fin, sans rien animer.
-      if (game) timer = window.setTimeout(() => void update(), GAME_CHECK_MS);
+      setFocused(front);
+      // Pendant un jeu, on attend sa fin. À côté d'une autre fenêtre, on guette son début : l'app s'allège alors.
+      if (game || !front) timer = window.setTimeout(() => void update(), GAME_CHECK_MS);
     };
     const listener = () => void update();
     listener();

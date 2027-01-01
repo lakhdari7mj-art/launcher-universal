@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { gameImage, gameThumb, type Game } from "@/lib/library";
+import { framing } from "@/lib/focus";
+import { gameCover, gameImage, gamePortrait, gameThumb, type Game, type Portrait } from "@/lib/library";
 import { cn } from "@/lib/utils";
 
 type Scene = { sky: string; sun: [number, number, number, string]; layers: [string, string][] };
@@ -87,16 +88,17 @@ export function sceneFor(id: string) {
   return SCENES[(hash >>> 7) % SCENES.length];
 }
 
-export function GameArt({ game, hero = false, className }: { game: Game; hero?: boolean; className?: string }) {
+/** `hero` : grande image large. `tall` : image en hauteur, pour une carte. */
+export function GameArt({ game, hero = false, tall = false, className }: { game: Game; hero?: boolean; tall?: boolean; className?: string }) {
   // L'image est rangée avec son jeu, pour ne jamais montrer celle du jeu précédent.
   const [image, setImage] = useState<{ id: string; url: string | null } | null>(null);
   useEffect(() => {
     let current = true;
-    void (hero ? gameImage(game.id, true) : gameThumb(game.id)).then((url) => current && setImage({ id: game.id, url }));
+    void (tall ? gameCover(game.id) : hero ? gameImage(game.id, true) : gameThumb(game.id)).then((url) => current && setImage({ id: game.id, url }));
     return () => {
       current = false;
     };
-  }, [game.id, hero]);
+  }, [game.id, hero, tall]);
 
   const ready = image?.id === game.id ? image : null;
   if (!ready) return <div aria-hidden className={cn("bg-secondary", className)} />;
@@ -111,6 +113,46 @@ export function GameArt({ game, hero = false, className }: { game: Game; hero?: 
       />
     );
   return <SceneArt id={game.id} className={className} />;
+}
+
+/** L'image de fond d'une grande carte. Plus haute que large, elle montre l'image large centrée sur son sujet, ou la jaquette si elle est plus nette. */
+export function HeroArt({ game }: { game: Game }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [frame, setFrame] = useState<number | null>(null);
+  useEffect(() => {
+    const seen = new ResizeObserver(([entry]) => setFrame(entry.contentRect.width / Math.max(1, entry.contentRect.height)));
+    seen.observe(box.current!);
+    return () => seen.disconnect();
+  }, []);
+  const upright = frame !== null && frame < 0.95;
+  const [portrait, setPortrait] = useState<Portrait | null | undefined>();
+  const [shape, setShape] = useState<number | null>(null);
+  useEffect(() => {
+    if (!upright) return;
+    let current = true;
+    void gamePortrait(game.id).then((p) => current && setPortrait(p));
+    return () => {
+      current = false;
+    };
+  }, [game.id, upright]);
+  return (
+    <div ref={box} className="size-full">
+      {upright && portrait ? (
+        <img
+          src={portrait.url}
+          alt=""
+          draggable={false}
+          onLoad={(e) => setShape(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          onError={() => setPortrait(null)}
+          className="size-full object-cover transition-opacity duration-300 ease-out starting:opacity-0"
+          style={{ objectPosition: `${shape === null ? 50 : framing(portrait.focus, shape, frame)}% 50%` }}
+        />
+      ) : (
+        // Rien tant que l'image se choisit, plutôt qu'une image remplacée aussitôt.
+        frame !== null && !(upright && portrait === undefined) && <GameArt game={game} hero className="size-full" />
+      )}
+    </div>
+  );
 }
 
 /** Dessin de secours. */
