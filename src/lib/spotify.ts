@@ -1,12 +1,14 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { sound } from "./pc";
 import { orderKey, quick, type Order, type Playlist, type Track, type Tracks } from "./playlists";
 import { samplePlaylists, sampleTracks } from "./samples";
 import { load, store } from "./storage";
+import { useFresh } from "./fresh";
 
 const MAX_RECENT = 12;
+const REFRESH_AFTER_MS = 3600_000;
 /** Une lecture lancée depuis une liste de titres emporte aussi les suivants. */
 export const MAX_FOLLOWING = 100;
 
@@ -30,7 +32,9 @@ export function useSpotify() {
   /** Ce qui est en train de démarrer, désigné par `orderKey`. */
   const [starting, setStarting] = useState<string | null>(null);
 
+  const lastRead = useRef(0);
   const refresh = useCallback(async () => {
+    lastRead.current = Date.now();
     try {
       setPlaylists(isTauri() ? await invoke<Playlist[] | null>("get_playlists") : samplePlaylists);
       setError(null);
@@ -40,7 +44,7 @@ export function useSpotify() {
       setError(String(e));
     }
   }, []);
-  useEffect(() => void refresh(), [refresh]);
+  useFresh(refresh, REFRESH_AFTER_MS, lastRead);
 
   const connect = useCallback(
     async (clientId: string) => {

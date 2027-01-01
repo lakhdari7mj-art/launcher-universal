@@ -165,14 +165,15 @@ export function useIslandFeed({ settings: { on, off }, timer, mail, agenda, wish
     return () => channel().removeEventListener("message", listen);
   }, []);
 
-  // L'app est souvent derrière : sans cette relecture, une promo ne serait annoncée qu'en y revenant. Les mails ont leur propre rythme.
+  // L'app est souvent réduite : sans cette relecture, une promo ne serait annoncée qu'en y revenant. Les mails ont leur propre rythme.
   const wanted = on && (["event", "deal"] as const).some((info) => !off.includes(info));
   const again = useRef(refresh);
   again.current = refresh;
   useEffect(() => {
     if (!wanted || !isTauri()) return;
     const timer = window.setInterval(() => {
-      if (document.hasFocus()) return;
+      // Visible, l'app s'en charge déjà.
+      if (!document.hidden) return;
       // Jamais pendant une partie.
       void invoke<boolean>("game_running").then((playing) => !playing && again.current(), () => null);
     }, BACKGROUND_MS);

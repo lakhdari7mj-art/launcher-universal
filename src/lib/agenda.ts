@@ -1,8 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { sampleAgenda } from "./samples";
 import { localDay } from "./planning";
+import { useFresh } from "./fresh";
 
 export type Moment = {
   key: string;
@@ -109,13 +110,7 @@ export function useAgenda(ready: boolean) {
     }
   }, []);
 
-  useEffect(() => {
-    if (!ready) return;
-    void refresh();
-    const onFocus = () => Date.now() - lastRead.current > REFRESH_AFTER_MS && void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [ready, refresh]);
+  useFresh(refresh, REFRESH_AFTER_MS, lastRead, { ready });
 
   const connect = useCallback(
     async (address: string) => {

@@ -1,13 +1,12 @@
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, CircuitBoard, Cpu, HardDrive, MemoryStick, type LucideIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { Board, Cell } from "@/components/ui/board";
 import { CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Tile } from "@/components/widgets/tile";
-import { SwitchMark } from "@/components/ui/switch-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatRate, formatSize } from "@/lib/format";
-import { curve, followBehind, followsBehind, perf, share, shortName, trend, type Perf } from "@/lib/pc";
+import { curve, perf, share, shortName, trend, type Perf } from "@/lib/pc";
 import type { Size } from "@/lib/grid";
 import { SECTION_THEMES } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -118,7 +117,6 @@ const split = (text: string) => text.split(/\s(?=\S+$)/) as [string, string];
 /** `last` : une carte de plus, à la fin. */
 export function PerfPanel({ last }: { last: React.ReactNode }) {
   const { value, failed } = perf.use();
-  const [behind, setBehind] = useState(followsBehind);
   const now = value?.at(-1);
   return (
     <section className="flex flex-col gap-3">
@@ -127,19 +125,6 @@ export function PerfPanel({ last }: { last: React.ReactNode }) {
           <TitleIcon icon={Activity} />
           Performances
         </CardTitle>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={behind}
-          onClick={() => {
-            followBehind(!behind);
-            setBehind(!behind);
-          }}
-          className="flex h-11 cursor-pointer items-center gap-3 rounded-md px-1 text-sm text-foreground/80 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-        >
-          Continuer en arrière-plan
-          <SwitchMark on={behind} />
-        </button>
       </CardHeader>
       {!now && !failed && <Skeleton className="h-96 bg-secondary" />}
       {failed && (

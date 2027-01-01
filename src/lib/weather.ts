@@ -1,9 +1,10 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { sampleCities, sampleWeather } from "./samples";
 import { load, store } from "./storage";
+import { useFresh } from "./fresh";
 
 export type City = { name: string; region: string | null; latitude: number; longitude: number };
 export type Weather = {
@@ -50,7 +51,7 @@ export const findCities = (name: string) => (isTauri() ? invoke<City[]>("find_ci
 
 export type WeatherState = ReturnType<typeof useWeather>;
 
-/** Lue à l'ouverture et au retour sur la fenêtre, une demi-heure après au plus tôt. Rien n'est demandé sans ville choisie. */
+/** Lue à l'ouverture, puis toutes les demi-heures tant que la fenêtre se voit. Rien n'est demandé sans ville choisie. */
 export function useWeather() {
   const [city, setCity] = useState<City | null>(() => load("city", isTauri() ? null : sampleCities[0]));
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -70,12 +71,7 @@ export function useWeather() {
     }
   }, [city]);
 
-  useEffect(() => {
-    void refresh();
-    const onFocus = () => Date.now() - read.current > REFRESH_AFTER_MS && void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  useFresh(refresh, REFRESH_AFTER_MS, read);
 
   const choose = (next: City | null) => {
     store("city", next);

@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { sampleWishlist } from "./samples";
+import { useFresh } from "./fresh";
 
 export type Wish = {
   id: number;
@@ -38,14 +39,7 @@ export function useWishlist() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-    const onFocus = () => {
-      if (Date.now() - lastRead.current > REFRESH_AFTER_MS) void refresh();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  useFresh(refresh, REFRESH_AFTER_MS, lastRead);
 
   const setTarget = useCallback(async (id: number, price: number | null) => {
     if (isTauri()) await invoke("set_target", { id, price });

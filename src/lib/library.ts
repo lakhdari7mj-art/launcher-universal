@@ -1,11 +1,12 @@
 import { subjectOf } from "./focus";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { logoBox } from "./logo";
 import { sampleDetails, sampleLibrary, sampleLogo } from "./samples";
 import { getStats } from "./stats";
 import { load, store } from "./storage";
+import { useFresh } from "./fresh";
 
 export type Store = "Steam" | "Xbox";
 
@@ -42,7 +43,9 @@ export type Details = {
   url: string;
 };
 
+/** Au retour sur la fenêtre : on vient peut-être de jouer ou d'installer un jeu. */
 const REFRESH_AFTER_MS = 60_000;
+const REFRESH_BESIDE_MS = 5 * 60_000;
 const SIZE_VALID_MS = 7 * 24 * 3600_000;
 
 type Launches = Record<string, number>;
@@ -104,15 +107,7 @@ export function useLibrary() {
     }
   }, []);
 
-  // Pas de minuterie : on ne relit qu'au retour sur la fenêtre.
-  useEffect(() => {
-    void refresh();
-    const onFocus = () => {
-      if (Date.now() - lastRead.current > REFRESH_AFTER_MS) void refresh();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  useFresh(refresh, REFRESH_BESIDE_MS, lastRead, { onFocus: REFRESH_AFTER_MS });
 
   const launch = useCallback(async (game: Game) => {
     if (isTauri()) await invoke("launch_game", { id: game.id });

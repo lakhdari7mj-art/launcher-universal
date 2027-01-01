@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { sampleDeals } from "./samples";
+import { useFresh } from "./fresh";
 
 export type Deal = {
   id: string;
@@ -67,13 +68,8 @@ export function useDeals(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     if (isTauri()) void invoke<string[]>("get_owned").then(setOwned, () => {});
-    void refresh();
-    const onFocus = () => {
-      if (Date.now() - lastRead.current > REFRESH_AFTER_MS) void refresh();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [ready, refresh]);
+  }, [ready]);
+  useFresh(refresh, REFRESH_AFTER_MS, lastRead, { ready });
 
   return { deals, failed, refresh, owned, own, ownDeal, removed: removed?.deal ?? null, undoOwn };
 }

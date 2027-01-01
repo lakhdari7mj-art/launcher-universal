@@ -2,7 +2,6 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import { poll } from "./poll";
 import { samplePerf, samplePrograms, sampleSound, sampleSwitches } from "./samples";
-import { load, store } from "./storage";
 
 export type Perf = {
   /** Charges en pour cent. */
@@ -29,10 +28,7 @@ export type Switches = Record<"sound" | "mic" | "wifi" | "bluetooth" | "dark" | 
 
 /** Points gardés pour les courbes. */
 export const HISTORY = 60;
-const BEHIND_MS = 5000;
 
-export const followsBehind = () => load("perf-behind", false);
-export const followBehind = (on: boolean) => store("perf-behind", on);
 
 let history: Perf[] = [];
 export const perf = poll(
@@ -41,17 +37,12 @@ export const perf = poll(
     history = [...history, next].slice(-HISTORY);
     return history;
   },
-  { every: 2000, light: 5000, behind: () => (followsBehind() ? BEHIND_MS : null) },
+  { every: 2000, light: 5000 },
 );
 
 export const programs = poll(async () => (isTauri() ? invoke<Program[]>("get_programs") : samplePrograms), { every: 6000, light: null });
 
-export const sound = poll(async () => (isTauri() ? invoke<Sound>("get_sound") : sampleSound), {
-  every: 3000,
-  light: 10_000,
-  // Posé à côté d'une autre fenêtre, le lecteur reste visible : sans cette lecture, il garderait le morceau d'avant.
-  alongside: true,
-});
+export const sound = poll(async () => (isTauri() ? invoke<Sound>("get_sound") : sampleSound), { every: 3000, light: 10_000 });
 
 export const switches = poll(async () => (isTauri() ? invoke<Switches>("get_switches") : sampleSwitches), { every: 5000, light: 15_000 });
 

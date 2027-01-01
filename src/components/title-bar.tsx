@@ -147,7 +147,7 @@ function LiveTimerPill({ end, onClick }: { end: number; onClick: () => void }) {
     let id = 0;
     const tick = () => {
       setNow(Date.now());
-      id = window.setTimeout(tick, isLight() || !document.hasFocus() ? 5000 : 1000 - (Date.now() % 1000));
+      id = window.setTimeout(tick, isLight() || document.hidden ? 5000 : 1000 - (Date.now() % 1000));
     };
     tick();
     window.addEventListener("focus", tick);

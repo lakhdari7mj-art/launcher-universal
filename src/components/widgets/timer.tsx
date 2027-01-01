@@ -23,7 +23,7 @@ export function TimerTile({ timer }: { timer: TimerState }) {
     let id = 0;
     const tick = () => {
       setNow(Date.now());
-      id = window.setTimeout(tick, isLight() || !document.hasFocus() ? 10_000 : 1000 - (Date.now() % 1000));
+      id = window.setTimeout(tick, isLight() || document.hidden ? 10_000 : 1000 - (Date.now() % 1000));
     };
     tick();
     window.addEventListener("focus", tick);

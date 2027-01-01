@@ -256,8 +256,8 @@ export function useMails(gamesReady: boolean) {
       if (end.status !== "ollamaClosed") void invoke(end.status === "playing" ? "release_ai" : "rest_ai");
       working.current = false;
       setAi(end);
-      // La suite des mails anciens, si l'app est toujours devant la personne.
-      if (end.status === "idle" && older.current.length > 0) window.setTimeout(() => document.hasFocus() && void next.current(), REST_MS);
+      // La suite des mails anciens, si l'app se voit toujours.
+      if (end.status === "idle" && older.current.length > 0) window.setTimeout(() => !document.hidden && void next.current(), REST_MS);
     }
   }, [remember]);
   next.current = summarize;

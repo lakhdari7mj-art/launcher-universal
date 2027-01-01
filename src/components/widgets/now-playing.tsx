@@ -176,7 +176,7 @@ function usePlace({ position, length, playing }: { position: number; length: num
   else if (anchor.current.playing !== playing) anchor.current = { read: position, playing, from: here(), at: Date.now() };
   useEffect(() => {
     if (!playing) return;
-    const id = window.setInterval(() => document.hasFocus() && !isLight() && tick((n) => n + 1), 1000);
+    const id = window.setInterval(() => !document.hidden && !isLight() && tick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
   }, [playing]);
   return here();

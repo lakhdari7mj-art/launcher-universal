@@ -1,7 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { load, store } from "./storage";
+import { useFresh } from "./fresh";
 
 export type OllamaStatus = {
   online: boolean;
@@ -12,6 +13,9 @@ export type OllamaStatus = {
 
 const PREVIEW_MODELS = ["gemma4:12b", "qwen3:8b", "llama3.2:latest"];
 
+/** Ollama peut être ouvert ou fermé à tout moment. */
+const REFRESH_AFTER_MS = 2 * 60_000;
+
 export function useOllama() {
   const [status, setStatus] = useState<OllamaStatus>(() => ({
     online: !isTauri(),
@@ -20,8 +24,10 @@ export function useOllama() {
     loaded: isTauri() ? [] : [load("ollama-model", "gemma4:12b")],
   }));
 
+  const lastRead = useRef(0);
   const refresh = useCallback(async () => {
     if (!isTauri()) return;
+    lastRead.current = Date.now();
     try {
       const next = await invoke<OllamaStatus>("get_ollama_status");
       setStatus(next);
@@ -31,12 +37,7 @@ export function useOllama() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-    const onFocus = () => void refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+  useFresh(refresh, REFRESH_AFTER_MS, lastRead, { onFocus: 0 });
 
   const selectModel = useCallback(async (model: string) => {
     store("ollama-model", model);
