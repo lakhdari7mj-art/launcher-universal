@@ -46,7 +46,12 @@ export const perf = poll(
 
 export const programs = poll(async () => (isTauri() ? invoke<Program[]>("get_programs") : samplePrograms), { every: 6000, light: null });
 
-export const sound = poll(async () => (isTauri() ? invoke<Sound>("get_sound") : sampleSound), { every: 3000, light: 10_000 });
+export const sound = poll(async () => (isTauri() ? invoke<Sound>("get_sound") : sampleSound), {
+  every: 3000,
+  light: 10_000,
+  // Posé à côté d'une autre fenêtre, le lecteur reste visible : sans cette lecture, il garderait le morceau d'avant.
+  alongside: true,
+});
 
 export const switches = poll(async () => (isTauri() ? invoke<Switches>("get_switches") : sampleSwitches), { every: 5000, light: 15_000 });
 

@@ -43,14 +43,16 @@ function useCover(track: Sound["track"]) {
         },
         () => null,
       );
-    // Lecture immédiate + 2 rattrapages rapides si Windows SMTC livre la pochette après le titre.
+    // Lecture immédiate + 3 rattrapages si Windows SMTC livre la pochette après le titre.
     void read();
     const t1 = window.setTimeout(() => void read(), 260);
     const t2 = window.setTimeout(() => void read(), 720);
+    const t3 = window.setTimeout(() => void read(), 2000);
     return () => {
       current = false;
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.clearTimeout(t3);
     };
   }, [key]);
   return cover;

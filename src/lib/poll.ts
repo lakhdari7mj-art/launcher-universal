@@ -8,6 +8,8 @@ type Rhythm = {
   light: number | null;
   /** Rythme quand la fenêtre n'est pas au premier plan. À l'arrêt par défaut. */
   behind?: () => number | null;
+  /** Garde le même rythme à côté d'une autre fenêtre. */
+  alongside?: boolean;
 };
 
 const PAUSED_CHECK_MS = 15_000;
@@ -33,7 +35,7 @@ export function poll<T>(read: () => Promise<T>, rhythm: Rhythm) {
 
   const wait = () => {
     if (document.hidden) return null;
-    if (!inFront()) return rhythm.behind?.() ?? null;
+    if (!inFront() && !rhythm.alongside) return rhythm.behind?.() ?? null;
     return isLight() ? rhythm.light : rhythm.every;
   };
   const step = async (force = false) => {
@@ -55,7 +57,7 @@ export function poll<T>(read: () => Promise<T>, rhythm: Rhythm) {
     }
     const delay = wait();
     // Le retour sur la fenêtre relance la lecture. La fin d'un jeu, elle, ne prévient pas.
-    if (delay !== null || (inFront() && !document.hidden)) timer = window.setTimeout(() => void step(), delay ?? PAUSED_CHECK_MS);
+    if (delay !== null || ((inFront() || rhythm.alongside) && !document.hidden)) timer = window.setTimeout(() => void step(), delay ?? PAUSED_CHECK_MS);
   };
   const resume = () => void step();
 
