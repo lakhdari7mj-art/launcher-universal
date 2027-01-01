@@ -97,7 +97,7 @@ export function Island() {
     const wanted = fresh.filter((n) => !state.current.off.includes(n.info));
     if (state.current.closed) missed.current.push(...wanted);
     else if (wanted.length > 2) say(alerts.several(wanted.length, false));
-    else for (const n of wanted) say(n.info === "parcel" ? alerts.parcel(n.item) : alerts.deal(n.item));
+    else for (const n of wanted) say(n.info === "parcel" ? alerts.parcel(n.item) : n.info === "mail" ? alerts.mail(n.item) : alerts.deal(n.item));
   }, [feed, say]);
 
   // La partie est finie : l'îlot revient, et résume ce qui est arrivé pendant qu'il était fermé.

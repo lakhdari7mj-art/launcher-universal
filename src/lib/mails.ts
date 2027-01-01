@@ -291,9 +291,12 @@ export function useMails(gamesReady: boolean) {
     } finally {
       reading.current = false;
     }
-    await summarize();
-    await findOlder();
-    if (older.current.length > 0) void summarize();
+    // L'IA peut en avoir pour plusieurs minutes : la boîte, elle, est à jour.
+    void (async () => {
+      await summarize();
+      await findOlder();
+      if (older.current.length > 0) void summarize();
+    })();
   }, [remember, summarize, findOlder]);
 
   /** Lit les achats d'un mois passé. */
@@ -312,7 +315,14 @@ export function useMails(gamesReady: boolean) {
     void refresh();
     const onFocus = () => void (Date.now() - lastRead.current > REFRESH_AFTER_MS ? refresh() : summarize());
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    // Devant l'app comme derrière, mais jamais pendant une partie : tout reprend au retour sur la fenêtre.
+    const timer = window.setInterval(() => {
+      if (isTauri()) void invoke<boolean>("game_running").then((playing) => void (!playing && refresh()), () => null);
+    }, REFRESH_AFTER_MS);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
   }, [gamesReady, refresh, summarize]);
 
   /** À appeler avant de lancer un jeu : la carte graphique lui est laissée. */

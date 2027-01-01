@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { CalendarDays, Clock, Download, FolderDown, Gamepad2, Gauge, Mic, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
+import { CalendarDays, Clock, Download, FolderDown, Gamepad2, Gauge, Mail, Mic, Music, Package, PanelTop, Tag, Timer, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Board, Cell } from "@/components/ui/board";
@@ -15,6 +15,7 @@ const INFOS: [info: Info, title: string, detail: string, Icon: LucideIcon][] = [
   ["timer", "Minuteur", "Tant qu’il tourne", Timer],
   ["event", "Rendez-vous", "15 minutes avant", CalendarDays],
   ["parcel", "Colis", "Quand il est en livraison", Package],
+  ["mail", "Mails importants", "Quand un nouveau mail attend une action", Mail],
   ["download", "Téléchargements", "Quand Steam télécharge", Download],
   ["shelf", "Fichiers de côté", "Glisse un fichier dessus", FolderDown],
   ["mic", "Micro", "Quand une app t’écoute", Mic],

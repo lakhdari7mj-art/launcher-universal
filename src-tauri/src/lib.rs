@@ -1145,6 +1145,11 @@ fn control_media(action: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+fn seek_media(seconds: f64) -> Result<(), String> {
+    media::seek(seconds)
+}
+
+#[tauri::command(async)]
 fn find_cities(name: String) -> Result<Vec<weather::City>, String> {
     weather::cities(&name)
 }
@@ -1492,6 +1497,7 @@ pub fn run() {
             get_switches,
             set_switch,
             control_media,
+            seek_media,
             find_cities,
             get_weather,
             time_up,

@@ -10,6 +10,8 @@ pub struct Track {
     /// En secondes. Absentes quand le lecteur ne les donne pas.
     position: Option<f64>,
     length: Option<f64>,
+    /// Le lecteur accepte d'aller à un autre moment du morceau.
+    seekable: bool,
 }
 
 /// Le lecteur ne note sa position que de temps en temps : le temps écoulé depuis s'y ajoute.
@@ -63,14 +65,17 @@ mod windows_sound {
     fn track() -> Result<Track> {
         let session = session()?;
         let about = session.TryGetMediaPropertiesAsync()?.join()?;
-        let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let state = session.GetPlaybackInfo()?;
+        let playing = state.PlaybackStatus()? == Status::Playing;
+        let seekable = state.Controls().and_then(|c| c.IsPlaybackPositionEnabled()).unwrap_or(false);
         let (position, length) = timeline(&session, playing).unwrap_or_default();
-        Ok(Track { title: about.Title()?.to_string(), artist: about.Artist()?.to_string(), playing, position, length })
+        Ok(Track { title: about.Title()?.to_string(), artist: about.Artist()?.to_string(), playing, position, length, seekable })
     }
 
+    /// Windows compte en dixièmes de microseconde.
+    const TICKS: f64 = 1e7;
+
     fn timeline(session: &Session, playing: bool) -> Result<(Option<f64>, Option<f64>)> {
-        /// Windows compte en dixièmes de microseconde, depuis 1601.
-        const TICKS: f64 = 1e7;
         const FROM_1601_TO_1970: f64 = 11_644_473_600.0;
         let line = session.GetTimelineProperties()?;
         let start = line.StartTime()?.Duration;
@@ -123,6 +128,16 @@ mod windows_sound {
         })
     }
 
+    /// Va à ce moment du morceau, en secondes.
+    pub fn seek(seconds: f64) -> std::result::Result<(), String> {
+        com::media(move || {
+            let session = session()?;
+            let start = session.GetTimelineProperties()?.StartTime()?.Duration;
+            session.TryChangePlaybackPositionAsync(start + (seconds.max(0.0) * TICKS) as i64)?.join()?;
+            Ok(())
+        })
+    }
+
     pub fn cover() -> std::result::Result<Vec<u8>, String> {
         com::media(|| {
             const MOST: u64 = 8 << 20;
@@ -149,6 +164,9 @@ mod elsewhere {
         Err(NO.into())
     }
     pub fn control(_: String) -> Result<(), String> {
+        Err(NO.into())
+    }
+    pub fn seek(_: f64) -> Result<(), String> {
         Err(NO.into())
     }
     pub fn cover() -> Result<Vec<u8>, String> {

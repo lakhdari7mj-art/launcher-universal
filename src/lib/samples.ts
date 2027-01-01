@@ -256,7 +256,7 @@ export const samplePrograms: Program[] = [
   { name: "explorer", cpu: 0.2, memory: 0.3 * GO }, { name: "musique", cpu: 1.1, memory: 0.28 * GO }, { name: "antivirus", cpu: 6.3, memory: 0.2 * GO },
 ];
 
-export const sampleSound: Sound = { volume: 42, muted: false, track: { title: "Marée basse", artist: "Orchestre Exemple", playing: true, position: 84, length: 214 } };
+export const sampleSound: Sound = { volume: 42, muted: false, track: { title: "Marée basse", artist: "Orchestre Exemple", playing: true, position: 84, length: 214, seekable: true } };
 
 /** Une pochette claire : le cas le plus difficile pour lire le texte posé dessus. */
 export const sampleCover = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#f3ead8" d="M0 0h300v300H0z"/><circle cx="150" cy="130" r="66" fill="#e4727f"/><path fill="#2f6f8f" d="M0 170q75-34 150 0t150 0v130H0z"/><path fill="#8fc7cf" d="M0 214q75-34 150 0t150 0v86H0z"/></svg>')}`;

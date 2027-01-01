@@ -1,7 +1,7 @@
 import { useAuiState } from "@assistant-ui/react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Mic, Minus, Search, Settings, Sparkles, Square, Timer, X } from "lucide-react";
+import { Copy, Mic, Minus, RefreshCw, Search, Settings, Sparkles, Square, Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Glider } from "@/components/effects/glider";
@@ -39,6 +39,8 @@ type HorizonHeaderProps = {
   onToggleVoice: () => void;
   onOpenSettings: () => void;
   onOpenHome: () => void;
+  refreshing: boolean;
+  onRefresh: () => void;
   spotify: SpotifyState;
 };
 
@@ -62,6 +64,8 @@ export function HorizonHeader({
   onToggleVoice,
   onOpenSettings,
   onOpenHome,
+  refreshing,
+  onRefresh,
   spotify,
 }: HorizonHeaderProps) {
   const [maximized, setMaximized] = useState(false);
@@ -172,6 +176,10 @@ export function HorizonHeader({
           <Search strokeWidth={1.8} className="size-[18px]" />
         </HeaderIconButton>
 
+        <HeaderIconButton label="Actualiser" title="Actualiser tout : mails, agenda, jeux, météo et promos" onClick={onRefresh}>
+          <RefreshCw strokeWidth={1.8} className={cn("size-[17px]", refreshing && "animate-spin")} />
+        </HeaderIconButton>
+
         <HeaderIconButton
           label="Prompt vocal (Alt+V)"
           title="Prompt vocal (Alt+V)"
@@ -205,7 +213,7 @@ export function HorizonHeader({
             type="button"
             onClick={onOpenHome}
             title="Voir la météo sur l’accueil"
-            className="press ml-2 hidden cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[14px] text-white/75 transition-colors hover:bg-white/8 hover:text-white outline-none focus-visible:ring-2 focus-visible:ring-ring xl:inline-flex"
+            className="press ml-2 hidden cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[14px] text-white/75 transition-colors hover:bg-white/8 hover:text-white outline-none focus-visible:ring-2 focus-visible:ring-ring min-[1350px]:inline-flex"
           >
             <span className="font-medium text-white/90 tabular-nums">{Math.round(weather.weather.temperature)}°</span>
             <span className="text-white/65">{weather.city.name}</span>

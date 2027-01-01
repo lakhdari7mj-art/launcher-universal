@@ -101,12 +101,11 @@ export default function App() {
     return launch(game);
   };
 
+  const [refreshing, setRefreshing] = useState(false);
   const refreshAll = () => {
-    void refresh();
-    void deals.refresh();
-    void mail.refresh();
-    void agenda.refresh();
-    void weather.refresh();
+    if (refreshing) return;
+    setRefreshing(true);
+    void Promise.allSettled([refresh(), deals.refresh(), wishlist.refresh(), mail.refresh(), agenda.refresh(), weather.refresh()]).then(() => setRefreshing(false));
     toast("Actualisation lancée", { detail: "Jeux, mails, agenda, météo et promos", tone: "accent" });
   };
 
@@ -245,13 +244,16 @@ export default function App() {
     weather,
     spotify: !!spotify.playlists,
     refresh: () => {
-      void mail.refresh();
       void agenda.refresh();
       void wishlist.refresh();
     },
     openTab: (next) => {
       showEverdock();
       openTab(next);
+    },
+    openMail: (id) => {
+      showEverdock();
+      showMail(id);
     },
     ask: () => {
       showEverdock();
@@ -305,7 +307,7 @@ export default function App() {
               onValueChange={openTab}
               className="h-dvh"
             >
-              <Ambiance game={ambianceGame} tint={activeTheme.glow} mode={ui.mode} />
+              <Ambiance game={ambianceGame} tint={activeTheme.glow} />
               <StartupSplash open={splashOpen} onDone={() => setSplashOpen(false)} />
               {ui.mode === "horizon" ? (
                 <HorizonHeader
@@ -320,6 +322,8 @@ export default function App() {
                   onToggleVoice={toggleVoice}
                   onOpenSettings={() => setSettingsOpen(true)}
                   onOpenHome={() => openTab("home")}
+                  refreshing={refreshing}
+                  onRefresh={refreshAll}
                   spotify={spotify}
                 />
               ) : (
@@ -390,7 +394,7 @@ export default function App() {
                     expanded={railExpanded}
                     unreadCount={unreadCount}
                     timerRunning={Boolean(timer.running)}
-                    loading={loading}
+                    loading={loading || refreshing}
                     animated={animated}
                     light={light}
                     motionMoving={motionChoice.moving}

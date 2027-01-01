@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { EMPTY, news, beside, priorities, snoozed, soon, upcoming, type Feed } from "./island";
+import type { Mail, Notes } from "./mails";
+import { EMPTY, important, news, beside, priorities, snoozed, soon, upcoming, type Feed } from "./island";
 
 const at = (time: string) => new Date(`2026-12-28T${time}`).getTime();
 const parcel = (id: string, state: "arriving" | "pickup" = "arriving") => ({ ids: [id], name: "Boutique", subject: "Colis", state, day: null });
@@ -51,4 +52,18 @@ test("reste fermé une heure, ou jusqu'à la fin de la partie", () => {
   expect(snoozed({ game: true }, true, 0)).toBe(true);
   expect(snoozed({ game: true }, false, 0)).toBe(false);
   expect(snoozed(null, true, 0)).toBe(false);
+});
+
+test("annonce les mails récents, non lus et qui attendent une action", () => {
+  const now = at("18:00");
+  const mail = (id: string, hoursAgo: number, unread = true) => ({ id, from: `Expéditeur ${id}`, unread, date: now / 1000 - hoursAgo * 3600 }) as Mail;
+  const notes = Object.fromEntries(["a", "b", "c", "d"].map((id) => [id, { action: `Faire ${id}`, reason: null, deadline: null }])) as unknown as Notes;
+  const found = important([mail("a", 3), mail("b", 1), mail("c", 30), mail("d", 1, false), mail("e", 1)], notes, now);
+  expect(found.map((m) => m.id)).toEqual(["b", "a"]);
+  // Ceux qui étaient déjà là à la première lecture ne sont pas annoncés, le suivant une seule fois.
+  const first = news({ ...EMPTY, mails: [found[1]] }, { parcel: [], deal: [] });
+  expect(first.fresh).toEqual([]);
+  const second = news({ ...EMPTY, mails: found }, first.told);
+  expect(second.fresh.map((n) => n.key)).toEqual(["b"]);
+  expect(news({ ...EMPTY, mails: found }, second.told).fresh).toEqual([]);
 });

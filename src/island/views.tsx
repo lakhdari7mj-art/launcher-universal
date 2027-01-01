@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
-  AppWindow, Bell, BellRing, CalendarDays, Check, Cpu, Download as DownloadIcon, ExternalLink, File, Folder, FolderDown, Gamepad2, House, ListMusic, LoaderCircle, Mic as MicOn, MicOff, Monitor, Music, Package, PackageOpen, Pause, Play, SkipBack, SkipForward, Sparkles, Square, Tag, Timer, Trash2, Volume2, type LucideIcon,
+  AppWindow, Bell, BellRing, CalendarDays, Check, Cpu, Download as DownloadIcon, ExternalLink, File, Folder, FolderDown, Gamepad2, House, ListMusic, LoaderCircle, Mail, Mic as MicOn, MicOff, Monitor, Music, Package, PackageOpen, Pause, Play, SkipBack, SkipForward, Sparkles, Square, Tag, Timer, Trash2, Volume2, type LucideIcon,
 } from "lucide-react"; // prettier-ignore
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -48,6 +48,7 @@ export const VIEWS: Record<View, { name: string; Icon: LucideIcon }> = {
   download: { name: "Téléchargement Steam", Icon: DownloadIcon },
   parcel: { name: "Colis en livraison", Icon: Package },
   deal: { name: "Promos de ta liste de souhaits", Icon: Tag },
+  mail: { name: "Mails importants", Icon: Mail },
   pc: { name: "Santé du PC", Icon: Monitor },
   mic: { name: "Micro", Icon: MicOn },
 };
@@ -63,6 +64,7 @@ export const available = ({ feed, game, music, spotify, kept, dropping }: Contex
     if (v === "mic") return hasMic;
     if (v === "parcel") return feed.parcels.length > 0;
     if (v === "deal") return !!feed.deals?.length;
+    if (v === "mail") return !!feed.mails?.length;
     return true;
   });
 
@@ -73,7 +75,8 @@ export const alerts = {
   event: (e: Feed["events"][number], now = Date.now()): Alert => ({ view: "event", Icon: CalendarDays, title: e.title, text: e.place ?? `À ${clock(e.start)}`, end: waiting(e.start, now) }),
   parcel: (p: Feed["parcels"][number]): Alert => ({ view: "parcel", Icon: p.state === "pickup" ? PackageOpen : Package, title: p.state === "pickup" ? "Un colis à retirer" : "Un colis arrive", text: p.name, end: p.day ? formatDay(p.day).text : undefined }),
   deal: (d: NonNullable<Feed["deals"]>[number]): Alert => ({ view: "deal", Icon: Tag, image: d.image, title: `${d.name} est en promo`, text: prices(d), end: d.percent > 0 ? `−${d.percent} %` : undefined }),
-  several: (count: number, game: boolean): Alert => ({ view: null, Icon: Bell, title: game ? "Pendant ta partie" : "Du nouveau", text: `${count} ${count > 1 ? "nouvelles" : "nouvelle"} : colis ou promos` }),
+  mail: (m: NonNullable<Feed["mails"]>[number]): Alert => ({ view: "mail", Icon: Mail, title: m.from, text: m.action, end: m.day ? formatDay(m.day).text : undefined }),
+  several: (count: number, game: boolean): Alert => ({ view: null, Icon: Bell, title: game ? "Pendant ta partie" : "Du nouveau", text: `${count} ${count > 1 ? "nouvelles" : "nouvelle"} : mails, colis ou promos` }),
 };
 
 const prices = (d: NonNullable<Feed["deals"]>[number]) => {
@@ -135,6 +138,8 @@ export function mini(view: View, context: Context): { leading: ReactNode; traili
     };
   if (view === "parcel" && parcel) return tell(Package, parcel.name, parcel.day ? formatDay(parcel.day).text : "En livraison");
   if (view === "deal" && deal) return tell(Tag, deal.name, deal.percent > 0 ? `−${deal.percent} %` : "En promo");
+  const mail = feed.mails?.[0];
+  if (view === "mail" && mail) return tell(Mail, mail.from, mail.day ? formatDay(mail.day).text : "À traiter");
   if (view === "shelf" && kept.length) return tell(FolderDown, null, files(kept.length));
   if (view === "download") return { leading: <DownloadLead />, trailing: <DownloadTrail /> };
   if (view === "pc") return { leading: <PcLead />, trailing: <GameTrail /> };
@@ -284,6 +289,7 @@ export function Pane({ view, context }: { view: View; context: Context }) {
   if (view === "event") return <EventPane {...context} />;
   if (view === "parcel") return <ParcelPane parcels={context.feed.parcels} />;
   if (view === "deal") return <DealPane deals={context.feed.deals ?? []} />;
+  if (view === "mail") return <MailPane mails={context.feed.mails ?? []} />;
   if (view === "pc") return <PcPane />;
   if (view === "shelf") return <ShelfPane {...context} />;
   if (view === "download") return <DownloadPane />;
@@ -547,6 +553,31 @@ function DealPane({ deals }: { deals: NonNullable<Feed["deals"]> }) {
           Voir sur Steam
         </Act>
         <Act onClick={goTo("shop")}>{deals.length > 1 ? `Les ${deals.length} promos` : "Boutique"}</Act>
+      </div>
+    </>
+  );
+}
+
+function MailPane({ mails }: { mails: NonNullable<Feed["mails"]> }) {
+  const mail = mails[0];
+  if (!mail) return null;
+  return (
+    <>
+      <div className="row">
+        <span className="badge">
+          <Mail aria-hidden className="i" />
+        </span>
+        <div>
+          <b className="cut">{mail.action}</b>
+          <span className="sub cut">{[mail.from, mail.reason].filter(Boolean).join(" : ")}</span>
+        </div>
+        {mail.day && <span className="end">{formatDay(mail.day).text}</span>}
+      </div>
+      <div className="acts">
+        <Act main Icon={AppWindow} onClick={() => order({ do: "mail", id: mail.id })}>
+          Ouvrir le mail
+        </Act>
+        <Act onClick={goTo("mails")}>{mails.length > 1 ? `Voir les ${mails.length} mails` : "Tous les mails"}</Act>
       </div>
     </>
   );

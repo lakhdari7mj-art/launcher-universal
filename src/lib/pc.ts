@@ -22,7 +22,7 @@ export type Perf = {
 };
 
 export type Program = { name: string; cpu: number; memory: number };
-export type Sound = { volume: number | null; muted: boolean; track: { title: string; artist: string; playing: boolean; /** En secondes. */ position: number | null; length: number | null } | null };
+export type Sound = { volume: number | null; muted: boolean; track: { title: string; artist: string; playing: boolean; /** En secondes. */ position: number | null; length: number | null; /** Le lecteur accepte d'aller à un autre moment. */ seekable?: boolean } | null };
 
 /** `null` : ce PC n'a pas cet élément. */
 export type Switches = Record<"sound" | "mic" | "wifi" | "bluetooth" | "dark" | "awake", boolean | null>;

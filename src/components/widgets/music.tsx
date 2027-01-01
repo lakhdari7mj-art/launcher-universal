@@ -4,7 +4,7 @@ import { useRef, useState, type ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, TitleIcon } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CoverBackground, TrackControls, useNowPlaying, Volume, type NowPlaying } from "@/components/widgets/now-playing";
+import { CoverBackground, Equalizer, TrackControls, TrackProgress, useNowPlaying, Volume, VolumeButton, type NowPlaying } from "@/components/widgets/now-playing";
 import { Player } from "@/components/widgets/player";
 import { QuickPlaylists } from "@/components/widgets/playlists";
 import type { SpotifyState } from "@/lib/spotify";
@@ -19,7 +19,7 @@ export function MusicCard({ now, spotify, onExpand, className, ...props }: { now
       onClick={(e) => !(e.target as Element).closest("button, input") && onExpand()}
       className={cn("isolate cursor-pointer", cover && "overflow-hidden text-shadow-[0_1px_10px_rgb(0_0_0/0.7)]", className)}
     >
-      {cover && <CoverBackground cover={cover} />}
+      {cover && <CoverBackground cover={cover} playing={!!track?.playing} />}
       <CardHeader>
         <CardTitle>
           <TitleIcon icon={Music} />
@@ -34,6 +34,7 @@ export function MusicCard({ now, spotify, onExpand, className, ...props }: { now
       {track && (
         <div className="flex min-w-0 flex-1 flex-col justify-end">
           <TrackControls now={now} />
+          <TrackProgress now={now} />
         </div>
       )}
       <QuickPlaylists spotify={spotify} />
@@ -42,7 +43,7 @@ export function MusicCard({ now, spotify, onExpand, className, ...props }: { now
   );
 }
 
-/** Le petit widget de l'accueil : le morceau, ses commandes, le volume et une ligne de playlists. */
+/** Le petit widget de l'accueil : le morceau, ses commandes, son avancement et une ligne de playlists. */
 export function MusicTile({ spotify }: { spotify: SpotifyState }) {
   const now = useNowPlaying();
   const [open, setOpen] = useState(false);
@@ -55,14 +56,18 @@ export function MusicTile({ spotify }: { spotify: SpotifyState }) {
         onClick={(e) => !(e.target as Element).closest("button, input") && setOpen(true)}
         className={cn("isolate h-full cursor-pointer justify-between gap-1 p-4", cover && "overflow-hidden text-shadow-[0_1px_10px_rgb(0_0_0/0.75)]")}
       >
-        {cover && <CoverBackground cover={cover} />}
+        {cover && <CoverBackground cover={cover} playing={!!track?.playing} />}
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg" title={track?.title}>
-              {track?.title ?? "Musique et son"}
-            </h2>
+            <div className="flex items-center gap-2.5">
+              <h2 className="truncate text-lg" title={track?.title}>
+                {track?.title ?? "Musique et son"}
+              </h2>
+              {track && <Equalizer playing={track.playing} />}
+            </div>
             <p className="truncate text-sm text-foreground/80">{track ? track.artist || "Artiste inconnu" : value ? "Rien en lecture" : "\u00a0"}</p>
           </div>
+          <VolumeButton now={now} className="-mt-1 -mr-2 size-8" />
           {spotify.playlists === null ? (
             <Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setOpen(true)}>
               Connecter Spotify
@@ -73,9 +78,8 @@ export function MusicTile({ spotify }: { spotify: SpotifyState }) {
             </Button>
           )}
         </div>
-        <div className="-ml-2 flex items-center">
-          {track && (
-            <>
+        {track && (
+          <div className="-ml-2 flex items-center">
               <Button variant="ghost" size="icon" className="size-9" aria-label="Morceau précédent" onClick={() => control("previous")}>
                 <SkipBack />
               </Button>
@@ -85,12 +89,11 @@ export function MusicTile({ spotify }: { spotify: SpotifyState }) {
               <Button variant="ghost" size="icon" className="mr-1 size-9" aria-label="Morceau suivant" onClick={() => control("next")}>
                 <SkipForward />
               </Button>
-            </>
-          )}
-          <div className={cn("min-w-0 flex-1", !track && "pl-2")}>
-            <Volume now={now} small />
+            <div className="ml-1 min-w-0 flex-1">
+              <TrackProgress now={now} />
+            </div>
           </div>
-        </div>
+        )}
         <QuickPlaylists spotify={spotify} small />
       </Card>
       <Player open={open} onOpenChange={setOpen} from={card} now={now} spotify={spotify} />
